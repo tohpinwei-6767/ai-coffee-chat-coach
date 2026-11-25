@@ -37,17 +37,27 @@ export function buildRooftop(kit) {
   rail(RX, -9.6, 26, 0.06); rail(RX - 12.6, 0, 0.06, 19.2); rail(RX + 12.6, 0, 0.06, 19.2);
   rail(RX - 8, 9.6, 10, 0.06); rail(RX + 8, 9.6, 10, 0.06);
 
-  // lift kiosk on the south side, door facing into the party (north)
-  box(4.2, 3.1, 1.6, "#1f2937", RX, 1.55, 10.2, g, col("kiosk"));
-  box(1.36, 2.38, 0.1, "#9ca3af", RX, 1.19, 9.38, g, { mat: { metalness: 0.6, roughness: 0.3 } });
-  const dl = box(0.6, 2.3, 0.05, "#b8c0c8", X(-0.3), 1.15, 9.32, g, { mat: { metalness: 0.7, roughness: 0.25 } });
-  const dr = box(0.6, 2.3, 0.05, "#b8c0c8", X(0.3), 1.15, 9.32, g, { mat: { metalness: 0.7, roughness: 0.25 } });
-  box(0.16, 0.26, 0.03, "#d1d5db", X(1.0), 1.2, 9.38, g, { mat: { metalness: 0.5 } });
+  // lift kiosk on the south side: a hollow shell around a real lift car (the car itself is built in lift3d.js),
+  // door facing into the party (north). Car interior: x RX±1.0, z 9.38 → 11.58.
+  const dark = "#1f2937";
+  box(1.1, 3.1, 2.5, dark, X(-1.6), 1.55, 10.55, g, col("kiosk"));
+  box(1.1, 3.1, 2.5, dark, X(1.6), 1.55, 10.55, g, col("kiosk"));
+  box(4.2, 3.1, 0.3, dark, RX, 1.55, 11.75, g, col("kiosk"));
+  box(4.2, 0.45, 2.6, dark, RX, 2.85, 10.55, g, { cast: false });
+  box(2.1, 0.8, 0.12, dark, RX, 2.7, 9.36, g, { cast: false });                          // lintel over the door
+  box(0.37, 2.3, 0.12, dark, X(-0.865), 1.15, 9.36, g, col("kiosk"));                    // wall either side of the door
+  box(0.37, 2.3, 0.12, dark, X(0.865), 1.15, 9.36, g, col("kiosk"));
+  const st = { mat: { metalness: 0.6, roughness: 0.3 } };
+  box(0.06, 2.36, 0.14, "#9ca3af", X(-0.66), 1.18, 9.34, g, st); box(0.06, 2.36, 0.14, "#9ca3af", X(0.66), 1.18, 9.34, g, st);
+  box(1.38, 0.06, 0.14, "#9ca3af", RX, 2.33, 9.34, g, st);
+  const dl = box(0.6, 2.3, 0.05, "#b8c0c8", X(-0.3), 1.15, 9.27, g, { mat: { metalness: 0.7, roughness: 0.25 } });
+  const dr = box(0.6, 2.3, 0.05, "#b8c0c8", X(0.3), 1.15, 9.27, g, { mat: { metalness: 0.7, roughness: 0.25 } });
+  box(0.16, 0.26, 0.03, "#d1d5db", X(1.0), 1.2, 9.28, g, { mat: { metalness: 0.5 } });
   const btn = new THREE.Mesh(new THREE.CircleGeometry(0.04, 16), new THREE.MeshStandardMaterial({ color: "#e5e7eb", emissive: "#000000" }));
-  btn.position.set(X(1.0), 1.2, 9.36); btn.rotation.y = Math.PI; g.add(btn);
-  const btnHit = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), new THREE.MeshBasicMaterial({ visible: false })); btnHit.position.copy(btn.position); btnHit.rotation.y = Math.PI; g.add(btnHit);
-  textPlane(3.6, 0.5, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("SKYLINE NETWORKING NIGHT", w / 2, h / 2); }, g, RX, 2.75, 9.37, Math.PI);
-  wreath(kit, g, X(-1.5), 2.0, 9.36, Math.PI);
+  btn.position.set(X(1.0), 1.2, 9.26); btn.rotation.y = Math.PI; g.add(btn);
+  const btnHit = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), new THREE.MeshBasicMaterial({ visible: false })); btnHit.position.set(X(1.0), 1.2, 9.25); btnHit.rotation.y = Math.PI; g.add(btnHit);
+  textPlane(3.6, 0.5, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("SKYLINE NETWORKING NIGHT", w / 2, h / 2); }, g, RX, 2.75, 9.29, Math.PI);
+  wreath(kit, g, X(-1.5), 2.0, 9.28, Math.PI);
 
   // bar (west)
   box(0.9, 1.1, 6, "#3f2a1d", X(-10.2), 0.55, -1, g, col("bar"));
@@ -137,6 +147,7 @@ export function buildRooftop(kit) {
   return {
     group: g, bartender, snowfall, fireLight, flame,
     spawn: { x: RX, z: 7.9, yaw: 0 },
+    carZ: 10.48,                       // centre of the rooftop lift car (opening faces -z)
     liftDoors: { l: dl, r: dr, cx: RX, open: 0, target: 0 },
     liftButton: btn, liftButtonHit: btnHit,
     pairSpots: [

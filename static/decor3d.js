@@ -110,31 +110,72 @@ export function snow(parent, { minX, maxX, minZ, maxZ, minY = 0, maxY = 12 }, co
   };
 }
 
-/** A ring of city towers around a centre point, for the rooftop (dusk: lots of lit windows). */
+/** A ring of city buildings around a centre point, for the rooftop at dusk.
+ *  Varied shapes (boxes, stepped towers, round towers, slim spires, low blocks), darker facades and
+ *  only some windows lit — whole floors are often dark, like a real evening skyline. */
 export function skylineRing(kit, parent, cx, cz, { inner = 22, outer = 130, groundY = -80, count = 110, dusk = true } = {}) {
   const rnd = kit.mulberry(99);
-  const win = (lit) => {
+  // window textures: each row (floor) is either mostly dark or partly lit; styles differ per texture
+  const win = (lit, darkFloors, style) => {
     const t = kit.canvasTex(128, 256, (g, w, h) => {
-      g.fillStyle = dusk ? "#1e2433" : "#4b5563"; g.fillRect(0, 0, w, h);
-      for (let y = 6; y < h; y += 16) for (let x = 6; x < w; x += 14) {
-        g.fillStyle = rnd() < lit ? (rnd() < 0.8 ? "#fde68a" : "#fca5a5") : "#0f172a";
-        g.fillRect(x, y, 9, 10);
+      g.fillStyle = style === 2 ? "#111827" : "#161b26"; g.fillRect(0, 0, w, h);
+      for (let y = 6; y < h; y += 16) {
+        const floorDark = rnd() < darkFloors;
+        for (let x = 6; x < w; x += style === 1 ? 10 : 14) {
+          const on = !floorDark && rnd() < lit;
+          g.fillStyle = on ? (rnd() < 0.75 ? "#fcd34d" : rnd() < 0.5 ? "#fca5a5" : "#bae6fd") : (rnd() < 0.15 ? "#334155" : "#0b1120");
+          if (style === 1) g.fillRect(x, y, 6, 12);      // narrow vertical windows
+          else if (style === 2) g.fillRect(x - 2, y + 2, 12, 6); // ribbon windows
+          else g.fillRect(x, y, 9, 10);
+        }
       }
     });
     t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   };
-  const texes = [win(0.45), win(0.6), win(0.3)];
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(outer + 40, 24), new THREE.MeshStandardMaterial({ color: "#1f2430", roughness: 1 }));
+  const texes = [win(0.35, 0.45, 0), win(0.22, 0.55, 1), win(0.45, 0.3, 2), win(0.12, 0.65, 0), win(0.28, 0.5, 1), win(0.06, 0.8, 2)];
+  const facades = ["#1f2937", "#273244", "#334155", "#2b2f3a", "#3b3f4a", "#1e293b"];
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(outer + 40, 24), new THREE.MeshStandardMaterial({ color: "#151a24", roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(cx, groundY, cz); parent.add(ground);
+  // street-light speckles on the ground far below
+  for (let i = 0; i < 160; i++) {
+    const a = rnd() * Math.PI * 2, d = inner + rnd() * outer;
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.5, 4, 3), new THREE.MeshBasicMaterial({ color: rnd() < 0.8 ? "#fbbf24" : "#f8fafc" }));
+    l.position.set(cx + Math.cos(a) * d, groundY + 0.6, cz + Math.sin(a) * d); parent.add(l);
+  }
+  const facadeMat = (w, h, i) => {
+    const tex = texes[Math.floor(rnd() * texes.length)].clone(); tex.needsUpdate = true;
+    tex.repeat.set(Math.max(1, w / 8), Math.max(1, h / 16));
+    return new THREE.MeshStandardMaterial({ color: facades[i % facades.length], map: tex, emissive: "#ffffff", emissiveMap: tex,
+      emissiveIntensity: dusk ? 0.18 + rnd() * 0.3 : 0.1, roughness: 0.75 });
+  };
+  const add = (geo, mat, x, y, z) => { const b = new THREE.Mesh(geo, mat); b.position.set(x, y, z); parent.add(b); return b; };
   for (let i = 0; i < count; i++) {
     const a = rnd() * Math.PI * 2, d = inner + rnd() * (outer - inner);
-    const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-    const w = 8 + rnd() * 14, dep = 8 + rnd() * 14;
-    const h = rnd() < 0.12 ? 100 + rnd() * 50 : 25 + rnd() * 70;   // mostly below the roof, a few landmark towers
-    const tex = texes[i % 3].clone(); tex.needsUpdate = true; tex.repeat.set(Math.max(1, w / 8), Math.max(1, h / 16));
-    const mat = new THREE.MeshStandardMaterial({ color: ["#64748b", "#475569", "#7c8aa0"][i % 3], map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: dusk ? 0.55 : 0.12, roughness: 0.7 });
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, dep), mat); b.position.set(x, groundY + h / 2, z); parent.add(b);
-    if (rnd() < 0.25) { const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.6, 6, 4), new THREE.MeshBasicMaterial({ color: "#ef4444" })); beacon.position.set(x, groundY + h + 1, z); parent.add(beacon); }
+    const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, kind = rnd();
+    if (kind < 0.4) {                       // plain block, mostly below the roof
+      const w = 8 + rnd() * 14, dep = 8 + rnd() * 14, h = 18 + rnd() * 60;
+      add(new THREE.BoxGeometry(w, h, dep), facadeMat(w, h, i), x, groundY + h / 2, z);
+    } else if (kind < 0.62) {               // stepped tower (2–3 setbacks)
+      let w = 12 + rnd() * 10, dep = 12 + rnd() * 10, y = groundY;
+      const tiers = 2 + Math.floor(rnd() * 2);
+      for (let k = 0; k < tiers; k++) {
+        const h = 20 + rnd() * 30;
+        add(new THREE.BoxGeometry(w, h, dep), facadeMat(w, h, i + k), x, y + h / 2, z);
+        y += h; w *= 0.68; dep *= 0.68;
+      }
+    } else if (kind < 0.76) {               // round tower
+      const r = 4 + rnd() * 5, h = 40 + rnd() * 75;
+      add(new THREE.CylinderGeometry(r, r * 1.05, h, 14), facadeMat(r * 6, h, i), x, groundY + h / 2, z);
+      add(new THREE.CylinderGeometry(r * 0.6, r, 3, 14), new THREE.MeshStandardMaterial({ color: "#475569" }), x, groundY + h + 1.5, z);
+    } else if (kind < 0.86) {               // slim landmark tower with a spire
+      const w = 7 + rnd() * 5, h = 95 + rnd() * 55;
+      add(new THREE.BoxGeometry(w, h, w), facadeMat(w, h, i), x, groundY + h / 2, z);
+      add(new THREE.ConeGeometry(w * 0.35, 14, 6), new THREE.MeshStandardMaterial({ color: "#94a3b8", metalness: 0.5 }), x, groundY + h + 7, z);
+      add(new THREE.SphereGeometry(0.6, 6, 4), new THREE.MeshBasicMaterial({ color: "#ef4444" }), x, groundY + h + 14.5, z);
+    } else {                                // low, wide block (malls, car parks)
+      const w = 20 + rnd() * 16, dep = 16 + rnd() * 14, h = 8 + rnd() * 14;
+      add(new THREE.BoxGeometry(w, h, dep), facadeMat(w, h, i), x, groundY + h / 2, z);
+    }
   }
 }
 

@@ -88,10 +88,20 @@ export function makeHuman(lookIn = {}) {
   screen.position.set(0, 0, 0.007); phone.add(screen);
   phone.visible = false;
 
+  // serving tray (for the waitress), carried flat on the right hand
+  const tray = new THREE.Group(); tray.position.set(0, -0.03, 0.12); R.hand.add(tray);
+  const trayTop = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.015, 14), mat("#cbd5e1", { metalness: 0.6, roughness: 0.3 }));
+  tray.add(trayTop);
+  [[-0.08, 0.04], [0.06, -0.06], [0.07, 0.07]].forEach(([x, z], i) => {
+    const g = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.022, 0.12, 8), new THREE.MeshStandardMaterial({ color: ["#fca5a5", "#fde68a", "#bbf7d0"][i], transparent: true, opacity: 0.8 }));
+    g.position.set(x, 0.07, z); tray.add(g);
+  });
+  tray.visible = false;
+
   // ---- animation state ----
   const st = {
     walking: false, walkSpeed: 1.3, phase: Math.random() * 6,
-    speaking: false, phoneOut: false, holdDoor: false, sitting: false,
+    speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false,
     lookAt: null,         // THREE.Vector3 in world space, or null
     t0: Math.random() * 10,
   };
@@ -140,6 +150,8 @@ export function makeHuman(lookIn = {}) {
       tgt.hx += Math.sin(t * 4.1) * 0.04;
     }
     if (st.holdDoor) { tgt.Rsx = -0.35; tgt.Rsz = -1.25; tgt.Rex = -0.2; }
+    if (st.tray) { tgt.Rsx = -0.35; tgt.Rsz = -0.25; tgt.Rex = -1.45; }          // forearm level, tray on the palm
+    if (st.wave) { tgt.Rsx = -0.3; tgt.Rsz = -2.4 + Math.sin(t * 7) * 0.25; tgt.Rex = -0.5; } // "come on, follow me"
 
     // head turns toward a point of interest (clamped like a real neck)
     if (st.lookAt) {
@@ -161,7 +173,9 @@ export function makeHuman(lookIn = {}) {
     setJ(head, "y", "hy", tgt.hy, k * 0.8); setJ(head, "x", "hx", tgt.hx, k * 0.8);
     setJ(hips, "z", "tz", tgt.tz, k);
     hips.position.y = lerp(hips.position.y, tgt.hipY, st.walking ? 1 : k);
-    phone.visible = st.phoneOut;
+    phone.visible = st.phoneOut && !st.tray;
+    tray.visible = st.tray;
+    tray.rotation.x = -R.shoulder.rotation.x - R.elbow.rotation.x; // keep the tray level
   }
 
   /** Walk the root toward (x, z). Returns true when arrived. */

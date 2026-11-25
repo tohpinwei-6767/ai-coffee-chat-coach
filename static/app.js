@@ -409,7 +409,7 @@ $("muteBtn").onclick = () => {
   $("chipMic").textContent = S.muted ? "🔇 Mic muted" : "🎙 Mic on";
 };
 
-async function finish(reason) {
+async function finish(reason, { quiet = false } = {}) {
   if (S.ended) return;
   S.ended = true; clearInterval(S.timerId);
   READ.utter = null; window.speechSynthesis?.cancel(); S.aiSpeaking = false;
@@ -419,6 +419,10 @@ async function finish(reason) {
   try {
     const summary = await api(`/api/session/${S.session.session_id}/end`, { reason });
     if (S.origin === "world" && S.npcId) window.World?.recordMeeting(S.npcId, summary.final_state?.interest);
+    if (quiet) {  // 3D lift ending: saved; the report is opened later from the game or the Reports page
+      if (summary.final_state?.interest != null) S.interest = summary.final_state.interest;
+      show("lift3d"); window.Lift3D?.resume(); return;
+    }
     await openReport(S.session.session_id, { backTo: S.origin });
   } catch (e) { setStatus("Couldn't save: " + e.message); }
 }
