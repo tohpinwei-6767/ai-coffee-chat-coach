@@ -5,7 +5,7 @@ window.Dashboard = (() => {
   function init() {
     $("eventName").textContent = S.event?.name || "Practise networking out loud.";
     $("eventTagline").textContent = S.event?.tagline || "Tonight";
-    $("goWorld").onclick = () => go("world");
+    if ($("goWorld")) $("goWorld").onclick = () => go("world");   // 2D event retired from the menu (code kept)
     $("goLift").onclick = () => go("lift3d");
     $("goSetup").onclick = () => go("setup");
     $("demoBtn").onclick = () => startDemo();
@@ -28,7 +28,7 @@ window.Dashboard = (() => {
         <span class="tag">${esc(pers?.label || c.personality)}</span>
       </button>`;
     }).join("");
-    $("roster").querySelectorAll(".guest").forEach((b) => (b.onclick = () => { go("world"); window.World?.walkTo(b.dataset.id); }));
+    $("roster").querySelectorAll(".guest").forEach((b) => (b.onclick = () => go("lift3d")));
   }
 
   async function loadSessions() {

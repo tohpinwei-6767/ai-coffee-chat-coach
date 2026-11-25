@@ -1,5 +1,5 @@
 {
-  "_note": "Fictional demo characters. People and companies are invented. Edit freely: profile = the ONLY facts the AI may state. personality = friendly | busy | curious | formal | difficult. spot = position in the event world (pixels). voice_hint is used to pick an ElevenLabs voice on the day. look = 3D appearance (body: male|female, hair_style: short|bob|bun|long, colours as hex; tie optional). profile.hobbies = interests outside work (shown on the in-game phone; the AI may talk about them). ambient_lines = things they say to other guests at the rooftop party (overheard by the player; the AI knows it said them).",
+  "_note": "Fictional demo characters. People and companies are invented. Edit freely: profile = the ONLY facts the AI may state. personality = friendly | busy | curious | formal | difficult. spot = position in the event world (pixels). voice_hint is used to pick an ElevenLabs voice on the day. look = 3D appearance (body: male|female, hair_style: short|bob|bun|long, colours as hex; tie optional). profile.hobbies = interests outside work (shown on the in-game phone; the AI may talk about them). ambient_lines = things they say to other guests at the rooftop party (overheard by the player; the AI knows it said them). connections = other guests this person knows (id + how they know each other); used for introductions at the rooftop party, and the only facts the AI may state about them.",
   "event": {
     "name": "Skyline Networking Night",
     "tagline": "Finance, tech & climate professionals — rooftop reception"
@@ -67,6 +67,16 @@
         "Year-end deal season is brutal — I've barely had time to run.",
         "I've got a long run planned for Saturday, snow or not.",
         "Half my team is already on leave for Christmas."
+      ],
+      "connections": [
+        {
+          "id": "meiling",
+          "relation": "Fellow Lakeside University alumni — they catch up at alumni events."
+        },
+        {
+          "id": "priya",
+          "relation": "Priya's consulting team did due-diligence work on a deal Sarah's bank advised on, so they've worked across the table from each other."
+        }
       ]
     },
     {
@@ -131,6 +141,16 @@
         "We're trying to ship a new onboarding flow before the holidays.",
         "I brought my own coffee beans to the office party last year. Never living that down.",
         "My climbing gym closes over Christmas, which is tragic."
+      ],
+      "connections": [
+        {
+          "id": "daniel",
+          "relation": "Met at a startup meetup last year and swap product war stories now and then."
+        },
+        {
+          "id": "ethan",
+          "relation": "Brightwater Analytics did a forecasting project for Orbitly that Marcus worked with Ethan on."
+        }
       ]
     },
     {
@@ -200,6 +220,16 @@
         "Every client wants their strategy deck before the twenty-fifth.",
         "I'm hoping to go hiking over New Year if I can switch off.",
         "Honestly, half the pitches I hear don't have a real hypothesis."
+      ],
+      "connections": [
+        {
+          "id": "sarah",
+          "relation": "Priya's consulting team did due-diligence work on a deal Sarah's bank advised on, so they've worked across the table from each other."
+        },
+        {
+          "id": "ethan",
+          "relation": "Ethan's company partnered with Calder & Wren on a client project; they've been on plenty of calls together."
+        }
       ]
     },
     {
@@ -264,6 +294,16 @@
         "Restaurant food waste peaks over the holidays, so it's our busy season.",
         "My band has a Christmas gig next week, which is chaos.",
         "We've been talking to a lot of hotel kitchens lately."
+      ],
+      "connections": [
+        {
+          "id": "meiling",
+          "relation": "Mei Ling's team looked at Greenloop when Daniel was raising money; they've stayed in touch since."
+        },
+        {
+          "id": "marcus",
+          "relation": "Met at a startup meetup last year and swap product war stories now and then."
+        }
       ]
     },
     {
@@ -329,6 +369,16 @@
         "The new disclosure rules are all anyone in my team talks about.",
         "I'm hoping to get some birdwatching in over the break.",
         "Climate risk is finally on every board's agenda."
+      ],
+      "connections": [
+        {
+          "id": "sarah",
+          "relation": "Fellow Lakeside University alumni — they catch up at alumni events."
+        },
+        {
+          "id": "daniel",
+          "relation": "Mei Ling's team looked at Greenloop when Daniel was raising money; they've stayed in touch since."
+        }
       ]
     },
     {
@@ -394,6 +444,16 @@
         "Everyone wants AI, but half the time the data's sitting in someone's inbox.",
         "My band has a gig on Boxing Day, which is either brave or silly.",
         "I've started roasting my own coffee beans. My flat smells amazing."
+      ],
+      "connections": [
+        {
+          "id": "marcus",
+          "relation": "Brightwater Analytics did a forecasting project for Orbitly that Marcus worked with Ethan on."
+        },
+        {
+          "id": "priya",
+          "relation": "Ethan's company partnered with Calder & Wren on a client project; they've been on plenty of calls together."
+        }
       ]
     }
   ]

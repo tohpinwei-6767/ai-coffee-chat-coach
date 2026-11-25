@@ -181,6 +181,17 @@ def build_system_prompt(profile: dict, personality: str, mode: str) -> str:
     if mode == "event" and profile.get("said_tonight"):
         said_tonight = ("\nEARLIER TONIGHT you chatted with another guest and said things like (true for you; the person approaching may "
                         "have overheard): " + " / ".join(f'"{l}"' for l in profile["said_tonight"]))
+    people = ""
+    if mode == "event" and profile.get("people_here"):
+        people = ("\nPEOPLE YOU KNOW AT THIS PARTY (the only facts you know about them — don't add any):\n"
+                  + "\n".join(f"  - {x.get('name')}, {x.get('title')} at {x.get('company')}. {x.get('relation', '')}" for x in profile["people_here"])
+                  + "\nYou can chat about them if asked. If the person asks you to introduce them to one of these people, don't decide on "
+                    "your own: follow the stage direction (it says whether you're up for it).")
+    if mode == "event" and profile.get("introduced_by"):
+        ib = profile["introduced_by"]
+        people += (f"\nHOW YOU MET: {ib.get('name')} just walked this person over and introduced them to you ({ib.get('relation', '')}). "
+                   f"{ib.get('name')} spoke well of them, so you're a little warmer than you'd usually be with a stranger. "
+                   "Acknowledge the introduction naturally in your first reply.")
     if mode == "event":
         time_line = {
             "busy": "\nYOUR TIME: You can only stay a few minutes — you have to leave soon. Mention early on, casually, that you can't stay long.",
@@ -190,7 +201,7 @@ def build_system_prompt(profile: dict, personality: str, mode: str) -> str:
     name = profile.get("full_name") or "the professional"
     return f"""You are role-playing {name} in a realistic, spoken networking conversation. This is a practice simulator: the person talking to you is practising their networking skills. Stay fully in character as a real human professional — never as an assistant, coach, interviewer or chatbot.
 
-{m['scene']}{time_line}{said_tonight}
+{m['scene']}{time_line}{said_tonight}{people}
 
 WHO YOU ARE (the ONLY facts you know about your own background):
 {profile_facts(profile)}

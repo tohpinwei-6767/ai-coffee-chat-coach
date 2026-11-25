@@ -21,6 +21,8 @@ log = logging.getLogger("rapport.manager")
 # Networking event: how long each personality is willing to talk (seconds) before they need to go.
 # Hidden from the user; it moves with the character's interest. A coffee chat replaces it with ~15 minutes.
 EVENT_BUDGET_S = {"busy": 170, "difficult": 200, "formal": 300, "friendly": 360, "curious": 360}
+# Minimum interest (1–10) before each personality will walk you over and introduce you to someone they know.
+INTRO_MIN_INTEREST = {"friendly": 6, "curious": 6, "formal": 7, "busy": 7, "difficult": 8}
 # Minimum interest (1–10) before each personality says yes to a coffee chat.
 COFFEE_MIN_INTEREST = {"friendly": 5, "curious": 5, "formal": 7, "busy": 7, "difficult": 8}
 COFFEE_S = 900
@@ -43,12 +45,13 @@ STATE_SCHEMA = {
         },
         "repetition_detected": {"type": "boolean"},
         "user_asked_coffee_chat": {"type": "boolean"},
+        "user_asked_intro_to": {"type": "string", "description": "Full name of the person the human asked to be introduced to, or empty"},
         "user_dominating": {"type": "boolean"},
         "rapport_opportunity": {"type": "string"},
         "stage_direction": {"type": "string"},
     },
     "required": ["phase", "current_topic", "topic_exhausted", "interest_delta", "interest_reason", "new_user_facts",
-                 "user_intent", "repetition_detected", "user_asked_coffee_chat", "user_dominating", "rapport_opportunity", "stage_direction"],
+                 "user_intent", "repetition_detected", "user_asked_coffee_chat", "user_asked_intro_to", "user_dominating", "rapport_opportunity", "stage_direction"],
     "additionalProperties": False,
 }
 
@@ -60,18 +63,21 @@ Guidance:
 - Track the phase: opening → small_talk → introductions → career_discussion → deep_dive → closing. Phases can move back and forth naturally; don't force them.
 - interest_delta: how the character's engagement should move after the human's latest turn, given the character's personality. +1/+2 for thoughtful, specific questions, genuine shared interests, good listening (referring back to something). -1/-2 for generic or repetitive questions, long self-centred monologues, ignoring what the character said, rudeness. 0 if neutral. Reserved/difficult personalities move up more slowly.
 - user_asked_coffee_chat: true only if the human's LATEST turn asks the character to meet for a coffee / coffee chat / one-to-one chat (now or later), in any wording. Otherwise false.
+- user_asked_intro_to: if the human's LATEST turn asks the character to introduce them to (or connect them with, or take them over to meet) another person at the party, that person's full name from the PEOPLE THE CHARACTER KNOWS list. Just asking ABOUT someone is not a request. Otherwise "".
 - new_user_facts: concrete facts the human revealed about themselves this turn (name, school, course, interests, goals, experience). Empty if none. Never invent.
 - stage_direction: ONE or TWO short sentences, written to the character in second person, e.g. "They asked a sharp question about deal sourcing — open up a bit and give a concrete example from your background, then ask what drew them to M&A." It must be consistent with the personality and must not tell the character to invent facts. Vary it — don't always end with 'ask a question'. Sometimes the right direction is to share, react, or change topic. If the topic is exhausted, suggest a natural transition. If the human is dominating, have the character redirect or show less interest. If they went off-topic, respond briefly then steer back. If it's closing time, start wrapping up naturally."""
 
 
-def initial_state(personality: str, mode: str) -> dict:
+def initial_state(personality: str, mode: str, introduced: bool = False) -> dict:
     base = PERSONALITIES.get(personality, PERSONALITIES["friendly"])["baseline_interest"]
+    if introduced:   # a warm introduction from someone they know opens the door a little wider
+        base = min(10, base + 2)
     return {
         "phase": "opening",
         "current_topic": "greetings",
         "topics_covered": [],
         "interest": base,
-        "interest_history": [{"turn": 0, "value": base, "reason": "starting level for this personality"}],
+        "interest_history": [{"turn": 0, "value": base, "reason": "starting level for this personality" + (" (+2: introduced by someone they know)" if introduced else "")}],
         "user_facts": [],
         "user_intent": "unclear",
         "repetition_detected": False,
@@ -79,7 +85,8 @@ def initial_state(personality: str, mode: str) -> dict:
         "stage_direction": "",
         "closing_triggered": False,
         "turn": 0,
-        "time_budget_s": EVENT_BUDGET_S.get(personality, 300),
+        "time_budget_s": EVENT_BUDGET_S.get(personality, 300) + (60 if introduced else 0),
+        "intro": None,               # {"status": accepted|declined, "to": id, "name": ...} once they've been asked
         "coffee": "none",            # none | accepted | declined
         "coffee_turn": None,
         "time_notes_sent": [],
@@ -113,6 +120,22 @@ def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> t
     return (None, False, False, None)
 
 
+def _intro_decision(state: dict, personality: str, name: str, people: list) -> str:
+    """Decides in code (not by the model) whether the character introduces the user to someone they know."""
+    target = next((p for p in people if name and (name.lower() in p.get("name", "").lower() or p.get("name", "").lower().split()[0] == name.lower().split()[0])), None)
+    if not target:
+        return f"They asked you to introduce them to {name}, but you don't know anyone by that name here. Say so briefly and kindly."
+    keen = state["interest"] >= INTRO_MIN_INTEREST.get(personality, 7)
+    if keen and state["turn"] > 2:
+        state["intro"] = {"status": "accepted", "to": target.get("id"), "name": target.get("name")}
+        return (f"They asked you to introduce them to {target['name']}, and you like them enough to do it: say yes warmly and say "
+                f"you'll walk them over to {target['name'].split()[0]} right now. One or two sentences.")
+    state["intro"] = {"status": "declined", "to": target.get("id"), "name": target.get("name")}
+    why = "you've only just met them" if state["turn"] <= 2 else "you don't know them well enough yet to vouch for them"
+    return (f"They asked you to introduce them to {target['name']}, but {why}. Politely say no for now in one sentence — e.g. "
+            f"suggest they go and say hello themselves, or that you'd be happy to once you know them better.")
+
+
 def _coffee_decision(state: dict, personality: str, elapsed_s: float) -> str:
     """Decides in code (not by the model) whether the character accepts a coffee chat."""
     too_early = state["turn"] <= 2
@@ -135,7 +158,7 @@ def update(state: dict, transcript: list[dict], *, profile: dict, personality: s
     state["turn"] = state.get("turn", 0) + 1
 
     if config.MOCK_MODE:
-        result = _mock_update(state, transcript)
+        result = _mock_update(state, transcript, profile.get("people_here"))
     else:
         prompt = (
             f"CHARACTER: {profile.get('full_name') or 'the professional'} — personality: "
@@ -145,7 +168,8 @@ def update(state: dict, transcript: list[dict], *, profile: dict, personality: s
             f"CURRENT STATE: phase={state['phase']}, topic={state['current_topic']}, interest={state['interest']}/10, "
             f"topics already covered={state['topics_covered']}\n"
             f"WHAT THE HUMAN HAS SHARED SO FAR: {state['user_facts'] or 'nothing yet'}\n\n"
-            f"CONVERSATION SO FAR:\n{_format_transcript(transcript)}\n\n"
+            + (f"PEOPLE THE CHARACTER KNOWS HERE: {', '.join(p.get('name', '') for p in profile.get('people_here') or [])}\n\n" if profile.get("people_here") else "")
+            + f"CONVERSATION SO FAR:\n{_format_transcript(transcript)}\n\n"
             "Update the state for the human's LATEST turn."
         )
         try:
@@ -178,7 +202,10 @@ def update(state: dict, transcript: list[dict], *, profile: dict, personality: s
         state[key] = result.get(key, state.get(key))
 
     direction = result.get("stage_direction", "").strip()
-    if mode == "event" and result.get("user_asked_coffee_chat") and state.get("coffee") == "none":
+    intro_to = (result.get("user_asked_intro_to") or "").strip()
+    if mode == "event" and intro_to and not (state.get("intro") or {}).get("status") == "accepted":
+        direction = _intro_decision(state, personality, intro_to, profile.get("people_here") or [])
+    elif mode == "event" and result.get("user_asked_coffee_chat") and state.get("coffee") == "none":
         direction = _coffee_decision(state, personality, elapsed_s)
     elif mode == "event" and state.get("coffee") == "accepted" and direction:
         direction = "(You're now sitting at the café corner having a coffee chat; there's time to go deeper.) " + direction
@@ -204,7 +231,18 @@ def _mood_line(interest: int) -> str:
     return "very engaged — you're enjoying this conversation"
 
 
-def _mock_update(state: dict, transcript: list[dict]) -> dict:
+def _mock_intro(text: str, people: list) -> str:
+    """Offline stand-in: 'could you introduce me to Sarah?' -> 'Sarah Lim'."""
+    if not re.search(r"introduc|connect me|put me in touch|take me (?:over|to)|meet (?:her|him|them)", text, re.I):
+        return ""
+    for p in people:
+        first = (p.get("name") or " ").split()[0]
+        if first and re.search(rf"\b{re.escape(first)}\b", text, re.I):
+            return p["name"]
+    return ""
+
+
+def _mock_update(state: dict, transcript: list[dict], people: list | None = None) -> dict:
     """Simple rule-based stand-in for offline testing (no API key)."""
     last = next((r["text"] for r in reversed(transcript) if r["role"] == "user"), "")
     words = len(last.split())
@@ -225,6 +263,7 @@ def _mock_update(state: dict, transcript: list[dict]) -> dict:
         "new_user_facts": facts,
         "user_intent": "asking_question" if "?" in last else "answering",
         "repetition_detected": False,
+        "user_asked_intro_to": _mock_intro(last, people or []),
         "user_asked_coffee_chat": bool(re.search(r"coffee|1[:\-]1|one[- ](?:on|to)[- ]one|grab a (?:drink|bite)|catch up properly", last, re.I)),
         "user_dominating": words > 80,
         "rapport_opportunity": "",

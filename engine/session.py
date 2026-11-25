@@ -37,7 +37,7 @@ class Session:
         self.first_message = character.first_message(profile, self.personality, self.mode)
         self.transcript: list[dict] = []
         self.events: list[dict] = []
-        self.state = manager.initial_state(self.personality, self.mode)
+        self.state = manager.initial_state(self.personality, self.mode, introduced=bool(profile.get("introduced_by")))
         self.lock = threading.Lock()
         self.add_event("session_started", speaker="system", text=f"{self.mode} / {self.personality} / {channel}")
 

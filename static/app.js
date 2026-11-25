@@ -464,6 +464,7 @@ function updateDirector(st, direction) {
   if (st) {
     if (st.interest != null) S.interest = st.interest;
     if (st.coffee === "accepted" && S.view === "3d") window.Lift3D?.onCoffeeAccepted?.();
+    if (st.intro?.status === "accepted" && S.view === "3d") window.Lift3D?.onIntroAccepted?.(st.intro.to);
     $("dPhase").textContent = (st.phase || "").replace("_", " ");
     $("dTopic").textContent = st.current_topic || "—";
     setInterest(st.interest);

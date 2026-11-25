@@ -320,8 +320,9 @@ kbd { background: #334155; border-radius: 5px; padding: 1px 6px; font-family: in
 
 /* ================= early-2000s look ================= */
 /* the 3D view renders at a low internal resolution and is scaled up crisp, with a warm, slightly faded colour grade */
-canvas.retro3d { image-rendering: pixelated; image-rendering: crisp-edges; filter: contrast(1.08) saturate(.86) sepia(.08) brightness(1.02); }
-.vignette3d { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(10,6,2,.38) 100%); }
+/* mid-2000s PC shooter look (think Far Cry 1): vivid, contrasty, a touch of glow, pixels visible up close */
+canvas.retro3d { image-rendering: pixelated; image-rendering: crisp-edges; filter: contrast(1.12) saturate(1.2) brightness(1.04); }
+.vignette3d { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(8,4,14,.26) 100%); }
 #lift3d .l3-hint, #lift3d .hud, .act3d, .title3d, .toast3d, .bubble3d, .l3-floor { font-family: Verdana, Tahoma, "Trebuchet MS", sans-serif; }
 #lift3d .l3-hint { border-radius: 3px; border: 1px solid rgba(255,255,255,.25); background: linear-gradient(#2b3447, #151b27); box-shadow: 0 2px 0 rgba(0,0,0,.4); font-size: 13px; letter-spacing: .02em; }
 #lift3d .hud { border-radius: 3px; border: 1px solid rgba(255,255,255,.18); background: linear-gradient(rgba(43,52,71,.92), rgba(21,27,39,.92)); }
@@ -331,3 +332,4 @@ canvas.retro3d { image-rendering: pixelated; image-rendering: crisp-edges; filte
 .act3d { position: absolute; left: 50%; bottom: 74px; transform: translate(-50%, 8px); background: rgba(12,16,26,.88); color: #fde68a; border: 1px solid rgba(253,230,138,.35); border-radius: 3px; padding: 7px 14px; font-size: 13px; font-weight: 700; letter-spacing: .03em; opacity: 0; pointer-events: none; z-index: 4; transition: opacity .35s ease, transform .35s ease; white-space: nowrap; }
 .act3d.show { opacity: 1; transform: translate(-50%, 0); }
 #lift3d .l3-hint, #lift3d .hud, #lift3d .l3-back, #lift3d .crosshair { z-index: 2; }
+#lift3d .l3-music { right: 130px; }

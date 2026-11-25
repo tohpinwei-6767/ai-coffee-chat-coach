@@ -53,7 +53,9 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
     let k; do { k = Math.floor(Math.random() * EXCHANGES.length); } while (k === pair.last && EXCHANGES.length > 1);
     pair.last = k;
     // in a group of three, a different two carry each exchange (the third listens)
-    const m = [...pair.members].sort(() => Math.random() - 0.5); pair.roles = [m[0], m[1]];
+    const m = pair.members.filter((p) => !p.away).sort(() => Math.random() - 0.5);
+    if (m.length < 2) { pair.queue = []; return; }   // someone has wandered off (e.g. making an introduction)
+    pair.roles = [m[0], m[1]];
     pair.queue = EXCHANGES[k].map(([who, text]) => {
       const sp = pair.roles[who];
       if (text === "{me}") text = sp.c.ambient_lines?.[Math.floor(Math.random() * sp.c.ambient_lines.length)] || "It's been a busy year.";
@@ -112,7 +114,7 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
         pair.wait -= dt;
         if (pair.wait <= 0) {
           if (!pair.queue.length) { pickExchange(pair); }
-          startLine(pair);
+          if (pair.queue.length) startLine(pair); else pair.wait = 3;
           if (!pair.queue.length) pair.wait = 3 + Math.random() * 4; else pair.wait = 0.35;
         }
       }
@@ -121,7 +123,7 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
         const [a, b] = pair.roles, speaker = pair.cur?.sp || a, other = speaker === a ? b : a;
         speaker.h.head.getWorldPosition(tmp); const at = tmp.clone();
         other.h.head.getWorldPosition(tmp); speaker.h.state.lookAt = tmp.clone();
-        for (const p of pair.members) if (p !== speaker) p.h.state.lookAt = at;
+        for (const p of pair.members) if (p !== speaker && !p.away) p.h.state.lookAt = at;
       }
     }
     // speech bubbles follow heads on screen

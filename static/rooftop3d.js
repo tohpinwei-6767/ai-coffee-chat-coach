@@ -83,7 +83,7 @@ export function buildRooftop(kit) {
     bt.position.set(X(-11.6), 1.4 + (i % 2) * 0.45, -3.8 + (i / 18) * 5.8); g.add(bt);
   }
   const stools = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const z = -3.4 + i * 1.15;
     const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.07, 14), m("#7f1d1d", { roughness: 0.5 })); seat.position.set(X(-9.35), 0.76, z); g.add(seat);
     box(0.05, 0.75, 0.05, "#9ca3af", X(-9.35), 0.37, z, g, { mat: { metalness: 0.7 } });
@@ -96,6 +96,28 @@ export function buildRooftop(kit) {
   garland(kit, g, [X(-11.65), 2.3, -4.2], [X(-11.65), 2.3, 2.2], { sag: 0.25 });
   const bartender = makeHuman({ body: "male", skin: "#c68d63", hair: "#1c1410", suit: "#111827", trousers: "#111827", shirt: "#f8fafc", tie: "#991b1b" });
   bartender.root.position.set(X(-11.1), 0, -0.5); bartender.root.rotation.y = Math.PI / 2; g.add(bartender.root);
+
+  // food counter (north): a chef carving a roast turkey
+  const FX = X(1.6), FZ = -7.4;
+  box(3.0, 0.92, 0.8, "#5a3a24", FX, 0.46, FZ, g, col("food"));
+  box(3.2, 0.06, 0.95, "#e7e2d8", FX, 0.95, FZ, g);
+  textPlane(1.8, 0.32, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.55}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("CARVERY", w / 2, h / 2); }, g, FX, 0.6, FZ + 0.41, 0);
+  box(0.9, 0.04, 0.5, "#8b5a2b", FX, 1.0, FZ, g);                                                  // carving board
+  const turkey = new THREE.Group(); turkey.position.set(FX, 1.1, FZ); g.add(turkey);
+  const bird = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), m("#a0522d", { roughness: 0.45 })); bird.scale.set(1.25, 0.7, 0.95); turkey.add(bird);
+  [-1, 1].forEach((sd) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.035, 0.18, 8), m("#8b4513", { roughness: 0.45 })); leg.position.set(0.2, 0.02, sd * 0.09); leg.rotation.z = -1.1; turkey.add(leg);
+    const bone = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), m("#f5f5dc")); bone.position.set(0.29, 0.07, sd * 0.09); turkey.add(bone);
+  });
+  for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.015, 0.08), m("#d9a066")); sl.position.set(FX - 0.32 + i * 0.03, 1.03 + i * 0.012, FZ + 0.12); sl.rotation.y = 0.3; g.add(sl); }
+  for (let i = 0; i < 6; i++) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.015, 16), m("#f8fafc", { roughness: 0.3 })); pl.position.set(FX + 1.15, 0.99 + i * 0.016, FZ - 0.05); g.add(pl); }
+  const dish = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.35), m("#9ca3af", { metalness: 0.6 })); dish.position.set(FX - 1.0, 1.01, FZ); g.add(dish);
+  for (let i = 0; i < 12; i++) { const pt = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), m("#e6b450")); pt.position.set(FX - 1.18 + (i % 4) * 0.12, 1.06, FZ - 0.1 + Math.floor(i / 4) * 0.1); g.add(pt); }
+  const lamp = new THREE.PointLight("#ffb46b", 3.2, 4, 1.6); lamp.position.set(FX, 1.9, FZ); g.add(lamp);
+  box(0.04, 0.95, 0.04, "#52525b", FX - 1.4, 1.42, FZ - 0.3, g); box(0.04, 0.95, 0.04, "#52525b", FX + 1.4, 1.42, FZ - 0.3, g);
+  box(2.9, 0.06, 0.4, "#3f3f46", FX, 1.9, FZ - 0.1, g);
+  const chef = makeHuman({ body: "male", skin: "#d7a17a", hair: "#2b1d16", suit: "#dcd8cf", trousers: "#1f2937", shirt: "#e7e3da", tie: null, shoes: "#111", hat: "chef" });
+  chef.root.position.set(FX + 0.1, 0, FZ - 0.75); chef.state.carve = true; g.add(chef.root);
 
   // café corner (south-west) — the coffee chat happens at table 1
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 4.5), m("#7c2d12")); rug.rotation.x = -Math.PI / 2; rug.position.set(X(-7.2), 0.01, 5.8); g.add(rug);
@@ -169,19 +191,20 @@ export function buildRooftop(kit) {
   const snowfall = snow(g, { minX: RX - 14, maxX: RX + 14, minZ: -11, maxZ: 11, minY: 0, maxY: 8 }, 1100);
 
   return {
-    group: g, bartender, snowfall, fireLight, flame,
+    group: g, bartender, chef, food: { x: FX, z: FZ }, snowfall, fireLight, flame,
     spawn: { x: RX, z: 7.9, yaw: 0 },
     carZ: 10.48,                       // centre of the rooftop lift cars (opening faces -z)
     lifts, stools,
     // where people put drinks down (top surfaces): bar counter, standing tables, café tables
     surfaces: [
       ...[-3.6, -2.4, -1.2, 0, 1.2].map((z) => ({ x: X(-9.95), z, y: 1.15, r: 0.7 })),
+      { x: X(1.6), z: -7.2, y: 0.98, r: 1.1 },
       { x: X(-3), z: -3.5, y: 1.08, r: 0.5 }, { x: X(4), z: -1, y: 1.08, r: 0.5 },
       { x: X(-7.5), z: 5.2, y: 0.765, r: 0.6 }, { x: X(-5.3), z: 7.4, y: 0.765, r: 0.6 }, { x: X(-9.6), z: 7.6, y: 0.765, r: 0.6 },
     ],
     // guest groups: one person alone at the bar, a pair at a standing table, three on the lounge sofas
     slots: {
-      solo: [{ x: X(-9.35), z: 0.9, yaw: -Math.PI / 2 - 0.5 }],
+      solo: [{ x: X(-9.35), z: -1.1, y: 0.3, yaw: -Math.PI / 2 + 0.55, sitting: true, stool: 2 }],   // on a bar stool
       pair: [{ x: X(3.25), z: -1, yaw: Math.PI / 2 }, { x: X(4.75), z: -1, yaw: -Math.PI / 2 }],
       trio: [{ x: X(6.75), z: 7.72, yaw: Math.PI - 0.35, sitting: true }, { x: X(8.15), z: 7.72, yaw: Math.PI + 0.35, sitting: true },
              { x: X(10.42), z: 5.9, yaw: -Math.PI / 2 - 0.2, sitting: true }],

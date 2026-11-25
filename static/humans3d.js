@@ -104,10 +104,20 @@ export function makeHuman(lookIn = {}) {
   });
   tray.visible = false;
 
+  // chef's carving knife (right hand) and hat
+  const knife = new THREE.Group(); knife.position.set(0, -0.05, 0.02); R.hand.add(knife);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.2), mat("#e5e7eb", { metalness: 0.8, roughness: 0.2 })); blade.position.z = 0.12; knife.add(blade);
+  knife.add(new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, 0.08), mat("#3f2a1d")));
+  knife.visible = false;
+  if (look.hat === "chef") {
+    mesh(new THREE.CylinderGeometry(0.105, 0.1, 0.05, 14), "#d9d5cc", head, { y: 0.2 });
+    mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.14, 14), "#e2ded6", head, { y: 0.29 });
+  }
+
   // ---- animation state ----
   const st = {
     walking: false, walkSpeed: 1.3, phase: Math.random() * 6,
-    speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false,
+    speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false, carve: false,
     lookAt: null,         // THREE.Vector3 in world space, or null
     t0: Math.random() * 10,
   };
@@ -157,6 +167,7 @@ export function makeHuman(lookIn = {}) {
     }
     if (st.holdDoor) { tgt.Rsx = -0.35; tgt.Rsz = -1.25; tgt.Rex = -0.2; }
     if (st.tray) { tgt.Rsx = -0.35; tgt.Rsz = -0.25; tgt.Rex = -1.45; }          // forearm level, tray on the palm
+    if (st.carve) { tgt.Rsx = -0.75 + Math.sin(t * 5.5) * 0.18; tgt.Rsz = -0.15; tgt.Rex = -0.85 + Math.sin(t * 5.5) * 0.15; tgt.Lsx = -0.55; tgt.Lsz = 0.2; tgt.Lex = -1.1; tgt.hx = 0.4; } // carving
     if (st.wave) { tgt.Rsx = -0.3; tgt.Rsz = -2.4 + Math.sin(t * 7) * 0.25; tgt.Rex = -0.5; } // "come on, follow me"
 
     // head turns toward a point of interest (clamped like a real neck)
@@ -180,7 +191,7 @@ export function makeHuman(lookIn = {}) {
     setJ(hips, "z", "tz", tgt.tz, k);
     hips.position.y = lerp(hips.position.y, tgt.hipY, st.walking ? 1 : k);
     phone.visible = st.phoneOut && !st.tray;
-    tray.visible = st.tray;
+    tray.visible = st.tray; knife.visible = st.carve && !st.tray;
     tray.rotation.x = -R.shoulder.rotation.x - R.elbow.rotation.x; // keep the tray level
   }
 
