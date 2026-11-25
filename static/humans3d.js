@@ -48,13 +48,20 @@ export function makeHuman(lookIn = {}) {
 
   const head = new THREE.Group(); head.position.y = 0.54; torso.add(head);
   mesh(new THREE.IcosahedronGeometry(0.112, 3), look.skin, head, { y: 0.1, sx: 0.9, sy: 1.08, sz: 0.98 });
-  mesh(new THREE.SphereGeometry(0.013, 6, 4), "#1f1a17", head, { x: 0.038, y: 0.12, z: 0.098 });
-  mesh(new THREE.SphereGeometry(0.013, 6, 4), "#1f1a17", head, { x: -0.038, y: 0.12, z: 0.098 });
+  // eyes (whites + pupils, so blinks and wide eyes read)
+  const eyes = [0.038, -0.038].map((x) => {
+    const e = new THREE.Group(); e.position.set(x, 0.12, 0.096); head.add(e);
+    mesh(new THREE.SphereGeometry(0.017, 10, 8), "#f4f1ea", e, { sz: 0.5 });
+    mesh(new THREE.SphereGeometry(0.0105, 8, 6), "#1f1a17", e, { z: 0.006, sz: 0.6 });
+    return e;
+  });
   mesh(new THREE.BoxGeometry(0.02, 0.035, 0.03), look.skin, head, { y: 0.085, z: 0.11 });
-  // a little more face: brows, mouth, ears
-  mesh(new THREE.BoxGeometry(0.03, 0.007, 0.008), look.hair, head, { x: 0.038, y: 0.142, z: 0.101 });
-  mesh(new THREE.BoxGeometry(0.03, 0.007, 0.008), look.hair, head, { x: -0.038, y: 0.142, z: 0.101 });
-  mesh(new THREE.BoxGeometry(0.036, 0.006, 0.006), "#7a3b32", head, { y: 0.045, z: 0.103 });
+  // brows + a three-part mouth, so the face can show moods (see MOODS below)
+  const brows = [0.038, -0.038].map((x) => { const b = mesh(new THREE.BoxGeometry(0.036, 0.009, 0.009), look.hair, head, { x, y: 0.146, z: 0.102 }); return b; });
+  const lip = "#7a3b32";
+  const mouth = new THREE.Group(); mouth.position.set(0, 0.045, 0.104); head.add(mouth);
+  const mouthMid = mesh(new THREE.BoxGeometry(0.026, 0.006, 0.006), lip, mouth);
+  const corners = [1, -1].map((sd) => { const c = new THREE.Group(); c.position.x = sd * 0.013; mouth.add(c); mesh(new THREE.BoxGeometry(0.016, 0.006, 0.006), lip, c, { x: sd * 0.008 }); c.userData.sd = sd; return c; });
   mesh(new THREE.SphereGeometry(0.02, 8, 6), look.skin, head, { x: 0.1, y: 0.1, sz: 0.5 });
   mesh(new THREE.SphereGeometry(0.02, 8, 6), look.skin, head, { x: -0.1, y: 0.1, sz: 0.5 });
   // hair
@@ -109,15 +116,31 @@ export function makeHuman(lookIn = {}) {
   const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.2), mat("#e5e7eb", { metalness: 0.8, roughness: 0.2 })); blade.position.z = 0.12; knife.add(blade);
   knife.add(new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, 0.08), mat("#3f2a1d")));
   knife.visible = false;
+  // cleaner's broom (both hands)
+  const broom = new THREE.Group(); broom.position.set(0, -0.05, 0.04); R.hand.add(broom);
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.1, 8), mat("#8b5a2b")); stick.rotation.x = 1.2; stick.position.set(0, -0.2, 0.45); broom.add(stick);
+  const bristle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.08), mat("#3f3f46")); bristle.position.set(0, -0.42, 0.95); broom.add(bristle);
+  broom.visible = false;
   if (look.hat === "chef") {
     mesh(new THREE.CylinderGeometry(0.105, 0.1, 0.05, 14), "#d9d5cc", head, { y: 0.2 });
     mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.14, 14), "#e2ded6", head, { y: 0.29 });
   }
 
   // ---- animation state ----
+  // mood -> face: smile (+ up / - down), brow (+ = inner ends down/cross, - = inner up/sad), raise (brows up), lids (eye openness)
+  const MOODS = {
+    happy: { smile: 0.5, brow: -0.05, raise: 0.004, lids: 0.85 },
+    pleasant: { smile: 0.25, brow: 0, raise: 0.002, lids: 1 },
+    neutral: { smile: 0, brow: 0, raise: 0, lids: 1 },
+    bored: { smile: -0.12, brow: -0.2, raise: 0, lids: 0.55 },
+    annoyed: { smile: -0.35, brow: 0.38, raise: -0.003, lids: 0.8 },
+    surprised: { smile: 0, brow: -0.1, raise: 0.014, lids: 1.3, open: 3 },
+  };
+  let blinkAt = 2 + Math.random() * 3;
   const st = {
     walking: false, walkSpeed: 1.3, phase: Math.random() * 6,
-    speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false, carve: false,
+    speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false, carve: false, sweep: false,
+    mood: "neutral", surpriseUntil: 0,
     lookAt: null,         // THREE.Vector3 in world space, or null
     t0: Math.random() * 10,
   };
@@ -168,6 +191,7 @@ export function makeHuman(lookIn = {}) {
     if (st.holdDoor) { tgt.Rsx = -0.35; tgt.Rsz = -1.25; tgt.Rex = -0.2; }
     if (st.tray) { tgt.Rsx = -0.35; tgt.Rsz = -0.25; tgt.Rex = -1.45; }          // forearm level, tray on the palm
     if (st.carve) { tgt.Rsx = -0.75 + Math.sin(t * 5.5) * 0.18; tgt.Rsz = -0.15; tgt.Rex = -0.85 + Math.sin(t * 5.5) * 0.15; tgt.Lsx = -0.55; tgt.Lsz = 0.2; tgt.Lex = -1.1; tgt.hx = 0.4; } // carving
+    if (st.sweep) { tgt.Rsx = -0.7 + Math.sin(t * 4) * 0.25; tgt.Rsz = 0.25; tgt.Rex = -0.3; tgt.Lsx = -0.9 + Math.sin(t * 4) * 0.25; tgt.Lsz = -0.2; tgt.Lex = -0.6; tgt.hx = 0.5; } // sweeping / tidying
     if (st.wave) { tgt.Rsx = -0.3; tgt.Rsz = -2.4 + Math.sin(t * 7) * 0.25; tgt.Rex = -0.5; } // "come on, follow me"
 
     // head turns toward a point of interest (clamped like a real neck)
@@ -191,7 +215,19 @@ export function makeHuman(lookIn = {}) {
     setJ(hips, "z", "tz", tgt.tz, k);
     hips.position.y = lerp(hips.position.y, tgt.hipY, st.walking ? 1 : k);
     phone.visible = st.phoneOut && !st.tray;
-    tray.visible = st.tray; knife.visible = st.carve && !st.tray;
+    tray.visible = st.tray; knife.visible = st.carve && !st.tray; broom.visible = st.sweep;
+
+    // ---- face ----
+    const now = performance.now();
+    const md = MOODS[now < st.surpriseUntil ? "surprised" : st.mood] || MOODS.neutral;
+    for (const c of corners) setJ(c, "z", "mc" + c.userData.sd, c.userData.sd * md.smile, k);
+    brows.forEach((b, i) => { setJ(b, "z", "bz" + i, (i === 0 ? 1 : -1) * md.brow, k); b.position.y = lerp(b.position.y, 0.146 + md.raise, k); });
+    const talk = st.speaking ? 1.5 + Math.abs(Math.sin(t * 11) * 1.8 + Math.sin(t * 17) * 0.8) : 1;
+    mouthMid.scale.y = lerp(mouthMid.scale.y, Math.max(talk, md.open || 1), 0.5);
+    blinkAt -= dt;
+    const blink = blinkAt < 0 ? 0.1 : 1;
+    if (blinkAt < -0.13) blinkAt = 2.5 + Math.random() * 3.5;
+    for (const e of eyes) e.scale.y = lerp(e.scale.y, Math.min(md.lids, 1.3) * blink, blink < 1 ? 1 : k);
     tray.rotation.x = -R.shoulder.rotation.x - R.elbow.rotation.x; // keep the tray level
   }
 

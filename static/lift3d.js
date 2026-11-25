@@ -26,7 +26,7 @@ const RIDE_S = 120;                          // elevator ride = pitch length
 const FLOOR_H = 3.6;
 const C = { wall: "#efece6", steel: "#aab2bb", dark: "#1f2937", wood: "#a47148" };
 const WALKABLE = ["lobby", "calling", "open", "callingB", "openB", "roam", "lobbyArrive", "roofArrive", "roofOpen", "roofCalling", "seated"];
-const RETRO_W = 1150;                          // internal render width: mid-2000s PC-game sharpness, pixels still visible up close
+const RETRO_W = 1600;                          // internal render width: sharper, mid-2000s PC-game look (pixels only just visible)
 const CLOUD = "#a99cc0";                        // the lift "goes through the (dusk) clouds" between lobby and rooftop
 const DUSK = { bg: "#2a2140", fog: "#3b2f55" };  // one evening sky for the whole tower: lobby street, lift windows, rooftop
 const HEAR = { full: 2.5, silent: 5 };          // voices: full volume within ~2.5 m, fading out, silent beyond 5 m
@@ -48,6 +48,7 @@ let enterAt = 0, hudTimer = null, lastPitchId = null, sayInfo = null, drinkMesh 
 let textSpeakUntil = 0, lastUserAt = 0, glanceUntil = 0, cafePending = 0, cafeDone = false, hovered = null;
 let seat = null, held = null, drinkAnim = null, putCups = [], roofCar = 0, fogAnim = null, liquid = null, actTimer = null;
 let plateMesh = null, food = null, composer = null, intro = null;
+let litter = [], cleaner = null, rover = null, foodSlices = [], machineMsgUntil = 0;
 const music = makeMusic();
 let musicOn = (() => { try { return localStorage.getItem("rapport.music") !== "off"; } catch { return true; } })();
 const camLook = new THREE.Vector3();
@@ -181,7 +182,7 @@ function build() {
   plateMesh = new THREE.Group();
   const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.012, 16), new THREE.MeshStandardMaterial({ color: "#bdb7ab", roughness: 0.7 }));
   food = new THREE.Group(); food.position.y = 0.008;
-  [[-0.03, 0.02, 0.3], [0.01, -0.02, -0.2], [0.04, 0.03, 0.6]].forEach(([x, z, r]) => { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.012, 0.045), new THREE.MeshStandardMaterial({ color: "#d9a066" })); sl.position.set(x, 0.01, z); sl.rotation.y = r; food.add(sl); });
+  [[-0.03, 0.02, 0.3], [0.01, -0.02, -0.2], [0.04, 0.03, 0.6]].forEach(([x, z, r]) => { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.012, 0.045), new THREE.MeshStandardMaterial({ color: "#d9a066" })); sl.position.set(x, 0.01, z); sl.rotation.y = r; food.add(sl); foodSlices.push(sl); });
   [[0.05, -0.04], [-0.05, -0.03], [0.0, 0.05]].forEach(([x, z]) => { const pt = new THREE.Mesh(new THREE.IcosahedronGeometry(0.018, 0), new THREE.MeshStandardMaterial({ color: "#e6b450" })); pt.position.set(x, 0.018, z); food.add(pt); });
   plateMesh.add(plate, food); plateMesh.rotation.x = 0.35; plateMesh.position.set(0.16, -0.25, -0.42); plateMesh.visible = false; camera.add(plateMesh);
   setArea("lobby");
@@ -481,6 +482,7 @@ function setupRoofPeople(withLiftPerson = false) {
   const solo = soloChar || (pool.length ? take(pool[0]) : null);
   if (solo) { people.push(place(solo, S_.solo[0], "solo")); roof.stools[S_.solo[0].stool].taken = true; }
   roofPeople = people;
+  people.forEach((p) => (p.h.state.mood = "pleasant"));
   crowd = makeCrowd({
     groups: ["trio", "pair"].map((g) => people.filter((p) => p.group === g)).filter((g) => g.length >= 2),
     container: UI.view, camera, hear: HEAR,
@@ -507,6 +509,42 @@ function buildRoofExtras() {
     roof.group.add(h.root); return h;
   });
   loungeGuests.next = 0;
+  loungeGuests.forEach((h) => (h.state.mood = "pleasant"));
+  waitress.state.mood = "pleasant"; roof.bartender.state.mood = "pleasant"; roof.chef.state.mood = "happy";
+  // one more guest wandering about with a drink in hand (not part of the game)
+  rover = makeHuman({ body: "male", skin: "#8d5a3b", hair: "#0f0b08", suit: "#3b3f58", trousers: "#2a2d40", shirt: "#f5f5f4", tie: "#b45309" });
+  rover.route = [[2.5, 1.5], [-2.5, 0.8], [-4.2, -2.0], [1.5, -4.8], [6.0, -0.5], [5.0, 3.6]].map(([x, z]) => [RX + x, z]);
+  rover.i = 0; rover.pause = 0; rover.state.mood = "pleasant";
+  rover.root.position.set(RX + 2.5, 0, 1.5); roof.group.add(rover.root);
+  // the cleaner: picks up anything you drop or leave on a table, and takes it to the bin
+  cleaner = makeHuman({ body: "female", skin: "#c68d63", hair: "#1c1410", hair_style: "bun", suit: "#0f766e", trousers: "#134e4a", shirt: "#ccfbf1", tie: null, shoes: "#111" });
+  cleaner.mode = "home"; cleaner.task = null; cleaner.t = 0;
+  cleaner.root.position.set(roof.cleanerHome.x, 0, roof.cleanerHome.z); cleaner.root.rotation.y = -Math.PI / 2; roof.group.add(cleaner.root);
+}
+
+function updateCleaner(dt, t) {
+  const c = cleaner, now = performance.now(), pos = c.root.position;
+  if (c.mode === "home" || c.mode === "idle") {
+    const ready = litter.filter((l) => now > l.readyAt && !l.taken);
+    if (ready.length) {
+      ready.sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z));
+      c.task = ready[0]; c.task.taken = true; c.mode = "go";
+      const dx = pos.x - c.task.x, dz = pos.z - c.task.z, d = Math.hypot(dx, dz) || 1;
+      c.goal = { x: c.task.x + (dx / d) * 0.55, z: c.task.z + (dz / d) * 0.55 };
+    } else if (c.mode === "home" && c.walkToward(roof.cleanerHome.x, roof.cleanerHome.z, dt, 1.0)) { c.mode = "idle"; c.state.walking = false; }
+  } else if (c.mode === "go") {
+    if (c.walkToward(c.goal.x, c.goal.z, dt, 1.25)) { c.mode = "clean"; c.t = 0; c.turnToward(Math.atan2(c.task.x - pos.x, c.task.z - pos.z), 1); }
+  } else if (c.mode === "clean") {
+    c.t += dt; c.state.sweep = true;
+    if (c.task.floor) c.task.obj.scale.multiplyScalar(1 - Math.min(0.5, dt * 0.6));   // swept up bit by bit
+    if (c.t > 2.2) { c.state.sweep = false; c.task.obj.removeFromParent(); litter = litter.filter((l) => l !== c.task); putCups = putCups.filter((p) => p.cup !== c.task.obj); c.mode = "bin"; }
+  } else if (c.mode === "bin") {
+    if (c.walkToward(roof.bin.x, roof.bin.z, dt, 1.2)) { c.mode = "dump"; c.t = 0; }
+  } else if (c.mode === "dump") {
+    c.t += dt; c.turnToward(Math.PI / 2, dt);
+    if (c.t > 0.8) { c.task = null; c.mode = "home"; }
+  }
+  c.update(dt, t);
 }
 
 function updateRoofExtras(dt, t) {
@@ -515,6 +553,11 @@ function updateRoofExtras(dt, t) {
   else if (w.walkToward(w.route[w.i][0], w.route[w.i][1], dt, 0.9)) { w.i = (w.i + 1) % w.route.length; w.pause = 2 + Math.random() * 2.5; }
   w.state.lookAt = Math.hypot(player.x - w.root.position.x, player.z - w.root.position.z) < 2.5 ? new THREE.Vector3(player.x, player.eye, player.z) : null;
   w.update(dt, t);
+  const r = rover;
+  if (r.pause > 0) { r.pause -= dt; r.state.walking = false; r.state.phoneOut = r.pause > 2; }
+  else if (r.walkToward(r.route[r.i][0], r.route[r.i][1], dt, 0.8)) { r.i = (r.i + 1) % r.route.length; r.pause = 3 + Math.random() * 4; }
+  r.update(dt, t);
+  updateCleaner(dt, t);
   // the two café guests take turns talking (silent, just body language)
   const [a, b] = loungeGuests;
   if (t > loungeGuests.next) { loungeGuests.speaker = loungeGuests.speaker === a ? b : a; loungeGuests.next = t + 2.5 + Math.random() * 3; }
@@ -574,11 +617,73 @@ function giveItem(type, fromHuman, lines, gender) {
   }, 1100);
 }
 function getDrink() { giveItem("drink", roof.bartender, ["Here you go — mulled wine!", "One festive spritz, coming up.", "Cheers! Enjoy the party."], "male"); }
-function getFood() { giveItem("plate", roof.chef, ["Fresh off the bird — enjoy!", "There you go. Gravy's on the side.", "Merry Christmas — tuck in!"], "male"); }
+function getFood(kind) {
+  foodSlices.forEach((sl) => sl.material.color.set(kind === "ham" ? "#e8998d" : "#d9a066"));
+  giveItem("plate", roof.chef, kind === "ham" ? ["A slice of glazed ham — Merry Christmas!", "Honey glaze, cloves, the works. Enjoy!", "Ham's the crowd favourite tonight."]
+    : ["Fresh off the bird — enjoy!", "There you go. Gravy's on the side.", "Merry Christmas — tuck in!"], "male");
+}
+/** The food station you're standing at and facing (turkey or ham), if any. */
 function nearFood() {
-  if (area !== "roof" || held) return false;
-  const dx = player.x - roof.food.x, dz = player.z - roof.food.z;
-  return Math.abs(dx) < 1.8 && dz > 0.4 && dz < 1.9 && Math.cos(player.yaw) > 0.45;   // in front of the counter, facing it
+  if (area !== "roof" || held) return null;
+  return roof.foodStations.find((f) => { const dx = player.x - f.x, dz = player.z - f.z; return Math.abs(dx) < f.half + 0.3 && dz > 0.4 && dz < 1.9 && Math.cos(player.yaw) > 0.45; }) || null;
+}
+function nearWaitress() {
+  if (area !== "roof" || held || !waitress) return false;
+  const dx = waitress.root.position.x - player.x, dz = waitress.root.position.z - player.z, d = Math.hypot(dx, dz);
+  return d < 1.9 && Math.cos(Math.atan2(-dx, -dz) - player.yaw) > 0.5;
+}
+function takeFromTray() {
+  waitress.pause = Math.max(waitress.pause, 3.5); waitress.state.walking = false;
+  giveItem("drink", waitress, ["Mulled wine? Here you go.", "Something festive for you!", "Please, help yourself."], "female");
+}
+function nearMachine() {
+  if (area !== "roof") return false;
+  const m = roof.machine, dx = m.x - player.x, dz = m.z - player.z;
+  return Math.hypot(dx, dz) < 1.4 && Math.cos(Math.atan2(-dx, -dz) - player.yaw) > 0.5;
+}
+function recycle() {
+  const hm = heldMesh(); hm.visible = false; held = null; drinkAnim = null;
+  setMachineScreen("THANK YOU!", "+1 POINT");
+  beep(); actTip("Recycled. Every bit helps!");
+}
+function setMachineScreen(a, b) {
+  const tex = roof.machine.face.material.map, c = tex.userData.canvas, g = c.getContext("2d");
+  g.clearRect(0, 0, c.width, c.height); roof.machine.draw(g, c.width, c.height);
+  if (a) { g.fillStyle = "#0b1f17"; g.fillRect(c.width * 0.15, c.height * 0.28, c.width * 0.7, c.height * 0.2); g.fillStyle = "#fde047"; g.font = `700 ${c.height * 0.06}px ui-monospace, monospace`; g.textAlign = "center"; g.fillText(a, c.width / 2, c.height * 0.36); g.fillText(b, c.width / 2, c.height * 0.43); }
+  tex.needsUpdate = true; machineMsgUntil = a ? performance.now() + 3500 : 0;
+}
+function beep() { try { const ctx = ding.ctx || (ding.ctx = new (window.AudioContext || window.webkitAudioContext)()); [[1320, 0], [1760, 0.12]].forEach(([f, at]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, ctx.currentTime + at); g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.15); o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.2); }); } catch {} }
+function crash() {   // glass / plate breaking: a short burst of bright noise
+  try {
+    const ctx = ding.ctx || (ding.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const len = ctx.sampleRate * 0.5, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3) * (Math.random() < 0.02 ? 3 : 1);
+    const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = buf; hp.type = "highpass"; hp.frequency.value = 2500; g.gain.value = 0.35;
+    src.connect(hp).connect(g).connect(ctx.destination); src.start();
+  } catch {}
+}
+/** Breaks on the floor: shards + a little spill. Nearby people look up, surprised; the cleaner comes over. */
+function shatter(c) {
+  const p = c.cup.position.clone(); c.cup.removeFromParent();
+  const g = new THREE.Group(); g.position.set(p.x, 0, p.z); scene.add(g);
+  const plate = c.plate;
+  const shardMat = plate ? new THREE.MeshStandardMaterial({ color: "#bdb7ab", roughness: 0.6, side: THREE.DoubleSide })
+    : new THREE.MeshStandardMaterial({ color: "#e0f2fe", transparent: true, opacity: 0.6, roughness: 0.1, side: THREE.DoubleSide });
+  for (let i = 0; i < 11; i++) {
+    const sh = new THREE.Mesh(new THREE.CircleGeometry(0.015 + Math.random() * 0.025, 3), shardMat);
+    const a = Math.random() * Math.PI * 2, r = Math.random() * 0.32;
+    sh.position.set(Math.cos(a) * r, 0.004, Math.sin(a) * r); sh.rotation.set(-Math.PI / 2, 0, Math.random() * 6); g.add(sh);
+  }
+  const spill = new THREE.Mesh(new THREE.CircleGeometry(plate ? 0.1 : 0.14, 14), new THREE.MeshStandardMaterial({ color: plate ? "#d9a066" : "#5b1414", roughness: 0.2, transparent: true, opacity: 0.85 }));
+  spill.rotation.x = -Math.PI / 2; spill.position.y = 0.003; spill.scale.set(1, 0.7, 1); g.add(spill);
+  crash();
+  const now = performance.now();
+  [...roofPeople.map((x) => x.h), waitress, rover, roof.bartender, roof.chef, ...loungeGuests].forEach((h) => {
+    if (h && Math.hypot(h.root.position.x - p.x, h.root.position.z - p.z) < 6) h.state.surpriseUntil = now + 1600 + Math.random() * 600;
+  });
+  litter.push({ obj: g, x: p.x, z: p.z, floor: true, readyAt: now + 1200 });
+  c.cup = g;
 }
 /** A quick sip / bite: up to your mouth, the wine level drops or the food gets smaller, back down. */
 function drink() {
@@ -616,11 +721,13 @@ function putDown() {
     const dx = fx - best.x, dz = fz - best.z, d = Math.hypot(dx, dz), r = best.r * 0.75;
     if (d > r) { tx = best.x + (dx / d) * r; tz = best.z + (dz / d) * r; }
     ty = best.y + h;
-  } else if (!plate) { tip = true; ty = 0.035; cup.children[1].visible = false; }   // a glass on the floor falls over (the wine's gone)
-  putCups.push({ cup, vy: 0, tx, ty, tz, tip, done: false });
-  if (putCups.length > 12) putCups.shift().cup.removeFromParent();
+  }
+  const pc = { cup, vy: 0, tx, ty, tz, tip, done: false, floor: !best, plate };
+  putCups.push(pc);
+  if (best) litter.push({ obj: cup, x: tx, z: tz, floor: false, readyAt: performance.now() + 20000 });   // left on a table: cleared away later
+  if (putCups.length > 14) { const old = putCups.shift(); old.cup.removeFromParent(); litter = litter.filter((l) => l.obj !== old.cup); }
   hm.visible = false; held = null;
-  actTip(best ? "" : plate ? "Plate on the floor. Classy." : "Oops — straight onto the floor.");
+  actTip(best ? "" : "Smash! Someone will sweep that up.");
 }
 function updateCups(dt) {
   for (const c of putCups) {
@@ -630,18 +737,18 @@ function updateCups(dt) {
     c.vy -= 9.8 * dt; p.y += c.vy * dt;
     if (c.tip) c.cup.rotation.z = Math.min(Math.PI / 2, c.cup.rotation.z + dt * 6);
     else c.cup.rotation.x *= 0.8;
-    if (p.y <= c.ty) { p.y = c.ty; c.done = true; }
+    if (p.y <= c.ty) { p.y = c.ty; c.done = true; if (c.floor) shatter(c); }
   }
 }
-function aimedStool() { return area === "roof" && state === "roam" ? roof.stools.find((st) => !st.taken && st.hit === aimAt(roof.stools.filter((x) => !x.taken).map((x) => x.hit), 2.2)) : null; }
+function aimedStool() { if (area !== "roof" || state !== "roam") return null; const free = roof.seats.filter((x) => !x.taken); const hit = aimAt(free.map((x) => x.hit), 2.2); return free.find((x) => x.hit === hit) || null; }
 function sitOn(stool) {
   seat = stool; state = "seated";
-  Object.assign(player, { x: stool.x, z: stool.z, yaw: stool.yaw, pitch: -0.05, eye: 1.48 });
-  actTip(held ? "E · " + (held.type === "plate" ? "Eat" : "Drink") + " · walk to stand up" : "E · Get a drink · walk to stand up");
+  Object.assign(player, { x: stool.x, z: stool.z, yaw: stool.yaw, pitch: -0.05, eye: stool.eye || 1.48 });
+  actTip(held ? "E · " + (held.type === "plate" ? "Eat" : "Drink") + " · walk to stand up" : stool.kind === "stool" ? "E · Get a drink · walk to stand up" : "E · Stand up · or just walk away");
 }
 function standUp() {
   if (!seat) return;
-  Object.assign(player, { x: seat.x + 0.6, z: seat.z, eye: EYE });
+  Object.assign(player, { x: seat.stand?.x ?? seat.x + 0.6, z: seat.stand?.z ?? seat.z, eye: EYE });
   seat = null; state = "roam";
 }
 
@@ -724,12 +831,14 @@ function interact() {
   if (state === "roam" && hovered?.startsWith("down")) return callRoofLift(+hovered.slice(4));
   if (state === "roam" || state === "seated") {
     const g = nearestGuest(); if (g) return openRoofPanel(g);
+    if (held && !held.pending && nearMachine() && state === "roam") return recycle();
     if (held && !held.pending) return held.drank ? putDown() : drink();
     if (held) return;
-    if (nearBar()) return getDrink();                 // works from a bar stool too
+    if (nearWaitress()) return takeFromTray();
+    if (nearBar() && (state === "roam" || seat?.kind === "stool")) return getDrink();   // works from a bar stool too
     if (state === "seated") return standUp();
     const st = aimedStool(); if (st) return sitOn(st);
-    if (nearFood()) return getFood();
+    const fs = nearFood(); if (fs) return getFood(fs.kind);
   }
 }
 
@@ -1069,7 +1178,7 @@ function tick() {
         if (npc.routeI < route.length) { npc.state.phoneOut = false; if (npc.walkToward(route[npc.routeI][0], route[npc.routeI][1], dt, 1.0)) npc.routeI++; }
         else {
           npc.turnToward(Math.atan2(player.x - npc.root.position.x, player.z - npc.root.position.z), dt);
-          npc.state.lookAt = new THREE.Vector3(player.x, player.eye, player.z); npc.state.wave = true;
+          npc.state.lookAt = new THREE.Vector3(player.x, player.eye, player.z); npc.state.wave = true; npc.state.mood = "happy";
           if (!npc.said) { npc.said = true; npc.saidAt = arriveT; say(npc, "You know what — come with me. There's a networking thing up on the rooftop tonight.", g, 5500); }
           if (arriveT - npc.saidAt > 5.5) enterRoofFromPitch(true);
         }
@@ -1116,11 +1225,15 @@ function tick() {
       const busy = !!(hovered || g);
       const glass = !busy && held && !held.pending && !drinkAnim;
       const thing = held?.type === "plate" ? "plate" : "glass";
-      const bar = !busy && !held && nearBar();
-      const stool = !busy && !glass && !bar && aimedStool();
-      const carvery = !busy && !held && !stool && nearFood();
-      hint(hovered ? "E  ·  Back to the lobby" : g ? `E  ·  Talk to ${firstName(g.c)}` : glass ? (held.drank ? `E  ·  Put the ${thing} down` : thing === "plate" ? "E  ·  Eat" : "E  ·  Drink")
-        : bar ? "E  ·  Get a drink" : stool ? "E  ·  Sit at the bar" : carvery ? "E  ·  Get some turkey" : state === "seated" ? "E  ·  Stand up" : tips("Walk up to someone to talk · swipe or drag to look"));
+      const tray = !busy && !held && nearWaitress();
+      const bar = !busy && !held && !tray && nearBar() && (state === "roam" || seat?.kind === "stool");
+      const stool = !busy && !glass && !bar && !tray && aimedStool();
+      const carvery = !busy && !held && !stool && !tray && nearFood();
+      const machine = !busy && state === "roam" && nearMachine();
+      if (machineMsgUntil && performance.now() > machineMsgUntil) setMachineScreen(null);
+      hint(hovered ? "E  ·  Back to the lobby" : g ? `E  ·  Talk to ${firstName(g.c)}` : machine && glass ? `E  ·  Recycle the ${thing}` : glass ? (held.drank ? `E  ·  Put the ${thing} down` : thing === "plate" ? "E  ·  Eat" : "E  ·  Drink")
+        : tray ? "E  ·  Take a drink from the tray" : bar ? "E  ·  Get a drink" : stool ? (stool.kind === "stool" ? "E  ·  Sit at the bar" : "E  ·  Sit down") : carvery ? `E  ·  Get some ${carvery.kind}`
+        : machine ? "♻  Bottle return machine" : state === "seated" ? "E  ·  Stand up" : tips("Walk up to someone to talk · swipe or drag to look"));
     } else if (state === "talking" && S.screen === "live" && !S.ended) {
       const el = Math.floor((Date.now() - S.startedAt) / 1000);
       UI.floor.textContent = `⏱ ${String(Math.floor(el / 60)).padStart(2, "0")}:${String(el % 60).padStart(2, "0")}`;
@@ -1155,6 +1268,8 @@ function tick() {
     const speaking = talking && (S.aiSpeaking || now < textSpeakUntil);
     const listening = talking && (S.userSpeaking || now - lastUserAt < 2500);
     f.state.speaking = speaking;
+    const iv = S.interest ?? 5;   // their face follows how the conversation is going
+    f.state.mood = iv >= 8 ? "happy" : iv >= 6 ? "pleasant" : iv >= 4 ? "neutral" : iv >= 3 ? "bored" : "annoyed";
     const bored = (S.interest ?? 4) <= 4 && !speaking && !listening && now - lastUserAt > 6000;
     const engaged = speaking || listening || (talking && (S.interest ?? 4) >= 5);
     if (area === "lobby") {
@@ -1244,6 +1359,8 @@ function reset() {
   roof.lifts.forEach((l) => { l.doors.open = l.doors.target = 0; });
   seat = null; held = null; drinkAnim = null; intro = null; if (drinkMesh) { drinkMesh.visible = false; plateMesh.visible = false; }
   putCups.forEach((c) => c.cup.removeFromParent()); putCups = [];
+  litter.forEach((l) => l.obj.removeFromParent()); litter = [];
+  if (cleaner) { cleaner.mode = "home"; cleaner.task = null; cleaner.state.sweep = false; }
   togglePhone(false); crowd?.silence();
   chooseNpc();
 }
@@ -1253,11 +1370,11 @@ function backToRoof() {
   setArea("roof");
   if (focus) {
     const p = roofPeople.find((x) => x.h === focus);
-    focus.leaving = false; focus.state.speaking = false; focus.state.phoneOut = false;
+    focus.leaving = false; focus.state.speaking = false; focus.state.phoneOut = false; focus.state.mood = (S.interest ?? 5) >= 6 ? "pleasant" : "neutral";
     focus.state.sitting = !!p?.home.sitting;
     if (p) { focus.root.position.set(p.home.x, p.home.y || 0, p.home.z); focus.root.rotation.y = p.home.yaw; }
   }
-  if (seat) Object.assign(player, { x: seat.x, z: seat.z, eye: 1.48 });
+  if (seat) Object.assign(player, { x: seat.x, z: seat.z, eye: seat.eye || 1.48 });
   else if (player.eye < EYE) { player.eye = EYE; player.x = roof.cafe.player.x + 0.6; }
   focus = null; focusChar = null; cafeDone = false; cafePending = 0;
   state = seat ? "seated" : "roam"; UI.panel.classList.add("hidden"); UI.floor.classList.add("hidden");
@@ -1418,6 +1535,8 @@ window.Lift3D = {
   _goRoof: () => arriveRooftop(),
   _intro: () => intro && { stage: intro.stage, to: intro.to },
   _introSkip: () => { if (intro?.A) { intro.A.h.root.position.set(intro.guide.x, 0, intro.guide.z); player.x = intro.spot.x; player.z = intro.spot.z; } },
+  _waitress: () => ({ x: waitress.root.position.x, z: waitress.root.position.z }),
+  _litter: () => ({ cups: putCups.map((c) => ({ done: c.done, floor: c.floor, y: +c.cup.position.y.toFixed(3), ty: c.ty })), n: litter.length, cleaner: cleaner?.mode, items: litter.map((l) => ({ floor: l.floor, taken: !!l.taken })) }),
   _people: () => roofPeople.map((p) => ({ id: p.c.id, x: +p.h.root.position.x.toFixed(2), z: +p.h.root.position.z.toFixed(2), group: p.group, knows: (p.c.connections || []).map((k) => k.id) })),
   _held: () => held && { ...held },
   _debug: () => ({ state, area, hovered, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,

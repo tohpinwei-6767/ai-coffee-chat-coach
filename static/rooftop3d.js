@@ -90,7 +90,7 @@ export function buildRooftop(kit) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 14), m("#9ca3af", { metalness: 0.7 })); ring.rotation.x = Math.PI / 2; ring.position.set(X(-9.35), 0.3, z); g.add(ring);
     kit.colliders.push({ minX: X(-9.35) - 0.12, maxX: X(-9.35) + 0.12, minZ: z - 0.12, maxZ: z + 0.12, id: "roof:stool" });
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.9, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(-9.35), 0.45, z); g.add(hit);
-    stools.push({ x: X(-9.35), z, yaw: Math.PI / 2, hit, seat });
+    stools.push({ x: X(-9.35), z, yaw: Math.PI / 2, hit, seat, eye: 1.48, kind: "stool", stand: { x: X(-8.75), z } });
   }
   textPlane(1.6, 0.4, (c, w, h) => { c.fillStyle = "#fef3c7"; c.font = `700 ${h * 0.55}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("BAR", w / 2, h / 2); }, g, X(-11.68), 2.5, -1, Math.PI / 2);
   garland(kit, g, [X(-11.65), 2.3, -4.2], [X(-11.65), 2.3, 2.2], { sag: 0.25 });
@@ -119,6 +119,75 @@ export function buildRooftop(kit) {
   const chef = makeHuman({ body: "male", skin: "#d7a17a", hair: "#2b1d16", suit: "#dcd8cf", trousers: "#1f2937", shirt: "#e7e3da", tie: null, shoes: "#111", hat: "chef" });
   chef.root.position.set(FX + 0.1, 0, FZ - 0.75); chef.state.carve = true; g.add(chef.root);
 
+  // glazed ham station, next to the turkey
+  const HX = X(4.7);
+  box(1.7, 0.92, 0.8, "#5a3a24", HX, 0.46, FZ, g, col("food"));
+  box(1.85, 0.06, 0.95, "#e7e2d8", HX, 0.95, FZ, g);
+  textPlane(1.5, 0.3, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("GLAZED HAM", w / 2, h / 2); }, g, HX, 0.6, FZ + 0.41, 0);
+  box(0.8, 0.04, 0.5, "#8b5a2b", HX, 1.0, FZ, g);
+  const hamTex = canvasTex(128, 128, (c, w) => {   // honey glaze with a criss-cross score and cloves
+    c.fillStyle = "#b5532e"; c.fillRect(0, 0, w, w);
+    c.strokeStyle = "#7a2e16"; c.lineWidth = 3;
+    for (let i = -w; i < w * 2; i += 18) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + w, w); c.stroke(); c.beginPath(); c.moveTo(i + w, 0); c.lineTo(i, w); c.stroke(); }
+    c.fillStyle = "#3b1d10"; for (let y = 9; y < w; y += 18) for (let x = 0; x < w; x += 18) c.fillRect(x - 2, y - 2, 4, 4);
+  });
+  const ham = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), new THREE.MeshStandardMaterial({ map: hamTex, roughness: 0.35 }));
+  ham.scale.set(1.2, 0.85, 0.95); ham.position.set(HX, 1.15, FZ); g.add(ham);
+  const hamCut = new THREE.Mesh(new THREE.CircleGeometry(0.17, 18), m("#e8998d", { roughness: 0.6 })); hamCut.position.set(HX + 0.262, 1.15, FZ); hamCut.rotation.y = Math.PI / 2; hamCut.scale.set(0.95, 0.85, 1); g.add(hamCut);
+  const hamBone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.12, 8), m("#efe6d2")); hamBone.position.set(HX - 0.3, 1.18, FZ); hamBone.rotation.z = Math.PI / 2; g.add(hamBone);
+  for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.09), m("#e8998d")); sl.position.set(HX + 0.25 + i * 0.025, 1.03 + i * 0.012, FZ + 0.16); sl.rotation.y = -0.4; g.add(sl); }
+  const lamp2 = new THREE.PointLight("#ffb46b", 2.4, 3.5, 1.6); lamp2.position.set(HX, 1.9, FZ); g.add(lamp2);
+
+  // a second lounge: two sofas facing each other over a low table (you can sit here)
+  const LX = X(-5.5), LZ = -4.6, seats = [];
+  [[-1, LZ - 1.0, Math.PI], [1, LZ + 1.0, 0]].forEach(([sd, z, playerYaw]) => {
+    box(2.2, 0.45, 0.8, "#6b2a2a", LX, 0.225, z, g, col("sofa"));
+    box(2.2, 0.5, 0.22, "#4a1d1d", LX, 0.7, z + sd * 0.38, g);   // backrest on the far side from the table
+    box(0.2, 0.62, 0.8, "#4a1d1d", LX - 1.1, 0.31, z, g); box(0.2, 0.62, 0.8, "#4a1d1d", LX + 1.1, 0.31, z, g);
+    [-0.5, 0.5].forEach((dx) => {
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(LX + dx, 0.4, z); g.add(hit);
+      seats.push({ x: LX + dx, z: z - sd * 0.05, yaw: playerYaw, hit, eye: 1.12, kind: "sofa", stand: { x: LX + dx * 3.3, z } });   // step out past the sofa's arm
+    });
+  });
+  box(1.2, 0.38, 0.6, "#3f2a1d", LX, 0.19, LZ, g, col("table"));
+  const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 8), new THREE.MeshStandardMaterial({ color: "#fef3c7", emissive: "#fbbf24", emissiveIntensity: 1.2 })); candle.position.set(LX, 0.43, LZ); g.add(candle);
+  const cl = new THREE.PointLight("#ffcf8a", 1.4, 3, 2); cl.position.set(LX, 0.7, LZ); g.add(cl);
+
+  // empty standing bar tables dotted around
+  const barTables = [[0.5, -2.2], [-6.4, 2.0], [7.6, -2.6], [2.2, 5.4]];
+  barTables.forEach(([lx, lz], i) => {
+    box(0.06, 1.05, 0.06, "#71717a", X(lx), 0.52, lz, g);
+    box(0.4, 0.03, 0.4, "#52525b", X(lx), 0.015, lz, g, { cast: false });
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16), m("#e5e7eb")); top.position.set(X(lx), 1.06, lz); g.add(top);
+    if (i % 2 === 0) { const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.12, 8), new THREE.MeshStandardMaterial({ color: "#fca5a5", transparent: true, opacity: 0.6 })); gl.position.set(X(lx + 0.08), 1.14, lz); g.add(gl); }
+    kit.colliders.push({ minX: X(lx) - 0.3, maxX: X(lx) + 0.3, minZ: lz - 0.3, maxZ: lz + 0.3, id: "roof:ptable" });
+  });
+
+  // recycling corner (east): a bin and a bottle-return machine, like the ones around Singapore
+  const BX = X(11.4);
+  const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.85, 14), m("#1f5f3a", { roughness: 0.5 })); bin.position.set(BX, 0.425, 1.3); g.add(bin);
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 14), m("#174a2d")); lid.position.set(BX, 0.87, 1.3); g.add(lid);
+  kit.colliders.push({ minX: BX - 0.3, maxX: BX + 0.3, minZ: 1.0, maxZ: 1.6, id: "roof:bin" });
+  box(0.75, 1.85, 0.8, "#e8efe9", BX, 0.925, -0.3, g, col("rvm"));
+  box(0.77, 0.32, 0.82, "#0f7a4a", BX, 1.7, -0.3, g);
+  const fit = (c, text, x, y, maxW, px, weight, family) => {   // text that shrinks to fit its width
+    c.font = `${weight} ${px}px ${family}`; const tw = c.measureText(text).width;
+    if (tw > maxW) c.font = `${weight} ${px * maxW / tw}px ${family}`;
+    c.fillText(text, x, y);
+  };
+  const rvm = (c, w, h) => {
+    c.fillStyle = "#0f7a4a"; c.fillRect(0, 0, w, h * 0.22);
+    c.fillStyle = "#fff"; c.textAlign = "center"; fit(c, "♻ RECYCLE", w / 2, h * 0.11, w * 0.88, h * 0.075, 700, "Verdana, sans-serif");
+    fit(c, "& REWARD", w / 2, h * 0.19, w * 0.88, h * 0.06, 700, "Verdana, sans-serif");
+    c.fillStyle = "#0b1f17"; c.fillRect(w * 0.1, h * 0.28, w * 0.8, h * 0.2);
+    c.fillStyle = "#86efac"; fit(c, "RETURN YOUR BOTTLES", w / 2, h * 0.36, w * 0.74, h * 0.05, 600, "ui-monospace, monospace"); fit(c, "& CANS HERE", w / 2, h * 0.43, w * 0.74, h * 0.05, 600, "ui-monospace, monospace");
+    c.fillStyle = "#1f2937"; c.beginPath(); c.arc(w / 2, h * 0.62, w * 0.11, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#475569"; c.font = `600 ${h * 0.045}px Verdana, sans-serif`; c.fillText("Insert here", w / 2, h * 0.78);
+    c.fillText("Earn points!", w / 2, h * 0.85);
+  };
+  const rvmFace = textPlane(0.7, 1.4, rvm, g, BX - 0.405, 1.05, -0.3, -Math.PI / 2);
+  const rvmLight = new THREE.PointLight("#86efac", 0.8, 2, 2); rvmLight.position.set(BX - 0.7, 1.4, -0.3); g.add(rvmLight);
+
   // café corner (south-west) — the coffee chat happens at table 1
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 4.5), m("#7c2d12")); rug.rotation.x = -Math.PI / 2; rug.position.set(X(-7.2), 0.01, 5.8); g.add(rug);
   const cafeTable = (lx, lz) => {
@@ -135,6 +204,10 @@ export function buildRooftop(kit) {
     });
   };
   cafeTable(-7.5, 5.2); cafeTable(-5.3, 7.4); cafeTable(-9.6, 7.6);
+  const cafeSeats = [[-10.45, -Math.PI / 2, -11.0], [-8.75, Math.PI / 2, -8.2]].map(([lx, yaw, sx]) => {
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.5), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(lx), 0.45, 7.6); g.add(hit);
+    return { x: X(lx), z: 7.6, yaw, hit, eye: 1.15, kind: "chair", stand: { x: X(sx), z: 7.6 + 0.6 } };
+  });
   textPlane(2.2, 0.4, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `600 ${h * 0.5}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("☕  CAFÉ CORNER", w / 2, h / 2); }, g, X(-7.2), 0.03, 3.4, 0).rotation.x = -Math.PI / 2;
 
   // lounge (south-east) with a fire pit
@@ -191,14 +264,17 @@ export function buildRooftop(kit) {
   const snowfall = snow(g, { minX: RX - 14, maxX: RX + 14, minZ: -11, maxZ: 11, minY: 0, maxY: 8 }, 1100);
 
   return {
-    group: g, bartender, chef, food: { x: FX, z: FZ }, snowfall, fireLight, flame,
+    group: g, bartender, chef, snowfall, fireLight, flame,
     spawn: { x: RX, z: 7.9, yaw: 0 },
     carZ: 10.48,                       // centre of the rooftop lift cars (opening faces -z)
-    lifts, stools,
+    lifts, stools, seats: [...stools, ...seats, ...cafeSeats],
+    foodStations: [{ x: FX, z: FZ, half: 1.5, kind: "turkey" }, { x: HX, z: FZ, half: 0.9, kind: "ham" }],
+    bin: { x: BX - 0.45, z: 1.3 }, machine: { x: BX - 0.8, z: -0.3, face: rvmFace, draw: rvm }, cleanerHome: { x: X(10.3), z: 2.4 },
     // where people put drinks down (top surfaces): bar counter, standing tables, café tables
     surfaces: [
       ...[-3.6, -2.4, -1.2, 0, 1.2].map((z) => ({ x: X(-9.95), z, y: 1.15, r: 0.7 })),
-      { x: X(1.6), z: -7.2, y: 0.98, r: 1.1 },
+      { x: X(1.6), z: -7.2, y: 0.98, r: 1.1 }, { x: X(4.7), z: -7.2, y: 0.98, r: 0.6 }, { x: X(-5.5), z: -4.6, y: 0.38, r: 0.45 },
+      ...[[0.5, -2.2], [-6.4, 2.0], [7.6, -2.6], [2.2, 5.4]].map(([lx, lz]) => ({ x: X(lx), z: lz, y: 1.08, r: 0.3 })),
       { x: X(-3), z: -3.5, y: 1.08, r: 0.5 }, { x: X(4), z: -1, y: 1.08, r: 0.5 },
       { x: X(-7.5), z: 5.2, y: 0.765, r: 0.6 }, { x: X(-5.3), z: 7.4, y: 0.765, r: 0.6 }, { x: X(-9.6), z: 7.6, y: 0.765, r: 0.6 },
     ],

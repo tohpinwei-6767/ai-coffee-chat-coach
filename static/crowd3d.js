@@ -72,6 +72,7 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
     const words = text.split(/\s+/).length;
     pair.cur = { sp, ls, text, until: performance.now() + (900 + words * 330), spoken: false };
     sp.h.state.speaking = true;
+    sp.h.state.mood = Math.random() < 0.45 ? "happy" : "pleasant";   // chatting at a party: mostly smiles
     sp.bubble.textContent = text;
     // speak aloud only if you're close enough to hear and nothing else is speaking
     const d = distTo(sp), vol = volumeAt(d);
