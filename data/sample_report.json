@@ -1,0 +1,316 @@
+{
+  "session_id": "sample",
+  "generated_at": 1795530849.866466,
+  "is_sample": true,
+  "status": "ok",
+  "rubric": {
+    "name": "PLACEHOLDER rubric (not official)",
+    "is_placeholder": true,
+    "source": "Built only from the report items listed in the project brief so the Assessment Engine can be built and tested. REPLACE this file with the official datathon rubric: same structure, keep the criteria ids unique, weights should add up to 100."
+  },
+  "mode": "coffee",
+  "personality": "busy",
+  "channel": "voice",
+  "character": {
+    "name": "Sarah Lim",
+    "title": "Vice President, Investment Banking",
+    "company": "Meridian Capital Asia"
+  },
+  "analytics": {
+    "duration_s": 95,
+    "user_turns": 6,
+    "ai_turns": 7,
+    "user_words": 92,
+    "ai_words": 150,
+    "user_word_share": 0.38,
+    "user_questions": 4,
+    "interruptions_by_user": 1,
+    "ai_speaking_s": null,
+    "user_speaking_s": null,
+    "avg_response_latency_s": null,
+    "interest_trajectory": [
+      {
+        "turn": 0,
+        "value": 4,
+        "reason": "Starting level for a busy & reserved person"
+      },
+      {
+        "turn": 2,
+        "value": 6,
+        "reason": "Asked a specific, researched question about her career move"
+      },
+      {
+        "turn": 4,
+        "value": 7,
+        "reason": "Shared interest: wants M&A, her field"
+      },
+      {
+        "turn": 5,
+        "value": 8,
+        "reason": "Focused follow-up question; good listening"
+      }
+    ],
+    "notes": [
+      "Sample data: speaking-time metrics are only measured in real voice sessions."
+    ]
+  },
+  "transcript": [
+    {
+      "turn": 1,
+      "role": "ai",
+      "t_ms": 0,
+      "text": "Hi. Sorry, I've only got a bit of time today, but go ahead, have a seat."
+    },
+    {
+      "turn": 2,
+      "role": "user",
+      "t_ms": 5000,
+      "text": "Thanks so much for making the time, Sarah. I'm Jun, I'm a second-year finance student at NTU."
+    },
+    {
+      "turn": 3,
+      "role": "ai",
+      "t_ms": 11000,
+      "text": "Nice to meet you, Jun. Finance at NTU, okay. So what can I help you with?"
+    },
+    {
+      "turn": 4,
+      "role": "user",
+      "t_ms": 16000,
+      "text": "I read that you moved from Harbourline Partners back to Meridian. I was curious what made you go from a boutique back to a bigger bank?"
+    },
+    {
+      "turn": 5,
+      "role": "ai",
+      "t_ms": 25000,
+      "text": "Ha, you did your homework. Honestly? At a boutique you do everything yourself, which is great for learning. But I missed working on the bigger cross-border deals, and Meridian offered me a path to VP. It was a hard call, though."
+    },
+    {
+      "turn": 6,
+      "role": "user",
+      "t_ms": 40000,
+      "text": "That makes sense. What did you study before banking, did you do an MBA?"
+    },
+    {
+      "turn": 7,
+      "role": "ai",
+      "t_ms": 45000,
+      "text": "No MBA, actually. I did a BBA in finance at Lakeside. And if you're asking about anything after that, it's not something I've got in my background here, so I won't guess."
+    },
+    {
+      "turn": 8,
+      "role": "user",
+      "t_ms": 56000,
+      "text": "Got it. I'm hoping to break into M&A, maybe through a summer analyst internship."
+    },
+    {
+      "turn": 9,
+      "role": "ai",
+      "t_ms": 61000,
+      "text": "Okay so M&A, that's a good fit with what we do. The summer programme is competitive, and the thing I always…",
+      "interrupted": true
+    },
+    {
+      "turn": 10,
+      "role": "user",
+      "t_ms": 68000,
+      "text": "Sorry, can I ask, how would you practise that?"
+    },
+    {
+      "turn": 11,
+      "role": "ai",
+      "t_ms": 72000,
+      "text": "Good question. Pick a deal from the news every week and pitch it to a friend in sixty seconds. Since you're at NTU, find people from the investment club and grill each other."
+    },
+    {
+      "turn": 12,
+      "role": "user",
+      "t_ms": 83000,
+      "text": "That's really helpful. I know you're busy, so I won't keep you. Would it be okay to connect on LinkedIn?"
+    },
+    {
+      "turn": 13,
+      "role": "ai",
+      "t_ms": 90000,
+      "text": "Sure, go ahead. Send me a note about the deal you pitch first. I'd be curious. Good luck, Jun."
+    }
+  ],
+  "overall_score": 72,
+  "overall_band": "Good",
+  "overall_note": null,
+  "overall_summary": "A short but well-handled conversation with a busy professional: Jun opened with a researched question that clearly raised Sarah's engagement and closed politely with a next step. The weakest area was self-presentation — Jun never explained why M&A or what they bring.",
+  "criteria": [
+    {
+      "id": "questions",
+      "name": "Quality of questions",
+      "weight": 20,
+      "evidence_status": "sufficient",
+      "score": 80,
+      "band": "Good",
+      "explanation": "The opening question was specific and showed preparation; the follow-up on how to practise was relevant and practical. The MBA question was answerable from basic research and used up limited time.",
+      "evidence": [
+        {
+          "turn": 4,
+          "quote": "what made you go from a boutique back to a bigger bank",
+          "note": "Specific, researched question.",
+          "speaker": "user"
+        },
+        {
+          "turn": 6,
+          "quote": "did you do an MBA",
+          "note": "Closed question with low value.",
+          "speaker": "user"
+        }
+      ],
+      "improvement": "Replace easily-researched questions with ones only she can answer, e.g. what she looks for in interns."
+    },
+    {
+      "id": "listening",
+      "name": "Active listening",
+      "weight": 20,
+      "evidence_status": "sufficient",
+      "score": 72,
+      "band": "Good",
+      "explanation": "Jun built on Sarah's advice with a follow-up and acknowledged her time pressure, but didn't respond to her point about the hard career decision before switching topic.",
+      "evidence": [
+        {
+          "turn": 10,
+          "quote": "how would you practise that",
+          "note": "Follow-up on what she said.",
+          "speaker": "user"
+        },
+        {
+          "turn": 6,
+          "quote": "That makes sense",
+          "note": "Brief acknowledgement, then a topic change.",
+          "speaker": "user"
+        }
+      ],
+      "improvement": "Reflect one detail back before moving on (\"Cross-border deals sound like a big draw — what made it a hard call?\")."
+    },
+    {
+      "id": "rapport",
+      "name": "Building rapport",
+      "weight": 20,
+      "evidence_status": "sufficient",
+      "score": 75,
+      "band": "Good",
+      "explanation": "Thanking her for her time, recognising she was busy, and the well-researched opener built goodwill with a reserved character. Little personal common ground was explored.",
+      "evidence": [
+        {
+          "turn": 2,
+          "quote": "Thanks so much for making the time",
+          "note": "Warm opener.",
+          "speaker": "user"
+        },
+        {
+          "turn": 12,
+          "quote": "I know you're busy, so I won't keep you",
+          "note": "Respected her time.",
+          "speaker": "user"
+        }
+      ],
+      "improvement": "Find one point of genuine common ground (e.g. a deal or sector you both find interesting)."
+    },
+    {
+      "id": "clarity",
+      "name": "Communication clarity",
+      "weight": 20,
+      "evidence_status": "sufficient",
+      "score": 74,
+      "band": "Good",
+      "explanation": "Lines were concise and easy to follow, suited to a busy listener. Goals were stated briefly but without specifics.",
+      "evidence": [
+        {
+          "turn": 8,
+          "quote": "I'm hoping to break into M&A, maybe through a summer analyst internship",
+          "note": "Clear but hedged (\"maybe\").",
+          "speaker": "user"
+        }
+      ],
+      "improvement": "State goals with conviction and one concrete reason."
+    },
+    {
+      "id": "self_presentation",
+      "name": "Professional self-presentation",
+      "weight": 20,
+      "evidence_status": "sufficient",
+      "score": 60,
+      "band": "Developing",
+      "explanation": "Jun introduced their name, year and course, and closed with a clear next step, but never explained their motivation for M&A or any relevant experience.",
+      "evidence": [
+        {
+          "turn": 2,
+          "quote": "I'm Jun, I'm a second-year finance student at NTU",
+          "note": "Basic introduction.",
+          "speaker": "user"
+        },
+        {
+          "turn": 12,
+          "quote": "Would it be okay to connect on LinkedIn",
+          "note": "Clear next step.",
+          "speaker": "user"
+        }
+      ],
+      "improvement": "Add a one-line 'why' and one proof point (a course project, club, or internship)."
+    }
+  ],
+  "focus_areas": {
+    "quality_of_questions": "Strong opener based on her career history; one low-value MBA question.",
+    "active_listening": "Good follow-up on practising pitches; missed a chance to explore why her move was 'a hard call'.",
+    "rapport": "Polite and respectful of her time — effective with a busy, reserved character.",
+    "clarity": "Concise, suitable for a time-pressed conversation.",
+    "self_presentation": "Name and course only — no motivation or evidence of interest in M&A."
+  },
+  "conversation_flow": "Balanced turn-taking (Jun ~38% of words). The one interruption at turn 10 was a short, relevant clarifying question and Sarah engaged positively, so it is not counted against Jun.",
+  "character_impression": "I came in distracted, but Jun had clearly looked me up, which I respected. The question about practising pitches was a good one. I still don't really know why Jun wants M&A — but I'd accept the LinkedIn request.",
+  "strengths": [
+    {
+      "point": "Researched, specific opening question",
+      "turn": 4
+    },
+    {
+      "point": "Relevant clarifying interruption that kept the conversation useful",
+      "turn": 10
+    },
+    {
+      "point": "Respectful close with a clear next step",
+      "turn": 12
+    }
+  ],
+  "areas_to_improve": [
+    {
+      "point": "Explain your motivation and experience, not just your course",
+      "turn": 8
+    },
+    {
+      "point": "Avoid questions you could answer from the profile",
+      "turn": 6
+    },
+    {
+      "point": "Reflect back details before changing topic",
+      "turn": 6
+    }
+  ],
+  "better_responses": [
+    {
+      "turn": 8,
+      "original": "Got it. I'm hoping to break into M&A, maybe through a summer analyst internship.",
+      "suggested": "I'm aiming for M&A — I led our investment club's case on a regional healthcare deal and loved working out why the buyer paid what it did. Your summer programme is top of my list.",
+      "why": "Adds a reason and a proof point, which gives Sarah something to react to and remember."
+    },
+    {
+      "turn": 6,
+      "original": "That makes sense. What did you study before banking, did you do an MBA?",
+      "suggested": "When you were deciding to go back to Meridian, what made it a hard call?",
+      "why": "Builds on what she just said and invites a story only she can tell, instead of a fact you could look up."
+    }
+  ],
+  "recommendations": [
+    "Prepare a 20-second intro: who you are, why this field, one proof point.",
+    "For each person, plan one question that only they can answer.",
+    "Before changing topic, reflect one detail back to show you listened.",
+    "Keep your close as clean as here — ask for a specific next step."
+  ],
+  "evidence_dropped": 0
+}

@@ -1,0 +1,232 @@
+"""The Conversation Manager — our modern take on Façade's Drama Manager.
+
+After every user turn it reads the recent conversation and updates a small
+state object (phase, topic, interest, memory). From that it writes one short
+private "stage direction" which is fed to the character before its next reply.
+
+It does NOT write the character's lines and does NOT score the user.
+Rules that must always hold (gradual interest changes, time-based closing)
+are enforced in plain code, not left to the model.
+"""
+from __future__ import annotations
+
+import logging
+import re
+
+from . import config, llm
+from .character import MODES, PERSONALITIES
+
+log = logging.getLogger("rapport.manager")
+
+# Networking event: how long each personality is willing to talk (seconds) before they need to go.
+# Hidden from the user; it moves with the character's interest. A coffee chat replaces it with ~15 minutes.
+EVENT_BUDGET_S = {"busy": 170, "difficult": 200, "formal": 300, "friendly": 360, "curious": 360}
+# Minimum interest (1–10) before each personality says yes to a coffee chat.
+COFFEE_MIN_INTEREST = {"friendly": 5, "curious": 5, "formal": 7, "busy": 7, "difficult": 8}
+COFFEE_S = 900
+
+PHASES = ["opening", "small_talk", "introductions", "career_discussion", "deep_dive", "closing"]
+
+STATE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "phase": {"type": "string", "enum": PHASES},
+        "current_topic": {"type": "string"},
+        "topic_exhausted": {"type": "boolean"},
+        "interest_delta": {"type": "integer", "description": "-2, -1, 0, 1 or 2"},
+        "interest_reason": {"type": "string"},
+        "new_user_facts": {"type": "array", "items": {"type": "string"}},
+        "user_intent": {
+            "type": "string",
+            "enum": ["introducing_self", "asking_question", "answering", "small_talk", "sharing_opinion",
+                     "changing_topic", "off_topic", "requesting_help", "closing", "unclear"],
+        },
+        "repetition_detected": {"type": "boolean"},
+        "user_asked_coffee_chat": {"type": "boolean"},
+        "user_dominating": {"type": "boolean"},
+        "rapport_opportunity": {"type": "string"},
+        "stage_direction": {"type": "string"},
+    },
+    "required": ["phase", "current_topic", "topic_exhausted", "interest_delta", "interest_reason", "new_user_facts",
+                 "user_intent", "repetition_detected", "user_asked_coffee_chat", "user_dominating", "rapport_opportunity", "stage_direction"],
+    "additionalProperties": False,
+}
+
+DIRECTOR_SYSTEM = """You are the hidden Conversation Manager (like the Drama Manager in the interactive drama Façade) for a realistic networking role-play. A human is practising networking by talking to an AI character who plays a real professional.
+
+Your job each turn: read the conversation so far and the current state, then decide how the CHARACTER should steer their NEXT reply so the conversation feels like a real human interaction. You do not write the character's lines and you do not grade the human.
+
+Guidance:
+- Track the phase: opening → small_talk → introductions → career_discussion → deep_dive → closing. Phases can move back and forth naturally; don't force them.
+- interest_delta: how the character's engagement should move after the human's latest turn, given the character's personality. +1/+2 for thoughtful, specific questions, genuine shared interests, good listening (referring back to something). -1/-2 for generic or repetitive questions, long self-centred monologues, ignoring what the character said, rudeness. 0 if neutral. Reserved/difficult personalities move up more slowly.
+- user_asked_coffee_chat: true only if the human's LATEST turn asks the character to meet for a coffee / coffee chat (now or later). Otherwise false.
+- new_user_facts: concrete facts the human revealed about themselves this turn (name, school, course, interests, goals, experience). Empty if none. Never invent.
+- stage_direction: ONE or TWO short sentences, written to the character in second person, e.g. "They asked a sharp question about deal sourcing — open up a bit and give a concrete example from your background, then ask what drew them to M&A." It must be consistent with the personality and must not tell the character to invent facts. Vary it — don't always end with 'ask a question'. Sometimes the right direction is to share, react, or change topic. If the topic is exhausted, suggest a natural transition. If the human is dominating, have the character redirect or show less interest. If they went off-topic, respond briefly then steer back. If it's closing time, start wrapping up naturally."""
+
+
+def initial_state(personality: str, mode: str) -> dict:
+    base = PERSONALITIES.get(personality, PERSONALITIES["friendly"])["baseline_interest"]
+    return {
+        "phase": "opening",
+        "current_topic": "greetings",
+        "topics_covered": [],
+        "interest": base,
+        "interest_history": [{"turn": 0, "value": base, "reason": "starting level for this personality"}],
+        "user_facts": [],
+        "user_intent": "unclear",
+        "repetition_detected": False,
+        "user_dominating": False,
+        "stage_direction": "",
+        "closing_triggered": False,
+        "turn": 0,
+        "time_budget_s": EVENT_BUDGET_S.get(personality, 300),
+        "coffee": "none",            # none | accepted | declined
+        "coffee_turn": None,
+        "time_notes_sent": [],
+    }
+
+
+def _format_transcript(transcript: list[dict], limit: int = 24) -> str:
+    rows = transcript[-limit:]
+    return "\n".join(f"{'HUMAN' if r['role'] == 'user' else 'CHARACTER'}: {r['text']}" for r in rows)
+
+
+def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> tuple[str | None, bool, bool, str | None]:
+    """Hard time rules, enforced in code so every conversation ends naturally.
+    Returns (note, closing, leave_now, key)."""
+    if mode == "event" and state is not None:
+        remaining = state.get("time_budget_s", 300) - elapsed_s
+        coffee = state.get("coffee") == "accepted"
+        if remaining <= -25:
+            return (None, True, True, "leave")
+        if remaining <= 0:
+            return ("You have to go now. Say a short, natural goodbye in one sentence (warm if you enjoyed it, polite if not).", True, False, "up")
+        if remaining <= (90 if coffee else 40):
+            return ("You need to leave soon. In your next reply, mention naturally that you have to go in a minute and start wrapping up.", True, False, "soon")
+        return (None, False, False, None)
+    total = MODES.get(mode, MODES["coffee"])["minutes"] * 60
+    remaining = total - elapsed_s
+    if remaining <= 0:
+        return ("Time is up. Wrap up now in one or two sentences and say goodbye warmly or politely, depending on how it went.", True, False, "up")
+    if remaining <= (25 if mode in ("elevator", "lift") else 90):
+        return ("You're nearly out of time. Start bringing the conversation to a natural close within your next reply or two.", True, False, "soon")
+    return (None, False, False, None)
+
+
+def _coffee_decision(state: dict, personality: str, elapsed_s: float) -> str:
+    """Decides in code (not by the model) whether the character accepts a coffee chat."""
+    too_early = state["turn"] <= 2
+    remaining = state.get("time_budget_s", 300) - elapsed_s
+    keen = state["interest"] >= COFFEE_MIN_INTEREST.get(personality, 6)
+    if keen and not too_early and remaining > 15:
+        state["coffee"], state["coffee_turn"] = "accepted", state["turn"]
+        state["time_budget_s"] = elapsed_s + COFFEE_S
+        return ("They asked if you're free for a coffee chat, and you're genuinely interested: say yes and suggest grabbing a "
+                "coffee at the café corner right now. One or two natural sentences.")
+    state["coffee"], state["coffee_turn"] = "declined", state["turn"]
+    why = "it's too early — you barely know them" if too_early else ("you're short on time" if remaining <= 15 else "you're not keen enough")
+    return (f"They asked for a coffee chat, but {why}. Decline politely in one sentence; if they've been decent, offer to "
+            "connect on LinkedIn instead. Don't apologise at length.")
+
+
+def update(state: dict, transcript: list[dict], *, profile: dict, personality: str, mode: str, elapsed_s: float) -> dict:
+    """Run after each completed user turn. Returns the new state (with stage_direction)."""
+    state = dict(state)
+    state["turn"] = state.get("turn", 0) + 1
+
+    if config.MOCK_MODE:
+        result = _mock_update(state, transcript)
+    else:
+        prompt = (
+            f"CHARACTER: {profile.get('full_name') or 'the professional'} — personality: "
+            f"{PERSONALITIES.get(personality, PERSONALITIES['friendly'])['label']}\n"
+            f"MODE: {MODES[mode]['label']}. Elapsed: {int(elapsed_s)}s."
+            + (" They are now having a coffee chat at the café corner." if state.get("coffee") == "accepted" else "") + "\n"
+            f"CURRENT STATE: phase={state['phase']}, topic={state['current_topic']}, interest={state['interest']}/10, "
+            f"topics already covered={state['topics_covered']}\n"
+            f"WHAT THE HUMAN HAS SHARED SO FAR: {state['user_facts'] or 'nothing yet'}\n\n"
+            f"CONVERSATION SO FAR:\n{_format_transcript(transcript)}\n\n"
+            "Update the state for the human's LATEST turn."
+        )
+        try:
+            result = llm.structured(DIRECTOR_SYSTEM, prompt, STATE_SCHEMA, effort="low", max_tokens=3000)
+        except llm.LLMError as e:
+            log.warning("Conversation Manager skipped a turn: %s", e)
+            return state  # conversation continues; character just doesn't get a new direction
+
+    # --- enforce invariants in code ---
+    delta = max(-2, min(2, int(result.get("interest_delta", 0))))
+    if personality in ("busy", "difficult", "formal") and delta > 1:
+        delta = 1  # reserved characters warm up slowly
+    new_interest = max(1, min(10, state["interest"] + delta))
+    if new_interest != state["interest"]:
+        state["interest_history"].append({"turn": state["turn"], "value": new_interest, "reason": result.get("interest_reason", "")})
+    state["interest"] = new_interest
+    if mode == "event" and state.get("coffee") != "accepted":
+        # interest buys (or costs) time: each step is ~20 s
+        state["time_budget_s"] = max(90, min(600, state.get("time_budget_s", 300) + delta * 20))
+
+    if result.get("current_topic") and result["current_topic"] != state["current_topic"]:
+        if state["current_topic"] not in state["topics_covered"]:
+            state["topics_covered"].append(state["current_topic"])
+    state["current_topic"] = result.get("current_topic") or state["current_topic"]
+    state["phase"] = result.get("phase", state["phase"])
+    for fact in result.get("new_user_facts", []):
+        if fact and fact not in state["user_facts"]:
+            state["user_facts"].append(fact)
+    for key in ("user_intent", "repetition_detected", "user_dominating"):
+        state[key] = result.get(key, state.get(key))
+
+    direction = result.get("stage_direction", "").strip()
+    if mode == "event" and result.get("user_asked_coffee_chat") and state.get("coffee") == "none":
+        direction = _coffee_decision(state, personality, elapsed_s)
+    elif mode == "event" and state.get("coffee") == "accepted" and direction:
+        direction = "(You're now sitting at the café corner having a coffee chat; there's time to go deeper.) " + direction
+    time_note, closing, _leave, _key = _time_direction(mode, elapsed_s, state)
+    if time_note:
+        direction = time_note + (" " + direction if direction and not closing else "")
+        state["phase"] = "closing"
+        state["closing_triggered"] = True
+    mood = _mood_line(state["interest"])
+    state["stage_direction"] = f"[Stage direction] {direction} (Your current engagement: {mood}.)".strip()
+    return state
+
+
+def _mood_line(interest: int) -> str:
+    if interest <= 2:
+        return "low — you're looking for a polite exit"
+    if interest <= 4:
+        return "lukewarm — polite but not invested"
+    if interest <= 6:
+        return "neutral to mildly interested"
+    if interest <= 8:
+        return "genuinely interested"
+    return "very engaged — you're enjoying this conversation"
+
+
+def _mock_update(state: dict, transcript: list[dict]) -> dict:
+    """Simple rule-based stand-in for offline testing (no API key)."""
+    last = next((r["text"] for r in reversed(transcript) if r["role"] == "user"), "")
+    words = len(last.split())
+    facts = []
+    m = re.search(r"\b(?i:i'?m|i am|my name is)\s+([A-Z][a-z]+)", last)
+    if m:
+        facts.append(f"Name might be {m.group(1)}")
+    m = re.search(r"\b(?i:study|studying)\s+([a-zA-Z ]{3,30}?)(?:\s+at\s+([A-Z][A-Za-z]+))?[.,!]", last + ".")
+    if m:
+        facts.append(f"Studies {m.group(1).strip()}" + (f" at {m.group(2)}" if m.group(2) else ""))
+    delta = 1 if "?" in last and words > 6 else (-1 if words > 80 else 0)
+    return {
+        "phase": "small_talk" if state["turn"] < 3 else "career_discussion",
+        "current_topic": "career" if state["turn"] >= 3 else "small talk",
+        "topic_exhausted": False,
+        "interest_delta": delta,
+        "interest_reason": "offline mock rule",
+        "new_user_facts": facts,
+        "user_intent": "asking_question" if "?" in last else "answering",
+        "repetition_detected": False,
+        "user_asked_coffee_chat": "coffee" in last.lower(),
+        "user_dominating": words > 80,
+        "rapport_opportunity": "",
+        "stage_direction": "Respond naturally to what they just said." if delta >= 0 else "They talked for a long time — keep your reply short and redirect.",
+    }

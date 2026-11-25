@@ -1,0 +1,491 @@
+/* Rapport — core client: navigation, profile setup, and the live conversation.
+ *
+ * Voice mode: ElevenLabs Agents does speech-to-text, turn-taking, barge-in
+ * (it stops the AI's audio the moment you talk over it) and streaming speech.
+ * This file listens to its events, records them as structured events on our
+ * server, and passes the Conversation Manager's stage directions back into the
+ * live character via sendContextualUpdate().
+ *
+ * Other scripts (dashboard.js, world.js, report.js, demo.js) use the globals
+ * defined here: $, api, esc, S, go, startConversation, ...
+ */
+const $ = (id) => document.getElementById(id);
+const api = async (path, body) => {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+const S = {
+  status: null, characters: null, event: null, voices: [],
+  personality: "friendly", mode: "coffee", channel: "voice",          // custom-practice choices
+  session: null, conv: null, startedAt: 0, timerId: null, minutes: 15, // live session
+  aiSpeaking: false, userSpeaking: false, vadLowSince: 0, muted: false,
+  userTurnSeq: 0, closingSent: { soon: false, up: false }, ended: true,
+  origin: "setup", npcId: null, demo: false, screen: "dashboard", view: "2d", interest: null,
+};
+const t = () => Date.now() - S.startedAt; // ms since session start
+
+// ---------------- navigation ----------------
+const SCREENS = ["dashboard", "setup", "world", "lift3d", "live", "reports", "report"];
+function show(id) {
+  if (S.screen === "world" && id !== "world") window.World?.leave();
+  if (S.screen === "lift3d" && id !== "lift3d") window.Lift3D?.leave();
+  SCREENS.forEach((x) => $(x).classList.toggle("hidden", x !== id));
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.go === id || (id === "report" && b.dataset.go === "reports")));
+  $("nav").classList.toggle("hidden", id === "live");
+  S.screen = id;
+  window.scrollTo(0, 0);
+}
+function go(id) {
+  if (S.screen === "live" && !S.ended) return; // finish the conversation first
+  show(id);
+  if (id === "dashboard") window.Dashboard?.refresh();
+  if (id === "reports") window.Dashboard?.renderReportList();
+  if (id === "world") window.World?.enter();
+  if (id === "lift3d") {
+    if (window.Lift3D) window.Lift3D.enter();
+    else document.getElementById("l3Hint").textContent = "The 3D engine didn't load — check your internet connection.";
+  }
+}
+document.querySelectorAll("#nav button").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+
+// ---------------- boot ----------------
+async function init() {
+  try {
+    [S.status, { characters: S.characters, event: S.event }] = await Promise.all([api("/api/status"), api("/api/characters")]);
+  } catch (e) {
+    document.body.insertAdjacentHTML("afterbegin", `<div class="demo-banner">Can't reach the Rapport server: ${esc(e.message)}. Is start.command running?</div>`);
+    return;
+  }
+  $("statusPills").innerHTML = [
+    S.status.mock_mode ? `<span class="pill warn">Offline demo — no Claude key</span>` : `<span class="pill ok">Claude connected</span>`,
+    S.status.voice_ready ? `<span class="pill ok">Voice ready</span>` : `<span class="pill warn">Voice not set up</span>`,
+  ].join("");
+
+  // custom practice screen
+  renderChoices("personalities", S.status.personalities, "personality", (v) => v.blurb);
+  renderChoices("modes", Object.fromEntries(Object.entries(S.status.modes).filter(([k]) => k !== "lift" && k !== "event")), "mode", (v) => `${v.minutes === 2 ? "1–2" : "~" + v.minutes} min`);
+  setChannel(S.status.voice_ready ? "voice" : "text");
+  document.querySelectorAll("#channel button").forEach((b) => (b.onclick = () => setChannel(b.dataset.v)));
+  if (S.status.voice_ready) {
+    api("/api/voices").then(({ voices }) => {
+      S.voices = voices;
+      $("voicePick").innerHTML += voices.map((v) => `<option value="${v.voice_id}">${esc(v.name)}${v.gender ? " · " + esc(v.gender) : ""}${v.accent ? " · " + esc(v.accent) : ""}</option>`).join("");
+    }).catch(() => {});
+  }
+  $("loadSample").onclick = async () => {
+    fillProfile(await api("/api/sample-profile"));
+    $("extractMsg").textContent = ""; $("startMsg").textContent = "";
+    $("sampleNote").classList.remove("hidden");
+  };
+  $("extractBtn").onclick = extractProfile;
+  $("uploadFile").onchange = uploadProfile;
+  $("startBtn").onclick = startCustom;
+  restoreProfile();
+
+  window.Dashboard?.init();
+  go("dashboard");
+}
+
+function renderChoices(elId, items, key, sub) {
+  $(elId).innerHTML = Object.entries(items).map(([k, v]) =>
+    `<button class="choice${S[key] === k ? " sel" : ""}" data-k="${k}"><b>${esc(v.label)}</b><span>${esc(sub(v))}</span></button>`).join("");
+  $(elId).querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    S[key] = b.dataset.k;
+    $(elId).querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === b));
+  }));
+}
+
+function setChannel(v) {
+  if (v === "voice" && !S.status.voice_ready) v = "text";
+  S.channel = v;
+  document.querySelectorAll("#channel button").forEach((b) => b.classList.toggle("sel", b.dataset.v === v));
+  $("voicePickWrap").classList.toggle("hidden", v !== "voice");
+  $("channelNote").textContent = !S.status.voice_ready
+    ? "Voice needs the ElevenLabs key + agent (see README). Text mode works now."
+    : v === "voice" ? "Use headphones if you can — it stops the AI hearing itself. You can talk over the AI at any time."
+      : "Text mode is for testing the character without using voice minutes.";
+}
+
+// ---------------- profile form ----------------
+const lines = (s) => (s || "").split("\n").map((x) => x.trim()).filter(Boolean);
+function readProfile() {
+  const split3 = (l) => l.split("|").map((x) => x.trim());
+  return {
+    full_name: $("f_name").value.trim(), current_title: $("f_title").value.trim(), current_company: $("f_company").value.trim(),
+    previous_roles: lines($("f_prev").value).map((l) => { const [title = "", company = "", dates = ""] = split3(l); return { title, company, dates }; }),
+    education: lines($("f_edu").value).map((l) => { const [degree = "", institution = "", years = ""] = split3(l); return { degree, institution, years }; }),
+    highlights: lines($("f_high").value),
+  };
+}
+function fillProfile(p) {
+  $("f_name").value = p.full_name || ""; $("f_title").value = p.current_title || ""; $("f_company").value = p.current_company || "";
+  $("f_prev").value = (p.previous_roles || []).map((r) => [r.title, r.company, r.dates].join(" | ")).join("\n");
+  $("f_edu").value = (p.education || []).map((e) => [e.degree, e.institution, e.years].join(" | ")).join("\n");
+  $("f_high").value = (p.highlights || []).join("\n");
+}
+function saveProfile(p) { try { localStorage.setItem("rapport.profile", JSON.stringify(p)); } catch {} }
+function restoreProfile() { try { const p = JSON.parse(localStorage.getItem("rapport.profile") || "null"); if (p) fillProfile(p); } catch {} }
+
+async function extractProfile() {
+  $("extractMsg").textContent = "Extracting…"; $("extractBtn").disabled = true;
+  try { fillProfile(await api("/api/profile/extract", { text: $("pasteText").value })); $("extractMsg").textContent = "Done — review and edit below."; $("sampleNote").classList.add("hidden"); }
+  catch (e) { $("extractMsg").textContent = e.message; }
+  finally { $("extractBtn").disabled = false; }
+}
+
+async function uploadProfile(e) {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) { $("extractMsg").textContent = "That file is larger than 5 MB."; return; }
+  $("extractMsg").textContent = `Reading ${file.name}…`;
+  try {
+    const b64 = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(",")[1] || "");
+      r.onerror = () => reject(new Error("Couldn't read the file."));
+      r.readAsDataURL(file);
+    });
+    const res = await api("/api/profile/upload", { filename: file.name, data: b64 });
+    fillProfile(res.profile);
+    $("pasteText").value = res.text;
+    $("sampleNote").classList.add("hidden");
+    $("extractMsg").textContent = `Extracted from ${file.name} — please review and edit below.` + (S.status.mock_mode ? " (Offline mode: only a rough guess — add a Claude key for proper extraction.)" : "");
+  } catch (err) { $("extractMsg").textContent = err.message; }
+}
+
+async function startCustom() {
+  $("startMsg").textContent = "";
+  const profile = readProfile();
+  if (!profile.full_name) { $("startMsg").textContent = "Add at least the person's name (or use the sample profile)."; return; }
+  saveProfile(profile);
+  $("startBtn").disabled = true;
+  try {
+    await startConversation({ profile, personality: S.personality, mode: S.mode, channel: S.channel, voice_id: $("voicePick").value || null, origin: "setup" });
+  } catch (e) { $("startMsg").textContent = e.message; show("setup"); }
+  finally { $("startBtn").disabled = false; }
+}
+
+/** Picks a stable ElevenLabs voice for a world character, matching its gender hint. */
+function voiceFor(character, index) {
+  if (!S.voices.length || !character?.voice_hint) return null;
+  const g = (character.voice_hint.gender || "").toLowerCase();
+  const pool = S.voices.filter((v) => (v.gender || "").toLowerCase() === g);
+  const list = pool.length ? pool : S.voices;
+  return list[index % list.length].voice_id;
+}
+
+// ---------------- starting a session (used by custom practice AND the world) ----------------
+async function startConversation({ profile, personality, mode, channel, voice_id = null, origin = "setup", npcId = null, view = "2d", gender = "female" }) {
+  if (channel === "voice") {
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); }
+    catch { throw new Error("Microphone permission was blocked. Allow the mic in your browser's address bar and try again."); }
+  }
+  const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id });
+  Object.assign(S, {
+    session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
+    ended: false, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
+    aiSpeaking: false, userSpeaking: false, muted: false,
+  });
+  enterLive(profile);
+  if (channel === "voice") {
+    try { await startVoice(res); }
+    catch (e) { S.ended = true; clearInterval(S.timerId); show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
+  } else startText(res);
+}
+
+function enterLive(profile) {
+  show("live");
+  $("live").classList.toggle("live-3d", S.view === "3d");
+  if (S.view === "3d") window.Lift3D?.mountInLive();
+  $("whoName").textContent = profile.full_name;
+  $("whoName").dataset.first = profile.preferred_name || profile.full_name.split(/\s+/)[0];
+  $("whoTitle").textContent = [profile.current_title, profile.current_company].filter(Boolean).join(" · ");
+  $("avatar").textContent = initials(profile.full_name);
+  $("modeBadge").textContent = S.status.modes[S.mode].label + " · " + S.status.personalities[S.personality].label;
+  $("captions").innerHTML = ""; $("dFacts").innerHTML = ""; $("dDirection").textContent = "—";
+  $("dPhase").textContent = "opening"; $("dTopic").textContent = "—";
+  $("textForm").classList.toggle("hidden", S.channel !== "text");
+  $("muteBtn").classList.toggle("hidden", S.channel !== "voice");
+  ["chipMic", "chipUser", "chipAi"].forEach((id) => $(id).classList.toggle("hidden", S.channel !== "voice"));
+  $("muteBtn").textContent = "Mute mic"; $("chipMic").textContent = "🎙 Mic on";
+  $("demoBanner").classList.add("hidden");
+  setInterest(null);
+  S.startedAt = Date.now();
+  clearInterval(S.timerId); S.timerId = setInterval(tick, 500); tick();
+}
+
+// ---------------- voice mode ----------------
+async function startVoice(res) {
+  if (!window.ElevenLabsClient) throw new Error("The ElevenLabs voice library didn't load (check your internet connection).");
+  setStatus("Connecting to voice…"); setOrb("thinking");
+  S.conv = await window.ElevenLabsClient.Conversation.startSession({
+    ...res.voice,                       // conversationToken + connectionType (or signedUrl)
+    overrides: res.overrides,           // this character's prompt, first line and voice
+    onConnect: () => { setStatus(res.first_message ? "Connected — say hello when you're ready." : "Connected — they're on their phone. Your move: say something."); setOrb("listening"); },
+    onDisconnect: (d) => { if (!S.ended) { logEvent("connection_error", "system", d?.message || d?.reason || "disconnected"); finish(d?.reason === "agent" ? "agent_ended" : "disconnected"); } },
+    onError: (msg) => { setStatus("Voice error: " + msg); logEvent("connection_error", "system", String(msg)); },
+    onModeChange: ({ mode }) => {
+      const speaking = mode === "speaking";
+      if (speaking === S.aiSpeaking) return;
+      S.aiSpeaking = speaking;
+      logEvent(speaking ? "ai_started_speaking" : "ai_finished_speaking", "ai");
+      $("chipAi").textContent = speaking ? `${firstName()} is speaking` : "Listening…";
+      $("chipAi").classList.toggle("ai-on", speaking);
+      setOrb(speaking ? "speaking" : (S.userSpeaking ? "user" : "listening"));
+    },
+    onVadScore: ({ vadScore }) => onVad(vadScore),
+    onInterruption: () => {
+      // ElevenLabs has already cut the AI's audio. Record it and show it.
+      logEvent("user_interrupted_ai", "user");
+      flashInterrupt();
+      S.aiSpeaking = false; setOrb("user");
+    },
+    onAgentResponseCorrection: (c) => {
+      // What the AI actually got to say before being interrupted.
+      api(`/api/session/${S.session.session_id}/correct`, { text: c.corrected_agent_response }).catch(() => {});
+      const last = [...$("captions").querySelectorAll(".line.ai")].pop();
+      if (last) { last.querySelector(".txt").textContent = c.corrected_agent_response; last.classList.add("cut"); }
+    },
+    onMessage: (m) => onMessage(m),
+  });
+}
+
+function flashInterrupt() {
+  const chip = $("chipInterrupt"); chip.classList.remove("hidden");
+  clearTimeout(chip._t); chip._t = setTimeout(() => chip.classList.add("hidden"), 2500);
+}
+
+function onVad(score) {
+  const now = Date.now();
+  if (score > 0.6) {
+    S.vadLowSince = 0;
+    if (!S.userSpeaking && !S.muted) {
+      S.userSpeaking = true;
+      logEvent("user_started_speaking", "user");
+      $("chipUser").classList.add("on");
+      if (!S.aiSpeaking) setOrb("user");
+    }
+  } else if (S.userSpeaking && score < 0.3) {
+    if (!S.vadLowSince) S.vadLowSince = now;
+    else if (now - S.vadLowSince > 700) endUserSpeech();
+  }
+}
+function endUserSpeech() {
+  if (!S.userSpeaking) return;
+  S.userSpeaking = false; S.vadLowSince = 0;
+  logEvent("user_finished_speaking", "user");
+  $("chipUser").classList.remove("on");
+  if (!S.aiSpeaking) setOrb("thinking");
+}
+
+async function onMessage(m) {
+  const role = (m.role || m.source) === "user" ? "user" : "ai";
+  const text = (m.message || "").trim();
+  if (!text) return;
+  addCaption(role, text);
+  if (role === "user") {
+    endUserSpeech();
+    const seq = ++S.userTurnSeq;
+    try {
+      const r = await api(`/api/session/${S.session.session_id}/line`, { role, text, t_ms: t() });
+      // Ignore directions for an older turn if the user has already said something newer.
+      if (seq === S.userTurnSeq && r.stage_direction && S.conv && !S.ended) S.conv.sendContextualUpdate(r.stage_direction);
+      updateDirector(r.state, r.stage_direction);
+    } catch (e) { console.warn("manager:", e.message); }
+  } else {
+    api(`/api/session/${S.session.session_id}/line`, { role, text, t_ms: t() }).catch(() => {});
+  }
+}
+
+// ---------------- text mode ----------------
+function startText(res) {
+  setStatus(res.first_message ? "Text mode — type what you'd say out loud." : "They're on their phone. Your move — type what you'd say.");
+  if (res.first_message) { addCaption("ai", res.first_message); speakReply(res.first_message); }
+  setOrb("listening");
+  $("textInput").value = "";
+  $("textInput").focus();
+  $("textForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const text = $("textInput").value.trim();
+    if (!text || S.ended) return;
+    interruptSpeech();   // typing while they talk = interrupting them
+    $("textInput").value = ""; addCaption("user", text); setOrb("thinking"); setStatus("…");
+    try {
+      const r = await api(`/api/session/${S.session.session_id}/text`, { text });
+      addCaption("ai", r.reply); updateDirector(r.state, r.stage_direction); setOrb("listening"); setStatus("");
+      speakReply(r.reply);
+    } catch (err) { setStatus(err.message); setOrb("listening"); }
+  };
+}
+
+// ---------------- read replies aloud in text mode (free, built-in browser voices) ----------------
+const READ = { utter: null, text: "", chars: 0 };
+function browserVoice(gender) {
+  const vs = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
+  const female = ["Samantha", "Karen", "Serena", "Moira", "Tessa", "Victoria", "Female"];
+  const male = ["Daniel", "Alex", "Aaron", "Rishi", "Fred", "Arthur", "Male"];
+  const names = gender === "male" ? male : female;
+  return vs.find((v) => names.some((n) => v.name.includes(n))) || vs[0] || null;
+}
+function speakReply(text) {
+  if (!window.speechSynthesis || !$("readAloud")?.checked || S.ended) return;
+  const clean = text.replace(/^\[offline demo\]\s*/i, "");
+  const u = new SpeechSynthesisUtterance(clean);
+  u.voice = browserVoice(S.npcGender); u.rate = 1.03;
+  READ.utter = u; READ.text = clean; READ.chars = 0;
+  u.onstart = () => { S.aiSpeaking = true; setOrb("speaking"); };
+  u.onboundary = (e) => { READ.chars = e.charIndex; };
+  u.onend = u.onerror = () => { if (READ.utter === u) { S.aiSpeaking = false; READ.utter = null; if (!S.ended) setOrb("listening"); } };
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+function interruptSpeech() {
+  if (!READ.utter || !window.speechSynthesis?.speaking) return;
+  const said = READ.text.slice(0, READ.chars).replace(/\s+\S*$/, "") + "…";
+  READ.utter = null; speechSynthesis.cancel(); S.aiSpeaking = false;
+  logEvent("user_interrupted_ai", "user"); flashInterrupt();
+  api(`/api/session/${S.session.session_id}/correct`, { text: said }).catch(() => {});
+  const last = [...$("captions").querySelectorAll(".line.ai")].pop();
+  if (last) { last.querySelector(".txt").textContent = said; last.classList.add("cut"); }
+}
+
+// ---------------- timer + closing ----------------
+async function tick() {
+  const secs = Math.floor(t() / 1000), total = S.minutes * 60;
+  $("timer").textContent = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
+  $("ringFg").style.strokeDashoffset = String(641 * (1 - Math.min(1, secs / total)));
+  if (S.mode === "event") {
+    if (!S.ended && Date.now() - (S.lastPoll || 0) > 5000) { S.lastPoll = Date.now(); pollEventTime(); }
+    return;
+  }
+  if (S.channel !== "voice" || S.ended || !S.conv) return;
+  const remaining = total - secs, soonAt = (S.mode === "elevator" || S.mode === "lift") ? 25 : 90;
+  const key = remaining <= 0 ? "up" : remaining <= soonAt ? "soon" : null;
+  if (key && !S.closingSent[key]) {
+    S.closingSent[key] = true;
+    try { const r = await api(`/api/session/${S.session.session_id}/time`, {}); if (r.stage_direction) { S.conv.sendContextualUpdate(r.stage_direction); updateDirector(null, r.stage_direction); } } catch {}
+  }
+  if (remaining <= -45 && !S.ended) finish("time_limit"); // safety net if the goodbye never comes
+}
+
+// ---------------- networking event: hidden time budget, goodbyes ----------------
+async function pollEventTime() {
+  if (S.ended || !S.session || S.leaving) return;
+  try {
+    const r = await api(`/api/session/${S.session.session_id}/time`, {});
+    if (r.stage_direction) { S.conv?.sendContextualUpdate(r.stage_direction); updateDirector(null, r.stage_direction); }
+    if (r.leave) theyLeave();
+  } catch {}
+}
+async function theyLeave() {
+  if (S.leaving || S.ended) return;
+  S.leaving = true;
+  if (S.channel === "text") {  // in text mode they say goodbye on their own
+    try { const r = await api(`/api/session/${S.session.session_id}/nudge`, {}); addCaption("ai", r.reply); speakReply(r.reply); } catch {}
+  }
+  window.Lift3D?.onLeave?.();
+  setStatus("They're heading off…");
+  const t0 = Date.now();
+  await new Promise((r) => setTimeout(r, 800));
+  while ((S.aiSpeaking || window.speechSynthesis?.speaking) && Date.now() - t0 < 9000) await new Promise((r) => setTimeout(r, 300));
+  setTimeout(() => finish("they_left"), 1800);
+}
+
+// ---------------- ending ----------------
+$("endBtn").onclick = () => $("confirmEnd").showModal();
+$("cancelEnd").onclick = (e) => { e.preventDefault(); $("confirmEnd").close(); };
+$("confirmEndBtn").onclick = () => { $("confirmEnd").close(); if (S.demo) endDemo(); else finish("user_ended"); };
+$("muteBtn").onclick = () => {
+  S.muted = !S.muted; S.conv?.setMicMuted(S.muted);
+  logEvent(S.muted ? "mic_muted" : "mic_unmuted", "user");
+  $("muteBtn").textContent = S.muted ? "Unmute mic" : "Mute mic";
+  $("chipMic").textContent = S.muted ? "🔇 Mic muted" : "🎙 Mic on";
+};
+
+async function finish(reason) {
+  if (S.ended) return;
+  S.ended = true; clearInterval(S.timerId);
+  READ.utter = null; window.speechSynthesis?.cancel(); S.aiSpeaking = false;
+  setStatus("Saving the conversation…"); setOrb("thinking");
+  try { await S.conv?.endSession(); } catch {}
+  S.conv = null;
+  try {
+    const summary = await api(`/api/session/${S.session.session_id}/end`, { reason });
+    if (S.origin === "world" && S.npcId) window.World?.recordMeeting(S.npcId, summary.final_state?.interest);
+    await openReport(S.session.session_id, { backTo: S.origin });
+  } catch (e) { setStatus("Couldn't save: " + e.message); }
+}
+
+/** Shows the report screen and asks the Assessment Engine for the report. */
+async function openReport(id, { backTo = "reports" } = {}) {
+  show("report");
+  $("reportBody").innerHTML = `<div class="card wide loading"><div class="spinner"></div><h2>Reviewing your conversation…</h2><p class="muted">The Assessment Engine is reading the transcript and checking every quote it uses as evidence. This can take up to a minute.</p></div>`;
+  try {
+    const report = await api(`/api/report/${id}`, {});
+    window.Report.render(report, { backTo });
+    if (report.status === "ok" && backTo === "world" && S.npcId) window.World?.recordMeeting(S.npcId, undefined, report.overall_score);
+  } catch (e) {
+    $("reportBody").innerHTML = `<div class="card wide"><h2>Couldn't build the report</h2><p class="error">${esc(e.message)}</p><button class="primary" onclick="openReport('${esc(id)}')">Try again</button></div>`;
+  }
+}
+
+// ---------------- helpers ----------------
+function logEvent(type, speaker, text = "") {
+  if (!S.session || S.demo) return;
+  api(`/api/session/${S.session.session_id}/event`, { type, speaker, text, t_ms: t() }).catch(() => {});
+}
+function setStatus(s) { $("statusLine").textContent = s; }
+function setOrb(state) { $("orb").dataset.state = state; }
+function firstName() { return $("whoName").dataset.first || "They"; }
+function captionHtml(role, text, cut, turn) {
+  return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${esc(text)}</span></div>`;
+}
+function addCaption(role, text) {
+  if (S.view === "3d") window.Lift3D?.onCaption(role, text);
+  $("captions").insertAdjacentHTML("beforeend", captionHtml(role, text));
+  $("captions").scrollTop = $("captions").scrollHeight;
+}
+function setInterest(n) {
+  $("dInterest").style.width = n ? `${n * 10}%` : "0%";
+  $("dInterestN").textContent = n ? `${n}/10` : "–";
+}
+function updateDirector(st, direction) {
+  if (st) {
+    if (st.interest != null) S.interest = st.interest;
+    if (st.coffee === "accepted" && S.view === "3d") window.Lift3D?.onCoffeeAccepted?.();
+    $("dPhase").textContent = (st.phase || "").replace("_", " ");
+    $("dTopic").textContent = st.current_topic || "—";
+    setInterest(st.interest);
+    $("dFacts").innerHTML = (st.user_facts || []).map((f) => `<li>${esc(f)}</li>`).join("") || "<li class='muted'>Nothing yet</li>";
+  }
+  if (direction) $("dDirection").textContent = direction.replace("[Stage direction] ", "");
+}
+document.querySelectorAll(".side-tabs button").forEach((b) => (b.onclick = () => {
+  document.querySelectorAll(".side-tabs button").forEach((x) => x.classList.toggle("active", x === b));
+  $("captions").classList.toggle("hidden", b.dataset.tab !== "captions");
+  $("director").classList.toggle("hidden", b.dataset.tab !== "director");
+}));
+
+// Voice-reactive orb: scale with input/output volume.
+(function animateOrb() {
+  const orb = $("orb");
+  if (S.conv && !S.ended) {
+    let v = 0;
+    try { v = S.aiSpeaking ? S.conv.getOutputVolume() : S.conv.getInputVolume(); } catch {}
+    orb.style.setProperty("--s", (1 + Math.min(0.25, (v || 0) * 0.5)).toFixed(3));
+  } else orb.style.setProperty("--s", "1");
+  requestAnimationFrame(animateOrb);
+})();
+
+// Shared hover tooltip (used by charts in report.js)
+function showTip(html, x, y) { const tip = $("tooltip"); tip.innerHTML = html; tip.classList.remove("hidden"); tip.style.left = `${x + 12}px`; tip.style.top = `${y + 12}px`; }
+function hideTip() { $("tooltip").classList.add("hidden"); }
+
+window.addEventListener("DOMContentLoaded", () => setTimeout(init, 0));

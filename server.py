@@ -1,0 +1,221 @@
+"""Rapport local server.
+
+Serves the game page and a small JSON API. Secret API keys are read from .env
+and used only here — they are never sent to the browser.
+
+Run:  .venv/bin/python server.py      then open http://localhost:8765
+"""
+from __future__ import annotations
+
+import json
+import logging
+import mimetypes
+import re
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from engine import assessment, character, config, documents, llm, manager, profile, session, voice
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("rapport.server")
+
+STATIC = Path(__file__).resolve().parent / "static"
+MAX_BODY = 1_000_000  # 1 MB
+MAX_UPLOAD_BODY = 8_000_000  # 5 MB file, base64-encoded
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def status_payload() -> dict:
+    return {
+        "mock_mode": config.MOCK_MODE,
+        "voice_ready": config.VOICE_READY,
+        "claude_model": config.CLAUDE_MODEL,
+        "voice_llm": config.VOICE_LLM,
+        "personalities": {k: {"label": v["label"], "blurb": v["blurb"]} for k, v in character.PERSONALITIES.items()},
+        "modes": {k: {"label": v["label"], "minutes": v["minutes"]} for k, v in character.MODES.items()},
+    }
+
+
+def _session(sid: str) -> session.Session:
+    s = session.get(sid)
+    if not s:
+        raise ApiError(404, "Session not found (the server may have restarted).")
+    return s
+
+
+def route(method: str, path: str, body: dict) -> dict:
+    if method == "GET" and path == "/api/status":
+        return status_payload()
+    if method == "GET" and path == "/api/sample-profile":
+        return profile.SAMPLE_PROFILE
+    if method == "POST" and path == "/api/profile/extract":
+        return profile.extract(body.get("text", ""))
+    if method == "GET" and path == "/api/voices":
+        return {"voices": voice.list_voices()}
+    if method == "GET" and path == "/api/characters":
+        return json.loads((config.DATA_DIR / "characters.json").read_text())
+    if method == "POST" and path == "/api/profile/upload":
+        try:
+            text = documents.text_from_upload(body.get("filename", ""), body.get("data", ""))
+        except documents.DocumentError as e:
+            raise ApiError(400, str(e)) from e
+        return {"text": text, "profile": profile.extract(text)}
+    if method == "GET" and path == "/api/sessions":
+        return {"sessions": assessment.list_sessions()}
+    if method == "GET" and path == "/api/rubric":
+        return assessment.load_rubric()
+    m = re.fullmatch(r"/api/report/([\w-]+)", path)
+    if m and method == "POST":
+        if m.group(1) == "sample":
+            return assessment.sample_report()
+        try:
+            return assessment.report_for(m.group(1))
+        except FileNotFoundError as e:
+            raise ApiError(404, "No saved session with that id.") from e
+
+    if method == "POST" and path == "/api/session/start":
+        prof = body.get("profile") or {}
+        if not (prof.get("full_name") or "").strip():
+            raise ApiError(400, "The profile needs at least a name.")
+        channel = "voice" if body.get("channel") == "voice" else "text"
+        if channel == "voice" and not config.VOICE_READY:
+            raise ApiError(400, "Voice isn't set up yet (missing ElevenLabs key or agent). Use text mode for now.")
+        s = session.create(prof, body.get("personality", "friendly"), body.get("mode", "coffee"), channel)
+        out = {
+            "session_id": s.id, "mode": s.mode, "personality": s.personality,
+            "minutes": character.MODES[s.mode]["minutes"], "first_message": s.first_message,
+        }
+        if channel == "voice":
+            out["voice"] = voice.conversation_token()
+            # An empty firstMessage makes the ElevenLabs agent wait for the user to speak first (used by the lift).
+            overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "firstMessage": s.first_message, "language": "en"}}
+            if body.get("voice_id"):
+                overrides["tts"] = {"voiceId": body["voice_id"]}
+            out["overrides"] = overrides
+        elif s.first_message:
+            s.add_line("ai", s.first_message)
+        return out
+
+    m = re.fullmatch(r"/api/session/([\w-]+)(?:/(\w+))?", path)
+    if m:
+        s, action = _session(m.group(1)), m.group(2)
+        if method == "GET" and action is None:
+            return s.summary()
+        if method == "POST" and action == "event":
+            s.add_event(body.get("type", ""), speaker=body.get("speaker", "system"), text=body.get("text", ""), t_ms=body.get("t_ms"))
+            return {"ok": True}
+        if method == "POST" and action == "line":
+            role = "user" if body.get("role") == "user" else "ai"
+            text = (body.get("text") or "").strip()
+            if not text:
+                return {"ok": True}
+            s.add_line(role, text, t_ms=body.get("t_ms"))
+            if role == "user":
+                st = s.on_user_turn()
+                return {"stage_direction": st.get("stage_direction", ""), "state": _public_state(st)}
+            return {"ok": True}
+        if method == "POST" and action == "correct":
+            s.correct_last_ai_line(body.get("text", ""))
+            s.add_event("ai_response_truncated", speaker="ai", text=body.get("text", ""))
+            return {"ok": True}
+        if method == "POST" and action == "time":
+            note, closing, leave, key = manager._time_direction(s.mode, s.elapsed(), s.state)
+            out = {"stage_direction": "", "closing": closing, "leave": leave, "coffee": s.state.get("coffee")}
+            sent = s.state.setdefault("time_notes_sent", [])
+            if note and key not in sent:   # each time cue is sent once
+                sent.append(key)
+                s.state["phase"] = "closing"
+                s.add_event("stage_direction_sent", text=note)
+                out["stage_direction"] = f"[Stage direction] {note}"
+            return out
+        if method == "POST" and action == "nudge":   # text mode: let the character say goodbye on their own
+            return {"reply": s.nudge()}
+        if method == "POST" and action == "text":
+            reply = s.text_reply(body.get("text", ""))
+            return {"reply": reply, "state": _public_state(s.state), "stage_direction": s.state.get("stage_direction", "")}
+        if method == "POST" and action == "end":
+            return s.end(body.get("reason", "user_ended"))
+    raise ApiError(404, f"No route for {method} {path}")
+
+
+def _public_state(st: dict) -> dict:
+    keys = ("phase", "current_topic", "interest", "user_facts", "user_intent", "topics_covered", "closing_triggered", "coffee")
+    return {k: st.get(k) for k in keys}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Rapport/0.1"
+
+    def log_message(self, fmt, *args):  # quieter logs, no request bodies
+        log.debug(fmt, *args)
+
+    def _send(self, status: int, payload: bytes, ctype: str):
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _json(self, status: int, obj):
+        self._send(status, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def _handle(self, method: str):
+        path = self.path.split("?", 1)[0]
+        if not path.startswith("/api/"):
+            return self._static(path)
+        try:
+            body = {}
+            if method == "POST":
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > (MAX_UPLOAD_BODY if path == "/api/profile/upload" else MAX_BODY):
+                    raise ApiError(413, "Request too large.")
+                raw = self.rfile.read(length) if length else b""
+                body = json.loads(raw or b"{}")
+                if not isinstance(body, dict):
+                    raise ApiError(400, "Expected a JSON object.")
+            self._json(200, route(method, path, body))
+        except ApiError as e:
+            self._json(e.status, {"error": str(e)})
+        except (llm.LLMError, voice.VoiceError) as e:
+            self._json(502, {"error": str(e)})
+        except json.JSONDecodeError:
+            self._json(400, {"error": "Invalid JSON."})
+        except Exception:
+            log.error("Unhandled error on %s %s\n%s", method, path, traceback.format_exc())
+            self._json(500, {"error": "Unexpected server error — see the terminal window for details."})
+
+    def _static(self, path: str):
+        rel = "index.html" if path in ("/", "") else path.lstrip("/")
+        target = (STATIC / rel).resolve()
+        if STATIC not in target.parents or not target.is_file():
+            return self._send(404, b"Not found", "text/plain")
+        ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        self._send(200, target.read_bytes(), ctype)
+
+    def do_GET(self):
+        self._handle("GET")
+
+    def do_POST(self):
+        self._handle("POST")
+
+
+def main():
+    httpd = ThreadingHTTPServer(("127.0.0.1", config.PORT), Handler)
+    mode = "OFFLINE DEMO (no Claude key)" if config.MOCK_MODE else f"Claude: {config.CLAUDE_MODEL}"
+    vmode = "voice ready" if config.VOICE_READY else "voice NOT set up (text mode only)"
+    print(f"\n  Rapport is running →  http://localhost:{config.PORT}\n  {mode} · {vmode}\n  Press Ctrl+C to stop.\n")
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")
+
+
+if __name__ == "__main__":
+    main()

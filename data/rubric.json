@@ -1,0 +1,44 @@
+{
+  "is_placeholder": true,
+  "name": "PLACEHOLDER rubric (not official)",
+  "source": "Built only from the report items listed in the project brief so the Assessment Engine can be built and tested. REPLACE this file with the official datathon rubric: same structure, keep the criteria ids unique, weights should add up to 100.",
+  "scale": {"min": 0, "max": 100},
+  "bands": [
+    {"label": "Excellent", "min": 85},
+    {"label": "Good", "min": 70},
+    {"label": "Developing", "min": 50},
+    {"label": "Needs work", "min": 0}
+  ],
+  "criteria": [
+    {
+      "id": "questions",
+      "name": "Quality of questions",
+      "weight": 20,
+      "description": "Asks relevant, specific, open questions that show preparation and curiosity, including follow-ups on what the other person said."
+    },
+    {
+      "id": "listening",
+      "name": "Active listening",
+      "weight": 20,
+      "description": "Responds to what the other person actually said, builds on it, refers back to earlier points, and does not repeat questions already answered."
+    },
+    {
+      "id": "rapport",
+      "name": "Building rapport",
+      "weight": 20,
+      "description": "Creates a natural, friendly connection: finds common ground, shows genuine interest, keeps a balanced two-way conversation, and respects the other person's time."
+    },
+    {
+      "id": "clarity",
+      "name": "Communication clarity",
+      "weight": 20,
+      "description": "Expresses ideas clearly and concisely, with a sensible structure, at a length suited to the situation."
+    },
+    {
+      "id": "self_presentation",
+      "name": "Professional self-presentation",
+      "weight": 20,
+      "description": "Introduces themselves and their background and goals clearly and credibly; appropriate professionalism; closes the conversation well (e.g. a clear next step)."
+    }
+  ]
+}

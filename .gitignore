@@ -1,0 +1,26 @@
+# --- secrets: never commit ---
+.env
+.env.*
+!.env.example
+
+# --- dependencies / build output ---
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+dist/
+build/
+
+# --- local runtime data (conversation transcripts, generated reports, uploads, audio, caches) ---
+data/sessions/
+data/reports/
+uploads/
+audio/
+cache/
+*.log
+
+# --- OS / editor clutter ---
+.DS_Store
+.idea/
+.vscode/

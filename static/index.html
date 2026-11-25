@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rapport — Networking Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <!-- Pinned third-party libraries: ElevenLabs voice client, Phaser 2D game engine -->
+  <script src="https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.36.1/dist/lib.iife.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/dashboard.js" defer></script>
+  <script src="/world.js" defer></script>
+  <script src="/report.js" defer></script>
+  <script src="/demo.js" defer></script>
+  <!-- 3D lift scene: Three.js (pinned) loaded as an ES module -->
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js" } }</script>
+  <script type="module" src="/lift3d.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">◐</span> Rapport</div>
+    <nav class="nav" id="nav">
+      <button data-go="dashboard">Home</button>
+      <button data-go="world">The event</button>
+      <button data-go="setup">Custom practice</button>
+      <button data-go="reports">Reports</button>
+    </nav>
+    <div id="statusPills" class="pills"></div>
+  </header>
+
+  <!-- ============ DASHBOARD ============ -->
+  <main id="dashboard" class="screen">
+    <section class="hero">
+      <p class="eyebrow" id="eventTagline">Tonight</p>
+      <h1 id="eventName">Practise networking out loud.</h1>
+      <p>Walk into a networking event, pick someone, and just start talking. Each professional has their own background and personality — they warm up or cool down depending on how you approach them. Afterwards you get an evidence-based report.</p>
+    </section>
+
+    <div class="actions">
+      <button class="action primary-card" id="goLift">
+        <span class="action-icon">🎄</span><b>Skyline Tower · 3D</b><span>Left lift: elevator pitch · Right lift: rooftop networking party</span>
+      </button>
+      <button class="action" id="goWorld">
+        <span class="action-icon">🚶</span><b>Enter the event (2D)</b><span>Walk around and talk to 5 professionals</span>
+      </button>
+      <button class="action" id="goSetup">
+        <span class="action-icon">👤</span><b>Practise with your contact</b><span>Upload or paste a LinkedIn profile</span>
+      </button>
+      <button class="action" id="demoBtn">
+        <span class="action-icon">▶</span><b>Watch a 90-second demo</b><span>Scripted example with sound, no setup</span>
+      </button>
+    </div>
+
+    <h2 class="section-title">Tonight's guests</h2>
+    <div id="roster" class="roster"></div>
+
+    <div class="grid2">
+      <section class="card">
+        <div class="card-head"><h2>Your recent sessions</h2><button class="ghost" id="openSample">View sample report</button></div>
+        <div id="recent" class="recent"></div>
+      </section>
+      <section class="card how">
+        <h2>How it works</h2>
+        <ol>
+          <li><b>Character engine.</b> Each person is built only from their profile — if something isn't in it, they'll say they don't know.</li>
+          <li><b>Conversation Manager.</b> Like the drama manager in the interactive drama <i>Façade</i>, it tracks the topic, phase and the person's interest, and quietly steers their next reply.</li>
+          <li><b>Real-time voice.</b> Speak naturally and interrupt whenever you like — they stop and respond.</li>
+          <li><b>Assessment engine.</b> A separate AI scores the finished conversation against the rubric, with quotes as evidence.</li>
+        </ol>
+      </section>
+    </div>
+    <footer class="disclaimer">AI simulation for practice only — not a real conversation with any real person. Demo characters and companies are fictional.</footer>
+  </main>
+
+  <!-- ============ CUSTOM PRACTICE (profile setup) ============ -->
+  <main id="setup" class="screen hidden">
+    <section class="hero small-hero">
+      <h1>Practise with a specific person</h1>
+      <p>Add the professional you're about to meet. Only professional background is used, and nothing is ever scraped from LinkedIn.</p>
+    </section>
+    <div class="grid">
+      <section class="card" id="profileCard">
+        <div class="card-head">
+          <h2>1 · Who are you meeting?</h2>
+          <button class="ghost" id="loadSample">Use sample profile</button>
+        </div>
+        <div class="import-row">
+          <label class="upload" id="uploadLabel">
+            <input type="file" id="uploadFile" accept=".pdf,.docx,.txt" hidden />
+            <span>⬆ Upload PDF / Word / .txt</span>
+          </label>
+          <details id="pasteBox">
+            <summary>…or paste LinkedIn text</summary>
+            <textarea id="pasteText" rows="6" placeholder="Copy the text of a LinkedIn profile (About, Experience, Education) and paste it here."></textarea>
+            <button id="extractBtn" class="secondary">Extract profile</button>
+          </details>
+        </div>
+        <p id="extractMsg" class="note"></p>
+        <p id="sampleNote" class="note hidden">Sample profile: a fictional person and fictional companies, for demo purposes.</p>
+        <div class="form">
+          <label>Full name<input id="f_name" placeholder="e.g. Sarah Lim" /></label>
+          <div class="row2">
+            <label>Current title<input id="f_title" placeholder="e.g. VP, Investment Banking" /></label>
+            <label>Current company<input id="f_company" placeholder="e.g. Meridian Capital" /></label>
+          </div>
+          <label>Previous roles <span class="muted">(one per line: Title | Company | Dates)</span>
+            <textarea id="f_prev" rows="3"></textarea></label>
+          <label>Education <span class="muted">(one per line: Degree | Institution | Years)</span>
+            <textarea id="f_edu" rows="2"></textarea></label>
+          <label>Highlights / experiences <span class="muted">(one per line)</span>
+            <textarea id="f_high" rows="3"></textarea></label>
+          <p class="note">Review everything above. Missing details stay missing — the character will say it doesn't know rather than make things up.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2 · Their personality</h2>
+        <div id="personalities" class="choice-grid"></div>
+        <h2 class="mt">3 · The situation</h2>
+        <div id="modes" class="choice-grid two"></div>
+        <h2 class="mt">4 · How you'll talk</h2>
+        <div class="segmented" id="channel">
+          <button data-v="voice">🎙 Voice</button>
+          <button data-v="text">⌨️ Text (testing)</button>
+        </div>
+        <label id="voicePickWrap" class="hidden">Character voice
+          <select id="voicePick"><option value="">Default voice</option></select>
+        </label>
+        <p id="channelNote" class="note"></p>
+        <button id="startBtn" class="primary big">Confirm profile &amp; start conversation</button>
+        <p id="startMsg" class="error"></p>
+      </section>
+    </div>
+  </main>
+
+  <!-- ============ EVENT WORLD ============ -->
+  <main id="world" class="screen hidden world-screen">
+    <div class="world-wrap">
+      <div id="game" class="game"></div>
+      <div class="hud">
+        <span><b>Move:</b> WASD / arrow keys, or click the floor</span>
+        <span><b>Talk:</b> walk up to someone and press <kbd>E</kbd></span>
+      </div>
+      <div id="worldMsg" class="world-msg hidden"></div>
+      <div id="talkPanel" class="talk-panel hidden">
+        <div class="who">
+          <div class="avatar" id="tpAvatar">SL</div>
+          <div><div class="who-name" id="tpName">—</div><div class="who-title" id="tpTitle">—</div></div>
+          <button class="close" id="tpClose" aria-label="Close">✕</button>
+        </div>
+        <p class="tp-vibe" id="tpVibe"></p>
+        <div class="tp-label">Situation</div>
+        <div class="segmented" id="tpMode">
+          <button data-v="elevator">Elevator pitch · 2 min</button>
+          <button data-v="coffee">Coffee chat · 15 min</button>
+        </div>
+        <div class="tp-label">Talk by</div>
+        <div class="segmented" id="tpChannel">
+          <button data-v="voice">🎙 Voice</button>
+          <button data-v="text">⌨️ Text</button>
+        </div>
+        <p class="note" id="tpNote"></p>
+        <button class="primary big" id="tpStart">Start talking</button>
+        <p class="error" id="tpMsg"></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============ 3D ELEVATOR PITCH (lobby + lift) ============ -->
+  <main id="lift3d" class="screen hidden world-screen">
+    <div class="world-wrap">
+      <div id="lift3dView" class="game"></div>
+      <div class="crosshair"></div>
+      <div id="l3Hint" class="l3-hint">Click to look around · WASD to walk</div>
+      <div class="hud">
+        <span><b>Look:</b> two-finger swipe or drag (click = mouse-look, Esc frees it)</span>
+        <span><b>Walk:</b> WASD</span>
+        <span><b>Use:</b> <kbd>E</kbd> at the lift button</span>
+        <span><b>Phone:</b> <kbd>X</kbd></span>
+      </div>
+      <button class="ghost l3-back" id="l3Back">↺ Restart</button>
+      <div id="fade3d" class="fade3d"></div>
+      <button class="l3-phone-btn" id="phoneBtn" title="Check who's in the office today">📱 Phone <kbd>X</kbd></button>
+      <div id="l3Panel" class="talk-panel l3-panel hidden">
+        <div class="who">
+          <div class="avatar" id="l3Avatar">?</div>
+          <div><div class="who-name" id="l3Name">—</div><div class="who-title" id="l3Title">—</div></div>
+          <button class="close hidden" id="l3Close" aria-label="Walk away">✕</button>
+        </div>
+        <p class="tp-vibe" id="l3Vibe"></p>
+        <div class="tp-label">Talk by</div>
+        <div class="segmented" id="l3Channel">
+          <button data-v="voice">🎙 Voice</button>
+          <button data-v="text">⌨️ Text</button>
+        </div>
+        <p class="note" id="l3Note"></p>
+        <button class="primary big" id="l3Start">Start the pitch</button>
+        <p class="error" id="l3Msg"></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============ LIVE SESSION ============ -->
+  <main id="live" class="screen hidden">
+    <div id="demoBanner" class="demo-banner hidden">SCRIPTED DEMO — pre-written lines showing how a session works. Not a live AI conversation.</div>
+    <div class="live-wrap">
+      <div class="stage">
+        <div class="who">
+          <div class="avatar" id="avatar">SL</div>
+          <div>
+            <div class="who-name" id="whoName">—</div>
+            <div class="who-title" id="whoTitle">—</div>
+          </div>
+          <span class="badge" id="modeBadge">Coffee Chat</span>
+        </div>
+        <div id="stage3d" class="stage3d"><div id="l3Floor" class="l3-floor hidden">▲ 1</div>
+          <button class="l3-phone-btn in-live" id="phoneBtnLive" title="Check who's in the office today">📱 Phone</button></div>
+        <div class="orb-area">
+          <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
+            <circle cx="110" cy="110" r="102" class="ring-bg" />
+            <circle cx="110" cy="110" r="102" class="ring-fg" id="ringFg" />
+          </svg>
+          <div class="orb" id="orb" data-state="idle"><div class="orb-core"></div></div>
+          <div class="timer" id="timer">00:00</div>
+        </div>
+        <div class="chips">
+          <span class="chip" id="chipMic">🎙 Mic on</span>
+          <span class="chip" id="chipUser">You're speaking</span>
+          <span class="chip" id="chipAi">Listening…</span>
+          <span class="chip warn hidden" id="chipInterrupt">⚡ Interrupted</span>
+        </div>
+        <p class="status-line" id="statusLine">Connecting…</p>
+        <form id="textForm" class="text-form hidden">
+          <input id="textInput" autocomplete="off" placeholder="Type what you'd say, then press Enter…" />
+          <button class="primary">Send</button>
+          <label class="readaloud" title="Uses your computer's built-in voices (free)"><input type="checkbox" id="readAloud" checked /> 🔈 Read replies aloud</label>
+        </form>
+        <div class="controls">
+          <button id="muteBtn" class="secondary">Mute mic</button>
+          <button id="endBtn" class="danger">End session</button>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="side-tabs">
+          <button class="active" data-tab="captions">Live captions</button>
+          <button data-tab="director">Director view</button>
+        </div>
+        <div id="captions" class="captions"></div>
+        <div id="director" class="director hidden">
+          <p class="muted small">What the Conversation Manager (our "drama manager") is tracking. The character never says these notes out loud.</p>
+          <div class="kv"><span>Phase</span><b id="dPhase">opening</b></div>
+          <div class="kv"><span>Topic</span><b id="dTopic">—</b></div>
+          <div class="kv"><span>Interest</span><div class="meter"><div id="dInterest"></div></div><b id="dInterestN">–</b></div>
+          <div class="kv col"><span>Remembers about you</span><ul id="dFacts"></ul></div>
+          <div class="kv col"><span>Last stage direction</span><p id="dDirection" class="direction">—</p></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- ============ REPORTS LIST ============ -->
+  <main id="reports" class="screen hidden">
+    <section class="card wide">
+      <div class="card-head"><h2>Session history</h2><button class="ghost" id="openSample2">View sample report</button></div>
+      <div id="reportList" class="recent"></div>
+    </section>
+  </main>
+
+  <!-- ============ REPORT ============ -->
+  <main id="report" class="screen hidden">
+    <div id="reportBody" class="report"></div>
+  </main>
+
+  <dialog id="confirmEnd">
+    <p>End this conversation?</p>
+    <div class="controls"><button class="secondary" id="cancelEnd">Keep talking</button><button class="danger" id="confirmEndBtn">End session</button></div>
+  </dialog>
+  <div id="tooltip" class="tooltip hidden" role="tooltip"></div>
+
+  <!-- In-game phone (3D elevator pitch): "Who's in the office today" -->
+  <div id="phone" class="phone" aria-hidden="true">
+    <div class="phone-frame">
+      <div class="phone-notch"></div>
+      <div class="phone-status"><span id="phoneTime">9:41</span><span>5G ▮▮▮ 82%</span></div>
+      <div class="phone-app">
+        <div class="phone-head">
+          <span class="phone-app-icon">🏢</span>
+          <div><b>In the office today</b><span>Skyline Tower · Practice mode</span></div>
+        </div>
+        <div id="phoneList" class="phone-list"></div>
+      </div>
+      <div class="phone-bar"></div>
+    </div>
+    <div class="phone-hint">Scroll to browse · press <kbd>X</kbd> to put the phone away</div>
+  </div>
+</body>
+</html>

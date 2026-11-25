@@ -1,0 +1,186 @@
+/* Low-poly 3D office people, built from simple shapes (no downloaded models).
+ *
+ * makeHuman(look) returns { root, setPose..., update(dt, t) } with procedural
+ * animation: walking, idle breathing, talking hand gestures, holding a phone,
+ * turning the head toward a point, and holding a door open.
+ * People face +Z by default. Units are metres; root sits on the floor.
+ */
+import * as THREE from "three";
+
+const matCache = new Map();
+function mat(color, opts = {}) {
+  const key = color + JSON.stringify(opts);
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75, metalness: 0, ...opts }));
+  return matCache.get(key);
+}
+
+function mesh(geo, color, parent, { x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, opts } = {}) {
+  const m = new THREE.Mesh(geo, mat(color, opts));
+  m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+const lerp = (a, b, k) => a + (b - a) * k;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export const DEFAULT_LOOK = { body: "male", skin: "#d9a679", hair: "#1a120c", hair_style: "short", suit: "#374151", trousers: "#374151", shirt: "#f5f5f4", tie: "#7f1d1d", shoes: "#111111" };
+
+export function makeHuman(lookIn = {}) {
+  const look = { ...DEFAULT_LOOK, ...lookIn };
+  const female = look.body === "female";
+  const root = new THREE.Group();
+  root.scale.setScalar(female ? 0.95 : 1);
+
+  // ---- skeleton (groups are the joints) ----
+  const hips = new THREE.Group(); hips.position.y = 0.98; root.add(hips);
+  mesh(new THREE.BoxGeometry(female ? 0.32 : 0.34, 0.16, 0.2), look.trousers, hips);
+
+  const torso = new THREE.Group(); torso.position.y = 0.07; hips.add(torso);
+  const jacket = mesh(new THREE.CylinderGeometry(female ? 0.175 : 0.2, female ? 0.16 : 0.17, 0.46, 6), look.suit, torso, { y: 0.23, sz: 0.62 });
+  jacket.rotation.y = Math.PI / 6;
+  // shirt "V" and optional tie on the chest
+  const v = new THREE.Shape(); v.moveTo(-0.07, 0); v.lineTo(0.07, 0); v.lineTo(0, -0.17); v.closePath();
+  mesh(new THREE.ShapeGeometry(v), look.shirt, torso, { y: 0.45, z: 0.118 });
+  if (look.tie) mesh(new THREE.BoxGeometry(0.035, 0.2, 0.01), look.tie, torso, { y: 0.34, z: 0.124 });
+  mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 6), look.skin, torso, { y: 0.5 });
+
+  const head = new THREE.Group(); head.position.y = 0.54; torso.add(head);
+  mesh(new THREE.IcosahedronGeometry(0.112, 1), look.skin, head, { y: 0.1, sx: 0.9, sy: 1.08, sz: 0.98 });
+  mesh(new THREE.SphereGeometry(0.013, 6, 4), "#1f1a17", head, { x: 0.038, y: 0.12, z: 0.098 });
+  mesh(new THREE.SphereGeometry(0.013, 6, 4), "#1f1a17", head, { x: -0.038, y: 0.12, z: 0.098 });
+  mesh(new THREE.BoxGeometry(0.02, 0.035, 0.03), look.skin, head, { y: 0.085, z: 0.11 });
+  // hair
+  const cap = new THREE.SphereGeometry(0.122, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const hairCap = mesh(cap, look.hair, head, { y: 0.125, sx: 0.93, sy: 1.0, sz: 1.02 });
+  hairCap.rotation.x = -0.18;
+  if (look.hair_style === "bob") mesh(new THREE.BoxGeometry(0.24, 0.17, 0.16), look.hair, head, { y: 0.07, z: -0.05 });
+  if (look.hair_style === "long") mesh(new THREE.BoxGeometry(0.23, 0.32, 0.1), look.hair, head, { y: -0.02, z: -0.07 });
+  if (look.hair_style === "bun") mesh(new THREE.IcosahedronGeometry(0.06, 0), look.hair, head, { y: 0.2, z: -0.09 });
+
+  const arm = (side) => {
+    const shoulder = new THREE.Group(); shoulder.position.set(0.215 * side * (female ? 0.92 : 1), 0.44, 0); torso.add(shoulder);
+    mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 6), look.suit, shoulder, { y: -0.15 });
+    const elbow = new THREE.Group(); elbow.position.y = -0.3; shoulder.add(elbow);
+    mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.26, 6), look.suit, elbow, { y: -0.13 });
+    mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.025, 6), look.shirt, elbow, { y: -0.265 });
+    const hand = new THREE.Group(); hand.position.y = -0.3; elbow.add(hand);
+    mesh(new THREE.IcosahedronGeometry(0.043, 0), look.skin, hand, { sy: 1.2 });
+    return { shoulder, elbow, hand };
+  };
+  const L = arm(1), R = arm(-1);
+
+  const leg = (side) => {
+    const hip = new THREE.Group(); hip.position.set(0.09 * side, -0.05, 0); hips.add(hip);
+    mesh(new THREE.CylinderGeometry(0.075, 0.064, 0.46, 6), look.trousers, hip, { y: -0.23 });
+    const knee = new THREE.Group(); knee.position.y = -0.46; hip.add(knee);
+    mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.44, 6), look.trousers, knee, { y: -0.22 });
+    mesh(new THREE.BoxGeometry(0.1, 0.07, 0.25), look.shoes, knee, { y: -0.445, z: 0.045 });
+    return { hip, knee };
+  };
+  const LL = leg(1), RL = leg(-1);
+
+  // phone in the right hand
+  const phone = mesh(new THREE.BoxGeometry(0.075, 0.15, 0.012), "#0f172a", R.hand, { y: -0.04, z: 0.03, opts: { roughness: 0.3, metalness: 0.4 } });
+  phone.rotation.x = 0.2;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.064, 0.13), new THREE.MeshBasicMaterial({ color: "#93c5fd" }));
+  screen.position.set(0, 0, 0.007); phone.add(screen);
+  phone.visible = false;
+
+  // ---- animation state ----
+  const st = {
+    walking: false, walkSpeed: 1.3, phase: Math.random() * 6,
+    speaking: false, phoneOut: false, holdDoor: false, sitting: false,
+    lookAt: null,         // THREE.Vector3 in world space, or null
+    t0: Math.random() * 10,
+  };
+  const cur = {}; // current joint angles (smoothed)
+  const tmp = new THREE.Vector3(), headPos = new THREE.Vector3();
+
+  function setJ(obj, axis, key, target, k) {
+    cur[key] = lerp(cur[key] ?? target, target, k);
+    obj.rotation[axis] = cur[key];
+  }
+
+  function update(dt, time) {
+    const t = time + st.t0;
+    const k = 1 - Math.pow(0.0005, dt); // smoothing, frame-rate independent
+    const tgt = {
+      Lsx: 0.05, Lsz: 0.1, Lex: -0.15, Rsx: 0.05, Rsz: -0.1, Rex: -0.15,
+      LHx: 0, LKx: 0, RHx: 0, RKx: 0, hy: 0, hx: 0, tz: 0, hipY: 0.98,
+    };
+    // idle breathing / weight shift
+    torso.scale.y = 1 + Math.sin(t * 1.7) * 0.008;
+    tgt.tz = Math.sin(t * 0.45) * 0.025;
+
+    if (st.walking) {
+      st.phase += dt * st.walkSpeed * 5.2;
+      const s = Math.sin(st.phase);
+      tgt.LHx = -s * 0.5; tgt.RHx = s * 0.5;
+      tgt.LKx = Math.max(0, s) * 0.75; tgt.RKx = Math.max(0, -s) * 0.75;
+      tgt.Lsx = s * 0.4; tgt.Rsx = -s * 0.4; tgt.Lex = -0.25; tgt.Rex = -0.25;
+      tgt.hipY = 0.98 + Math.abs(Math.cos(st.phase)) * 0.025;
+      tgt.tz = 0;
+    }
+    if (st.sitting) { // seated on a chair: thighs forward, shins down
+      tgt.LHx = tgt.RHx = -1.5; tgt.LKx = tgt.RKx = 1.5; tgt.hipY = 0.52; tgt.tz = 0;
+      tgt.Lsx = tgt.Rsx = -0.35; tgt.Lex = tgt.Rex = -0.7;
+    }
+    if (st.phoneOut) {
+      tgt.Rsx = -0.5; tgt.Rsz = 0.18; tgt.Rex = -1.45; tgt.hx = 0.45;
+      tgt.Lsx = -0.1; tgt.Lsz = 0.05; tgt.Lex = -0.35;
+    }
+    if (st.speaking) {
+      // natural-ish talking gestures from overlapping sine waves
+      const a = Math.sin(t * 2.3) + 0.5 * Math.sin(t * 3.7 + 1.3);
+      const b = Math.sin(t * 2.9 + 2.1) + 0.5 * Math.sin(t * 4.3);
+      tgt.Lsx = -0.45 + a * 0.12; tgt.Lsz = 0.22 + b * 0.06; tgt.Lex = -1.05 + b * 0.2;
+      if (!st.phoneOut) { tgt.Rsx = -0.4 + b * 0.12; tgt.Rsz = -0.22 - a * 0.06; tgt.Rex = -1.0 + a * 0.2; }
+      tgt.hx += Math.sin(t * 4.1) * 0.04;
+    }
+    if (st.holdDoor) { tgt.Rsx = -0.35; tgt.Rsz = -1.25; tgt.Rex = -0.2; }
+
+    // head turns toward a point of interest (clamped like a real neck)
+    if (st.lookAt) {
+      head.getWorldPosition(headPos);
+      tmp.copy(st.lookAt).sub(headPos);
+      const yawWorld = Math.atan2(tmp.x, tmp.z);
+      let yaw = yawWorld - root.rotation.y;
+      yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      tgt.hy = clamp(yaw, -1.1, 1.1);
+      const horiz = Math.hypot(tmp.x, tmp.z);
+      tgt.hx = clamp(-Math.atan2(tmp.y + 0.1, horiz), -0.4, 0.5) + (st.speaking ? Math.sin(t * 4.1) * 0.04 : 0);
+    }
+
+    setJ(L.shoulder, "x", "Lsx", tgt.Lsx, k); setJ(L.shoulder, "z", "Lsz", tgt.Lsz, k); setJ(L.elbow, "x", "Lex", tgt.Lex, k);
+    setJ(R.shoulder, "x", "Rsx", tgt.Rsx, k); setJ(R.shoulder, "z", "Rsz", tgt.Rsz, k); setJ(R.elbow, "x", "Rex", tgt.Rex, k);
+    const kWalk = st.walking ? 1 : k; // legs follow the walk cycle exactly
+    setJ(LL.hip, "x", "LHx", tgt.LHx, kWalk); setJ(LL.knee, "x", "LKx", tgt.LKx, kWalk);
+    setJ(RL.hip, "x", "RHx", tgt.RHx, kWalk); setJ(RL.knee, "x", "RKx", tgt.RKx, kWalk);
+    setJ(head, "y", "hy", tgt.hy, k * 0.8); setJ(head, "x", "hx", tgt.hx, k * 0.8);
+    setJ(hips, "z", "tz", tgt.tz, k);
+    hips.position.y = lerp(hips.position.y, tgt.hipY, st.walking ? 1 : k);
+    phone.visible = st.phoneOut;
+  }
+
+  /** Walk the root toward (x, z). Returns true when arrived. */
+  function walkToward(x, z, dt, speed = 1.3) {
+    const dx = x - root.position.x, dz = z - root.position.z, d = Math.hypot(dx, dz);
+    if (d < 0.05) { st.walking = false; return true; }
+    st.walking = true; st.walkSpeed = speed;
+    const step = Math.min(d, speed * dt);
+    root.position.x += (dx / d) * step; root.position.z += (dz / d) * step;
+    const want = Math.atan2(dx, dz);
+    let diff = Math.atan2(Math.sin(want - root.rotation.y), Math.cos(want - root.rotation.y));
+    root.rotation.y += diff * Math.min(1, dt * 8);
+    return false;
+  }
+
+  function turnToward(yaw, dt) {
+    const diff = Math.atan2(Math.sin(yaw - root.rotation.y), Math.cos(yaw - root.rotation.y));
+    root.rotation.y += diff * Math.min(1, dt * 4);
+  }
+
+  return { root, state: st, update, walkToward, turnToward, head };
+}
