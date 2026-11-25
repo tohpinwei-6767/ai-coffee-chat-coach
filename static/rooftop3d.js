@@ -1,8 +1,8 @@
 /* "Skyline Networking Night" — the rooftop Christmas party (reached by the right-hand lift).
  *
  * Built far away from the lobby (at x = RX) in the same 3D scene. Layout mirrors the
- * 2D event: bar (west), café corner (south-west), lounge (south-east), standing tables
- * for two chatting pairs, a Christmas tree, string lights, snow and a dusk skyline.
+ * 2D event: bar (west), café corner (south-west), lounge (south-east), standing tables,
+ * two lifts back down, a Christmas tree, string lights, snow and a dusk skyline.
  */
 import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
@@ -21,7 +21,10 @@ export function buildRooftop(kit) {
   const deckTex = canvasTex(256, 256, (c, w) => {
     c.fillStyle = "#6b4a33"; c.fillRect(0, 0, w, w);
     for (let y = 0; y < w; y += 32) { c.fillStyle = y % 64 ? "#5e4130" : "#73513a"; c.fillRect(0, y, w, 30); c.fillStyle = "#3d2a1f"; c.fillRect(0, y + 30, w, 2); }
+    for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${Math.random() < 0.5 ? "30,18,10" : "150,110,80"},${Math.random() * 0.18})`; c.fillRect(Math.random() * w, Math.floor(Math.random() * 8) * 32 + Math.random() * 28, 6 + Math.random() * 18, 1); }
+    for (let y = 0; y < w; y += 32) c.fillRect((y * 37) % w, y, 2, 30);   // plank joints
   });
+  deckTex.magFilter = THREE.NearestFilter;
   deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping; deckTex.repeat.set(12, 9);
   const deck = new THREE.Mesh(new THREE.PlaneGeometry(26, 20), new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.85 }));
   deck.rotation.x = -Math.PI / 2; deck.position.set(RX, 0, 0); deck.receiveShadow = true; g.add(deck);
@@ -37,27 +40,39 @@ export function buildRooftop(kit) {
   rail(RX, -9.6, 26, 0.06); rail(RX - 12.6, 0, 0.06, 19.2); rail(RX + 12.6, 0, 0.06, 19.2);
   rail(RX - 8, 9.6, 10, 0.06); rail(RX + 8, 9.6, 10, 0.06);
 
-  // lift kiosk on the south side: a hollow shell around a real lift car (the car itself is built in lift3d.js),
-  // door facing into the party (north). Car interior: x RX±1.0, z 9.38 → 11.58.
-  const dark = "#1f2937";
-  box(1.1, 3.1, 2.5, dark, X(-1.6), 1.55, 10.55, g, col("kiosk"));
-  box(1.1, 3.1, 2.5, dark, X(1.6), 1.55, 10.55, g, col("kiosk"));
-  box(4.2, 3.1, 0.3, dark, RX, 1.55, 11.75, g, col("kiosk"));
-  box(4.2, 0.45, 2.6, dark, RX, 2.85, 10.55, g, { cast: false });
-  box(2.1, 0.8, 0.12, dark, RX, 2.7, 9.36, g, { cast: false });                          // lintel over the door
-  box(0.37, 2.3, 0.12, dark, X(-0.865), 1.15, 9.36, g, col("kiosk"));                    // wall either side of the door
-  box(0.37, 2.3, 0.12, dark, X(0.865), 1.15, 9.36, g, col("kiosk"));
+  // lift kiosk on the south side: a hollow shell around TWO real lift cars (built in lift3d.js), doors facing into the
+  // party (north). Car interiors: x RX±1.25 ±1.0, z 9.38 → 11.58. The cars have glass backs, so the kiosk is open at the back.
+  const dark = "#2a3140";
+  const LIFT_X = [-1.25, 1.25];
+  box(0.7, 3.1, 2.5, dark, X(-2.6), 1.55, 10.55, g, col("kiosk"));
+  box(0.7, 3.1, 2.5, dark, X(2.6), 1.55, 10.55, g, col("kiosk"));
+  box(5.9, 0.45, 2.6, dark, RX, 2.85, 10.55, g, { cast: false });                       // roof slab
+  box(4.5, 0.8, 0.12, dark, RX, 2.7, 9.36, g, { cast: false });                         // lintel over both doors
+  box(1.3, 2.3, 0.12, "#273244", RX, 1.15, 9.36, g, col("kiosk"));                       // wall between the doors
+  box(0.4, 2.3, 0.12, dark, X(-2.05), 1.15, 9.36, g, col("kiosk"));
+  box(0.4, 2.3, 0.12, dark, X(2.05), 1.15, 9.36, g, col("kiosk"));
   const st = { mat: { metalness: 0.6, roughness: 0.3 } };
-  box(0.06, 2.36, 0.14, "#9ca3af", X(-0.66), 1.18, 9.34, g, st); box(0.06, 2.36, 0.14, "#9ca3af", X(0.66), 1.18, 9.34, g, st);
-  box(1.38, 0.06, 0.14, "#9ca3af", RX, 2.33, 9.34, g, st);
-  const dl = box(0.6, 2.3, 0.05, "#b8c0c8", X(-0.3), 1.15, 9.27, g, { mat: { metalness: 0.7, roughness: 0.25 } });
-  const dr = box(0.6, 2.3, 0.05, "#b8c0c8", X(0.3), 1.15, 9.27, g, { mat: { metalness: 0.7, roughness: 0.25 } });
-  box(0.16, 0.26, 0.03, "#d1d5db", X(1.0), 1.2, 9.28, g, { mat: { metalness: 0.5 } });
-  const btn = new THREE.Mesh(new THREE.CircleGeometry(0.04, 16), new THREE.MeshStandardMaterial({ color: "#e5e7eb", emissive: "#000000" }));
-  btn.position.set(X(1.0), 1.2, 9.26); btn.rotation.y = Math.PI; g.add(btn);
-  const btnHit = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), new THREE.MeshBasicMaterial({ visible: false })); btnHit.position.set(X(1.0), 1.2, 9.25); btnHit.rotation.y = Math.PI; g.add(btnHit);
-  textPlane(3.6, 0.5, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("SKYLINE NETWORKING NIGHT", w / 2, h / 2); }, g, RX, 2.75, 9.29, Math.PI);
-  wreath(kit, g, X(-1.5), 2.0, 9.28, Math.PI);
+  const lifts = LIFT_X.map((lx) => {
+    box(0.06, 2.36, 0.14, "#9ca3af", X(lx - 0.63), 1.18, 9.34, g, st); box(0.06, 2.36, 0.14, "#9ca3af", X(lx + 0.63), 1.18, 9.34, g, st);
+    box(1.32, 0.06, 0.14, "#9ca3af", X(lx), 2.33, 9.34, g, st);
+    const doorMat = kit.metal ? kit.metal() : null;
+    const dl = box(0.6, 2.3, 0.05, "#b8c0c8", X(lx - 0.3), 1.15, 9.27, g, doorMat ? { material: doorMat } : { mat: { metalness: 0.7, roughness: 0.25 } });
+    const dr = box(0.6, 2.3, 0.05, "#b8c0c8", X(lx + 0.3), 1.15, 9.27, g, doorMat ? { material: doorMat } : { mat: { metalness: 0.7, roughness: 0.25 } });
+    const disp = textPlane(0.5, 0.2, (c, w, h) => { c.fillStyle = "#0b0f19"; c.fillRect(0, 0, w, h); c.fillStyle = "#fbbf24"; c.font = `700 ${h * 0.7}px ui-monospace, Menlo, monospace`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("R", w / 2, h / 2 + 2); }, g, X(lx), 2.52, 9.29, Math.PI);
+    return { cx: X(lx), doors: { l: dl, r: dr, cx: X(lx), open: 0, target: 0 }, display: disp };
+  });
+  // call panel between the doors: one ▼ button per lift (the right-hand button calls the right-hand lift, as you face it)
+  box(0.36, 0.34, 0.03, "#d1d5db", RX, 1.2, 9.285, g, { mat: { metalness: 0.5 } });
+  lifts.forEach((L, i) => {
+    const bx = i === 0 ? 0.09 : -0.09;   // panel faces north (rotated), so world -x is on your right
+    const b = new THREE.Mesh(new THREE.CircleGeometry(0.04, 16), new THREE.MeshStandardMaterial({ color: "#e5e7eb", emissive: "#000000" }));
+    b.position.set(X(-bx), 1.22, 9.265); b.rotation.y = Math.PI; g.add(b);
+    textPlane(0.07, 0.07, (c, w) => { c.fillStyle = "#374151"; c.beginPath(); c.moveTo(w * 0.2, w * 0.25); c.lineTo(w * 0.8, w * 0.25); c.lineTo(w / 2, w * 0.8); c.fill(); }, g, X(-bx), 1.22, 9.262, Math.PI);
+    const hit = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.32), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(-bx), 1.2, 9.25); hit.rotation.y = Math.PI; g.add(hit);
+    L.button = b; L.hit = hit;
+  });
+  textPlane(3.6, 0.5, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Verdana, Tahoma, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("SKYLINE NETWORKING NIGHT", w / 2, h / 2); }, g, RX, 2.88, 9.22, Math.PI);
+  wreath(kit, g, RX, 1.85, 9.28, Math.PI);
 
   // bar (west)
   box(0.9, 1.1, 6, "#3f2a1d", X(-10.2), 0.55, -1, g, col("bar"));
@@ -67,7 +82,16 @@ export function buildRooftop(kit) {
     const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.3, 6), m(["#16a34a", "#b45309", "#1d4ed8", "#be123c", "#e5e7eb"][i % 5], { metalness: 0.2, roughness: 0.2 }));
     bt.position.set(X(-11.6), 1.4 + (i % 2) * 0.45, -3.8 + (i / 18) * 5.8); g.add(bt);
   }
-  for (let i = 0; i < 4; i++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 10), m("#111827")); st.position.set(X(-9.3), 0.75, -3 + i * 1.4); g.add(st); box(0.05, 0.75, 0.05, "#9ca3af", X(-9.3), 0.37, -3 + i * 1.4, g); }
+  const stools = [];
+  for (let i = 0; i < 3; i++) {
+    const z = -3.4 + i * 1.15;
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.07, 14), m("#7f1d1d", { roughness: 0.5 })); seat.position.set(X(-9.35), 0.76, z); g.add(seat);
+    box(0.05, 0.75, 0.05, "#9ca3af", X(-9.35), 0.37, z, g, { mat: { metalness: 0.7 } });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 14), m("#9ca3af", { metalness: 0.7 })); ring.rotation.x = Math.PI / 2; ring.position.set(X(-9.35), 0.3, z); g.add(ring);
+    kit.colliders.push({ minX: X(-9.35) - 0.12, maxX: X(-9.35) + 0.12, minZ: z - 0.12, maxZ: z + 0.12, id: "roof:stool" });
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.9, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(-9.35), 0.45, z); g.add(hit);
+    stools.push({ x: X(-9.35), z, yaw: Math.PI / 2, hit, seat });
+  }
   textPlane(1.6, 0.4, (c, w, h) => { c.fillStyle = "#fef3c7"; c.font = `700 ${h * 0.55}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("BAR", w / 2, h / 2); }, g, X(-11.68), 2.5, -1, Math.PI / 2);
   garland(kit, g, [X(-11.65), 2.3, -4.2], [X(-11.65), 2.3, 2.2], { sag: 0.25 });
   const bartender = makeHuman({ body: "male", skin: "#c68d63", hair: "#1c1410", suit: "#111827", trousers: "#111827", shirt: "#f8fafc", tie: "#991b1b" });
@@ -147,13 +171,21 @@ export function buildRooftop(kit) {
   return {
     group: g, bartender, snowfall, fireLight, flame,
     spawn: { x: RX, z: 7.9, yaw: 0 },
-    carZ: 10.48,                       // centre of the rooftop lift car (opening faces -z)
-    liftDoors: { l: dl, r: dr, cx: RX, open: 0, target: 0 },
-    liftButton: btn, liftButtonHit: btnHit,
-    pairSpots: [
-      [{ x: X(-3.75), z: -3.5, yaw: Math.PI / 2 }, { x: X(-2.25), z: -3.5, yaw: -Math.PI / 2 }],
-      [{ x: X(3.25), z: -1, yaw: Math.PI / 2 }, { x: X(4.75), z: -1, yaw: -Math.PI / 2 }],
+    carZ: 10.48,                       // centre of the rooftop lift cars (opening faces -z)
+    lifts, stools,
+    // where people put drinks down (top surfaces): bar counter, standing tables, café tables
+    surfaces: [
+      ...[-3.6, -2.4, -1.2, 0, 1.2].map((z) => ({ x: X(-9.95), z, y: 1.15, r: 0.7 })),
+      { x: X(-3), z: -3.5, y: 1.08, r: 0.5 }, { x: X(4), z: -1, y: 1.08, r: 0.5 },
+      { x: X(-7.5), z: 5.2, y: 0.765, r: 0.6 }, { x: X(-5.3), z: 7.4, y: 0.765, r: 0.6 }, { x: X(-9.6), z: 7.6, y: 0.765, r: 0.6 },
     ],
+    // guest groups: one person alone at the bar, a pair at a standing table, three on the lounge sofas
+    slots: {
+      solo: [{ x: X(-9.35), z: 0.9, yaw: -Math.PI / 2 - 0.5 }],
+      pair: [{ x: X(3.25), z: -1, yaw: Math.PI / 2 }, { x: X(4.75), z: -1, yaw: -Math.PI / 2 }],
+      trio: [{ x: X(6.75), z: 7.72, yaw: Math.PI - 0.35, sitting: true }, { x: X(8.15), z: 7.72, yaw: Math.PI + 0.35, sitting: true },
+             { x: X(10.42), z: 5.9, yaw: -Math.PI / 2 - 0.2, sitting: true }],
+    },
     cafe: { npc: { x: X(-8.35), z: 5.2, yaw: Math.PI / 2 }, player: { x: X(-6.65), z: 5.2, yaw: Math.PI / 2 } },
     update(dt, t) {
       snowfall.update(dt);

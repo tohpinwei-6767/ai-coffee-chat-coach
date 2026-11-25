@@ -330,6 +330,71 @@
         "I'm hoping to get some birdwatching in over the break.",
         "Climate risk is finally on every board's agenda."
       ]
+    },
+    {
+      "id": "ethan",
+      "personality": "friendly",
+      "default_mode": "elevator",
+      "spot": {
+        "x": 300,
+        "y": 360
+      },
+      "color": "#7c3aed",
+      "voice_hint": {
+        "gender": "male",
+        "style": "relaxed, warm, a little nerdy"
+      },
+      "ambient": "…the model's fine, it's the data that's the problem.",
+      "profile": {
+        "full_name": "Ethan Ng",
+        "preferred_name": "Ethan",
+        "current_title": "Lead Data Scientist",
+        "current_company": "Brightwater Analytics",
+        "previous_roles": [
+          {
+            "title": "Data Scientist",
+            "company": "Northgate Insurance",
+            "dates": "2020–2023"
+          },
+          {
+            "title": "Data Analyst Intern",
+            "company": "Northgate Insurance",
+            "dates": "2019"
+          }
+        ],
+        "education": [
+          {
+            "institution": "Eastbay Institute of Technology",
+            "degree": "BSc, Statistics",
+            "years": "2016–2020"
+          }
+        ],
+        "highlights": [
+          "Leads a small team building demand-forecasting models for retail and logistics clients",
+          "Moved from insurance analytics into a consulting-style analytics firm",
+          "Runs the company's monthly internal 'data clinic' where anyone can bring a messy spreadsheet"
+        ],
+        "hobbies": [
+          "Plays bass in a weekend covers band",
+          "Home coffee roasting"
+        ]
+      },
+      "look": {
+        "body": "male",
+        "skin": "#e3b48c",
+        "hair": "#14100c",
+        "hair_style": "short",
+        "suit": "#3f4a3c",
+        "trousers": "#2b2f2a",
+        "shirt": "#eef2ff",
+        "tie": null,
+        "shoes": "#1c1917"
+      },
+      "ambient_lines": [
+        "Everyone wants AI, but half the time the data's sitting in someone's inbox.",
+        "My band has a gig on Boxing Day, which is either brave or silly.",
+        "I've started roasting my own coffee beans. My flat smells amazing."
+      ]
     }
   ]
 }

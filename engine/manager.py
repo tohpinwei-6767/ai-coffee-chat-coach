@@ -59,7 +59,7 @@ Your job each turn: read the conversation so far and the current state, then dec
 Guidance:
 - Track the phase: opening → small_talk → introductions → career_discussion → deep_dive → closing. Phases can move back and forth naturally; don't force them.
 - interest_delta: how the character's engagement should move after the human's latest turn, given the character's personality. +1/+2 for thoughtful, specific questions, genuine shared interests, good listening (referring back to something). -1/-2 for generic or repetitive questions, long self-centred monologues, ignoring what the character said, rudeness. 0 if neutral. Reserved/difficult personalities move up more slowly.
-- user_asked_coffee_chat: true only if the human's LATEST turn asks the character to meet for a coffee / coffee chat (now or later). Otherwise false.
+- user_asked_coffee_chat: true only if the human's LATEST turn asks the character to meet for a coffee / coffee chat / one-to-one chat (now or later), in any wording. Otherwise false.
 - new_user_facts: concrete facts the human revealed about themselves this turn (name, school, course, interests, goals, experience). Empty if none. Never invent.
 - stage_direction: ONE or TWO short sentences, written to the character in second person, e.g. "They asked a sharp question about deal sourcing — open up a bit and give a concrete example from your background, then ask what drew them to M&A." It must be consistent with the personality and must not tell the character to invent facts. Vary it — don't always end with 'ask a question'. Sometimes the right direction is to share, react, or change topic. If the topic is exhausted, suggest a natural transition. If the human is dominating, have the character redirect or show less interest. If they went off-topic, respond briefly then steer back. If it's closing time, start wrapping up naturally."""
 
@@ -225,7 +225,7 @@ def _mock_update(state: dict, transcript: list[dict]) -> dict:
         "new_user_facts": facts,
         "user_intent": "asking_question" if "?" in last else "answering",
         "repetition_detected": False,
-        "user_asked_coffee_chat": "coffee" in last.lower(),
+        "user_asked_coffee_chat": bool(re.search(r"coffee|1[:\-]1|one[- ](?:on|to)[- ]one|grab a (?:drink|bite)|catch up properly", last, re.I)),
         "user_dominating": words > 80,
         "rapport_opportunity": "",
         "stage_direction": "Respond naturally to what they just said." if delta >= 0 else "They talked for a long time — keep your reply short and redirect.",

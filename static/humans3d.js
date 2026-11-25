@@ -10,7 +10,7 @@ import * as THREE from "three";
 const matCache = new Map();
 function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75, metalness: 0, ...opts }));
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, flatShading: false, roughness: 0.7, metalness: 0, ...opts }));
   return matCache.get(key);
 }
 
@@ -38,21 +38,27 @@ export function makeHuman(lookIn = {}) {
   mesh(new THREE.BoxGeometry(female ? 0.32 : 0.34, 0.16, 0.2), look.trousers, hips);
 
   const torso = new THREE.Group(); torso.position.y = 0.07; hips.add(torso);
-  const jacket = mesh(new THREE.CylinderGeometry(female ? 0.175 : 0.2, female ? 0.16 : 0.17, 0.46, 6), look.suit, torso, { y: 0.23, sz: 0.62 });
+  const jacket = mesh(new THREE.CylinderGeometry(female ? 0.175 : 0.2, female ? 0.16 : 0.17, 0.46, 12), look.suit, torso, { y: 0.23, sz: 0.62 });
   jacket.rotation.y = Math.PI / 6;
   // shirt "V" and optional tie on the chest
   const v = new THREE.Shape(); v.moveTo(-0.07, 0); v.lineTo(0.07, 0); v.lineTo(0, -0.17); v.closePath();
   mesh(new THREE.ShapeGeometry(v), look.shirt, torso, { y: 0.45, z: 0.118 });
   if (look.tie) mesh(new THREE.BoxGeometry(0.035, 0.2, 0.01), look.tie, torso, { y: 0.34, z: 0.124 });
-  mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 6), look.skin, torso, { y: 0.5 });
+  mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 12), look.skin, torso, { y: 0.5 });
 
   const head = new THREE.Group(); head.position.y = 0.54; torso.add(head);
-  mesh(new THREE.IcosahedronGeometry(0.112, 1), look.skin, head, { y: 0.1, sx: 0.9, sy: 1.08, sz: 0.98 });
+  mesh(new THREE.IcosahedronGeometry(0.112, 3), look.skin, head, { y: 0.1, sx: 0.9, sy: 1.08, sz: 0.98 });
   mesh(new THREE.SphereGeometry(0.013, 6, 4), "#1f1a17", head, { x: 0.038, y: 0.12, z: 0.098 });
   mesh(new THREE.SphereGeometry(0.013, 6, 4), "#1f1a17", head, { x: -0.038, y: 0.12, z: 0.098 });
   mesh(new THREE.BoxGeometry(0.02, 0.035, 0.03), look.skin, head, { y: 0.085, z: 0.11 });
+  // a little more face: brows, mouth, ears
+  mesh(new THREE.BoxGeometry(0.03, 0.007, 0.008), look.hair, head, { x: 0.038, y: 0.142, z: 0.101 });
+  mesh(new THREE.BoxGeometry(0.03, 0.007, 0.008), look.hair, head, { x: -0.038, y: 0.142, z: 0.101 });
+  mesh(new THREE.BoxGeometry(0.036, 0.006, 0.006), "#7a3b32", head, { y: 0.045, z: 0.103 });
+  mesh(new THREE.SphereGeometry(0.02, 8, 6), look.skin, head, { x: 0.1, y: 0.1, sz: 0.5 });
+  mesh(new THREE.SphereGeometry(0.02, 8, 6), look.skin, head, { x: -0.1, y: 0.1, sz: 0.5 });
   // hair
-  const cap = new THREE.SphereGeometry(0.122, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const cap = new THREE.SphereGeometry(0.122, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
   const hairCap = mesh(cap, look.hair, head, { y: 0.125, sx: 0.93, sy: 1.0, sz: 1.02 });
   hairCap.rotation.x = -0.18;
   if (look.hair_style === "bob") mesh(new THREE.BoxGeometry(0.24, 0.17, 0.16), look.hair, head, { y: 0.07, z: -0.05 });
@@ -61,21 +67,21 @@ export function makeHuman(lookIn = {}) {
 
   const arm = (side) => {
     const shoulder = new THREE.Group(); shoulder.position.set(0.215 * side * (female ? 0.92 : 1), 0.44, 0); torso.add(shoulder);
-    mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 6), look.suit, shoulder, { y: -0.15 });
+    mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.3, 12), look.suit, shoulder, { y: -0.15 });
     const elbow = new THREE.Group(); elbow.position.y = -0.3; shoulder.add(elbow);
-    mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.26, 6), look.suit, elbow, { y: -0.13 });
-    mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.025, 6), look.shirt, elbow, { y: -0.265 });
+    mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.26, 12), look.suit, elbow, { y: -0.13 });
+    mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.025, 12), look.shirt, elbow, { y: -0.265 });
     const hand = new THREE.Group(); hand.position.y = -0.3; elbow.add(hand);
-    mesh(new THREE.IcosahedronGeometry(0.043, 0), look.skin, hand, { sy: 1.2 });
+    mesh(new THREE.IcosahedronGeometry(0.043, 1), look.skin, hand, { sy: 1.2 });
     return { shoulder, elbow, hand };
   };
   const L = arm(1), R = arm(-1);
 
   const leg = (side) => {
     const hip = new THREE.Group(); hip.position.set(0.09 * side, -0.05, 0); hips.add(hip);
-    mesh(new THREE.CylinderGeometry(0.075, 0.064, 0.46, 6), look.trousers, hip, { y: -0.23 });
+    mesh(new THREE.CylinderGeometry(0.075, 0.064, 0.46, 12), look.trousers, hip, { y: -0.23 });
     const knee = new THREE.Group(); knee.position.y = -0.46; hip.add(knee);
-    mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.44, 6), look.trousers, knee, { y: -0.22 });
+    mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.44, 12), look.trousers, knee, { y: -0.22 });
     mesh(new THREE.BoxGeometry(0.1, 0.07, 0.25), look.shoes, knee, { y: -0.445, z: 0.045 });
     return { hip, knee };
   };
