@@ -280,7 +280,7 @@ function buildLobby(g) {
   box(0.7, 1.05, 3.2, C.wood, 6.2, 0.525, 0.5, g, { collide: "desk" });
   box(0.9, 0.06, 3.4, "#f3f4f6", 6.2, 1.08, 0.5, g);
   textPlane(2.2, 0.35, label("RECEPTION", "#f8fafc"), g, 5.84, 0.75, 0.5, -Math.PI / 2);
-  receptionist = makeHuman({ body: "female", skin: "#c68d63", hair: "#2b1d16", hair_style: "bun", suit: "#0f766e", trousers: "#134e4a", shirt: "#f0fdfa", tie: null, shoes: "#111" });
+  receptionist = makeAvatar("business_female_03");
   receptionist.root.position.set(7.1, 0, 0.5); receptionist.root.rotation.y = -Math.PI / 2; g.add(receptionist.root);
   // waiting area (west)
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), m("#b91c1c")); rug.rotation.x = -Math.PI / 2; rug.position.set(-6, 0.005, 1.5); g.add(rug);
@@ -314,7 +314,7 @@ function buildLobby(g) {
   ];
   const paths = [[[-7, 5.5], [4.6, -1.5], [4.6, 3], [-7, 5.5]], [[7.5, 5.5], [-4.5, 4.5], [-4.5, -4], [7.5, 5.5]]];
   walkers = looks.map((lk, i) => {
-    const h = makeHuman(lk); const p = paths[i];
+    const h = makeAvatar(["business_male_03", "female_adult_07"][i]); const p = paths[i];
     h.root.position.set(p[0][0], 0, p[0][1]); g.add(h.root);
     return { h, path: p, i: 1, pause: 0 };
   });
@@ -524,7 +524,7 @@ function setupRoofPeople(withLiftPerson = false) {
 
 // Rooftop background life: a waitress doing rounds with a tray, two guests relaxing in the lounge.
 function buildRoofExtras() {
-  waitress = makeHuman({ body: "female", skin: "#d7a17a", hair: "#1c1410", hair_style: "bun", suit: "#111827", trousers: "#111827", shirt: "#f8fafc", tie: "#7f1d1d", shoes: "#111" });
+  waitress = makeAvatar("female_adult_12");
   waitress.state.tray = true;
   waitress.route = [[-6, -1], [-1, -6.4], [5.5, -4], [7.5, 2.2], [1.5, 3.2], [-4.5, 1.8]].map(([x, z]) => [RX + x, z]);
   waitress.i = 0; waitress.pause = 0;
@@ -535,7 +535,7 @@ function buildRoofExtras() {
   ];
   // two other guests (not part of the game) chatting quietly on the sofa by the bar
   loungeGuests = looks.map((lk, i) => {
-    const h = makeHuman(lk); h.state.sitting = true;
+    const h = makeAvatar(["male_adult_20", "female_adult_15"][i]); h.state.sitting = true;
     const st = roof.loungeSeats[i]; st.taken = true;   // on the bar-side sofa, facing the low table
     h.root.position.set(st.x, 0, st.z); h.root.rotation.y = 0;
     roof.group.add(h.root); return h;
@@ -544,12 +544,12 @@ function buildRoofExtras() {
   loungeGuests.forEach((h) => (h.state.mood = "pleasant"));
   waitress.state.mood = "pleasant"; roof.bartender.state.mood = "pleasant"; roof.chef.state.mood = "happy";
   // one more guest wandering about with a drink in hand (not part of the game)
-  rover = makeHuman({ body: "male", skin: "#8d5a3b", hair: "#0f0b08", suit: "#3b3f58", trousers: "#2a2d40", shirt: "#f5f5f4", tie: "#b45309" });
+  rover = makeAvatar("male_adult_07");
   rover.route = [[2.5, 1.5], [-2.5, 0.8], [-4.2, -2.0], [1.5, -4.8], [6.0, -0.5], [5.0, 3.6]].map(([x, z]) => [RX + x, z]);
   rover.i = 0; rover.pause = 0; rover.state.mood = "pleasant";
   rover.root.position.set(RX + 2.5, 0, 1.5); roof.group.add(rover.root);
   // the cleaner: picks up anything you drop or leave on a table, and takes it to the bin
-  cleaner = makeHuman({ body: "female", skin: "#c68d63", hair: "#1c1410", hair_style: "bun", suit: "#0f766e", trousers: "#134e4a", shirt: "#ccfbf1", tie: null, shoes: "#111" });
+  cleaner = makeAvatar("female_adult_09");
   cleaner.mode = "home"; cleaner.task = null; cleaner.t = 0;
   cleaner.root.position.set(roof.cleanerHome.x, 0, roof.cleanerHome.z); cleaner.root.rotation.y = -Math.PI / 2; roof.group.add(cleaner.root);
 }
@@ -1132,7 +1132,7 @@ function openRoofPanel(guest, introBy = null) {
   }, true);
 }
 
-// ---------------- introductions: "could you introduce me to Mei Ling?" ----------------
+// ---------------- introductions: "could you introduce me to Jermaine?" ----------------
 // Whether they agree is decided in code on the server (manager._intro_decision). If they do, the conversation is saved,
 // they walk you over, introduce you, and you start a new conversation with that person (who starts a little warmer).
 function startIntroWalk() {
@@ -1517,20 +1517,24 @@ function onKey(e, down) {
 // ---------------- the in-game phone: "Who's in the office today" ----------------
 const phone = { open: false, built: false, faces: {} };
 
-function renderPortraits() {
-  const size = 160;
+/** Contact photos for the phone: each person (realistic avatar if they have one) rendered head-and-shoulders. */
+async function renderPortraits() {
+  const size = 200;
   const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   r.setSize(size, size, false); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
   const sc = new THREE.Scene();
-  sc.add(new THREE.HemisphereLight("#ffffff", "#c7cbd3", 1.4));
-  const key = new THREE.DirectionalLight("#fff7ed", 1.5); key.position.set(0.7, 2.4, 2); sc.add(key);
-  const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 10);
+  sc.add(new THREE.HemisphereLight("#ffffff", "#c7cbd3", 1.3));
+  const key = new THREE.DirectionalLight("#fff7ed", 1.6); key.position.set(0.8, 2.4, 2); sc.add(key);
+  const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 10);
   const hp = new THREE.Vector3();
   for (const c of S.characters || []) {
-    const h = makeHuman(c.look || {}); sc.add(h.root);
-    for (let i = 0; i < 8; i++) h.update(0.1, 0);
+    const h = personFor(c);
+    if (h.ready) await h.ready;
+    sc.add(h.root);
+    for (let i = 0; i < 8; i++) h.update(0.1, i * 0.1);
     h.root.updateMatrixWorld(true); h.head.getWorldPosition(hp);
-    cam.position.set(0.14, hp.y + 0.13, 0.9); cam.lookAt(0, hp.y + 0.08, 0);
+    const fy = hp.y + (h.isAvatar ? 0.07 : 0.08);
+    cam.position.set(0.12, fy + 0.03, h.isAvatar ? 0.75 : 0.9); cam.lookAt(0, fy, 0);
     sc.background = new THREE.Color(c.color || "#94a3b8").lerp(new THREE.Color("#ffffff"), 0.72);
     r.render(sc, cam);
     phone.faces[c.id] = r.domElement.toDataURL("image/png");
@@ -1577,8 +1581,8 @@ function togglePhone(force) {
   phone.open = want;
   if (want) {
     if (!phone.built) {
-      try { renderPortraits(); } catch (e) { console.warn("portraits:", e); }
-      buildPhoneList(); phone.built = true;
+      buildPhoneList(); phone.built = true;   // initials first; photos fill in once the people have loaded
+      renderPortraits().then(buildPhoneList).catch((e) => console.warn("portraits:", e));
       $("phoneSearch").oninput = buildPhoneList;
       document.querySelectorAll(".ph-tabs button").forEach((b) => (b.onclick = () => phoneTab(b.dataset.tab)));
     }

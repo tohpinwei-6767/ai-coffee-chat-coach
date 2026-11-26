@@ -7,6 +7,7 @@
  */
 import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
+import { makeAvatar } from "./avatar3d.js";
 import { christmasTree, garland, skylineRing, duskSky, presents, wreath, marinaBay, pottedPalm } from "./decor3d.js";
 
 export const RX = 400;                                  // where the rooftop lives in the scene
@@ -95,7 +96,7 @@ export function buildRooftop(kit) {
   }
   textPlane(1.6, 0.4, (c, w, h) => { c.fillStyle = "#fef3c7"; c.font = `700 ${h * 0.55}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("BAR", w / 2, h / 2); }, g, X(-11.68), 2.5, -1, Math.PI / 2);
   garland(kit, g, [X(-11.65), 2.3, -4.2], [X(-11.65), 2.3, 2.2], { sag: 0.25 });
-  const bartender = makeHuman({ body: "male", skin: "#c68d63", hair: "#1c1410", suit: "#111827", trousers: "#111827", shirt: "#f8fafc", tie: "#991b1b" });
+  const bartender = makeAvatar("business_male_06");
   bartender.root.position.set(X(-11.1), 0, -0.5); bartender.root.rotation.y = Math.PI / 2; g.add(bartender.root);
 
   // food counter (north): a chef carving a roast turkey
@@ -117,7 +118,7 @@ export function buildRooftop(kit) {
   const lamp = new THREE.PointLight("#ffb46b", 3.2, 4, 1.6); lamp.position.set(FX, 1.9, FZ); g.add(lamp);
   box(0.04, 0.95, 0.04, "#52525b", FX - 1.4, 1.42, FZ - 0.3, g); box(0.04, 0.95, 0.04, "#52525b", FX + 1.4, 1.42, FZ - 0.3, g);
   box(2.9, 0.06, 0.4, "#3f3f46", FX, 1.9, FZ - 0.1, g);
-  const chef = makeHuman({ body: "male", skin: "#d7a17a", hair: "#2b1d16", suit: "#dcd8cf", trousers: "#1f2937", shirt: "#e7e3da", tie: null, shoes: "#111", hat: "chef" });
+  const chef = makeAvatar("business_male_04");
   chef.root.position.set(FX + 0.1, 0, FZ - 0.75); chef.state.carve = true; g.add(chef.root);
 
   // glazed ham station, next to the turkey
@@ -139,7 +140,7 @@ export function buildRooftop(kit) {
   for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.09), m("#e8998d")); sl.position.set(HX + 0.25 + i * 0.025, 1.03 + i * 0.012, FZ + 0.16); sl.rotation.y = -0.4; g.add(sl); }
   const lamp2 = new THREE.PointLight("#ffb46b", 2.4, 3.5, 1.6); lamp2.position.set(HX, 1.9, FZ); g.add(lamp2);
   // a second chef carving the ham
-  const hamChef = makeHuman({ body: "female", skin: "#c68d63", hair: "#1c1410", hair_style: "bun", suit: "#dcd8cf", trousers: "#1f2937", shirt: "#e7e3da", tie: null, shoes: "#111", hat: "chef" });
+  const hamChef = makeAvatar("chef_female_01");
   hamChef.root.position.set(HX + 0.05, 0, FZ - 0.75); hamChef.state.carve = true; hamChef.state.mood = "pleasant"; g.add(hamChef.root);
 
   // a second lounge: two sofas facing each other over a low table (you can sit here)

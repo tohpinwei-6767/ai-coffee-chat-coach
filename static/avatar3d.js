@@ -28,29 +28,47 @@ function tex(url, srgb) {
   return texCache.get(url);
 }
 
-// which clip plays for which state; files live in avatars/<id>/anims/
+// The people we use (folders in avatars/). full = facial blendshapes + 1024 px textures with normal maps (people you talk to);
+// otherwise a lighter version for staff and background guests. opacity = has a hair/eyelash cut-out texture.
 export const AVATARS = {
-  business_male_01: { prefix: "m005", clips: { idle: "m_idle_neutral_01", talk: "m_gestic_talk_neutral_01", walk: "m_walk_neutral_01", sit: "m_sit_chair_idle_neutral_01" } },
+  business_male_02: { full: 1, opacity: 1 }, male_adult_02: { full: 1, opacity: 1 }, male_adult_10: { full: 1, opacity: 1 },
+  female_adult_03: { full: 1, opacity: 1 }, business_female_04: { full: 1, opacity: 1 }, female_adult_11: { full: 1, opacity: 1 },
+  business_male_06: {}, business_male_04: {}, chef_female_01: {}, male_adult_20: {},
+  female_adult_12: { opacity: 1 }, female_adult_09: { opacity: 1 }, male_adult_07: { opacity: 1 }, female_adult_15: { opacity: 1 },
+  business_female_03: { opacity: 1 }, business_male_03: { opacity: 1 }, female_adult_07: { opacity: 1 },
 };
+// shared animation clips in avatars/anims/ (m_ for men, f_ for women); which clip plays for which state
+const CLIPS = { idle: "idle_neutral_01", talk: "gestic_talk_neutral_01", walk: "walk_neutral_01", sit: "sit_chair_idle_neutral_01", phone: "cell_phone_textmessage" };
+const isFemale = (id) => /female/.test(id);
 const assetCache = new Map();   // id -> Promise<{ model (template), clips }>
 
 function loadAvatar(id) {
   if (!assetCache.has(id)) {
-    const cfg = AVATARS[id], base = `/avatars/${id}/`;
+    const base = `/avatars/${id}/`, sex = isFemale(id) ? "f" : "m";
     assetCache.set(id, (async () => {
       const L = await fbxLoader();
-      const model = await L.loadAsync(base + "model.fbx");
-      const clips = {};
-      await Promise.all(Object.entries(cfg.clips).map(async ([k, file]) => {
-        const a = await L.loadAsync(`${base}anims/${file}.fbx`);
-        const clip = a.animations[0]; clip.name = k;
-        if (k === "walk") stripRootDrift(clip);      // we move people ourselves; keep the bob, drop the forward travel
-        clips[k] = clip;
-      }));
+      const [model, clips] = await Promise.all([L.loadAsync(base + "model.fbx"), loadClips(sex)]);
+      const extras = []; model.traverse((o) => { if (o.isLight || o.isCamera) extras.push(o); });
+      extras.forEach((o) => o.removeFromParent());   // the FBX files carry their own ambient light; the scene does the lighting
       return { model, clips };
     })());
   }
   return assetCache.get(id);
+}
+
+const clipCache = {};
+function loadClips(sex) {   // one shared set of animations per sex, loaded once
+  if (!clipCache[sex]) clipCache[sex] = (async () => {
+    const L = await fbxLoader(), clips = {};
+    await Promise.all(Object.entries(CLIPS).map(async ([k, file]) => {
+      const a = await L.loadAsync(`/avatars/anims/${sex}_${file}.fbx`);
+      const clip = a.animations[0]; clip.name = k;
+      if (k === "walk") stripRootDrift(clip);      // we move people ourselves; keep the bob, drop the forward travel
+      clips[k] = clip;
+    }));
+    return clips;
+  })();
+  return clipCache[sex];
 }
 
 /** Remove the root bone's steady travel (root motion) but keep its bob and sway. */
@@ -79,7 +97,7 @@ const MOODS = {
 };
 
 export function makeAvatar(id) {
-  const cfg = AVATARS[id];
+  const cfg = AVATARS[id] || {};
   const root = new THREE.Group();
   const head = new THREE.Object3D(); head.position.y = 1.62; root.add(head);   // stand-in until the head bone exists
   const st = {
@@ -88,7 +106,8 @@ export function makeAvatar(id) {
   };
   let mixer = null, actions = {}, current = null, headBone = null, neck = null, faces = [], ready = false;
   let blinkAt = 2 + Math.random() * 3, headYaw = 0, headPitch = 0;
-  const api = { root, state: st, head, update, walkToward, turnToward, isAvatar: true };
+  let resolveReady; const readyP = new Promise((r) => (resolveReady = r));
+  const api = { root, state: st, head, update, walkToward, turnToward, isAvatar: true, ready: readyP };
 
   loadAvatar(id).then(({ model: tpl, clips }) => {
     const model = cloneSkinned(tpl);
@@ -99,9 +118,10 @@ export function makeAvatar(id) {
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
       const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((mt) => {
         const n = (mt.name || "").toLowerCase();
-        if (n.includes("opacity")) return new THREE.MeshStandardMaterial({ map: t("opacity.png", true), transparent: true, alphaTest: 0.35, roughness: 0.6, side: THREE.DoubleSide });
+        if (n.includes("opacity")) return cfg.opacity ? new THREE.MeshStandardMaterial({ map: t("opacity.png", true), transparent: true, alphaTest: 0.35, roughness: 0.6, side: THREE.DoubleSide })
+          : new THREE.MeshBasicMaterial({ visible: false });
         const part = n.includes("head") ? "head" : "body";
-        return new THREE.MeshStandardMaterial({ map: t(`${part}_color.jpg`, true), normalMap: t(`${part}_normal.jpg`, false), roughness: part === "head" ? 0.55 : 0.8, metalness: 0 });
+        return new THREE.MeshStandardMaterial({ map: t(`${part}_color.jpg`, true), normalMap: cfg.full ? t(`${part}_normal.jpg`, false) : null, roughness: part === "head" ? 0.55 : 0.8, metalness: 0 });
       });
       o.material = Array.isArray(o.material) ? mats : mats[0];
       if (o.morphTargetDictionary) faces.push(o);
@@ -112,8 +132,8 @@ export function makeAvatar(id) {
     for (const [k, clip] of Object.entries(clips)) actions[k] = mixer.clipAction(clip);
     actions.idle.play(); current = "idle";
     if (headBone) { root.remove(head); }
-    ready = true;
-  }).catch((e) => console.warn("avatar failed to load:", id, e));
+    ready = true; resolveReady(api);
+  }).catch((e) => { console.warn("avatar failed to load:", id, e); resolveReady(null); });
 
   // the game reads `head` for speech bubbles and gaze: point it at the real head bone once loaded
   Object.defineProperty(api, "head", { get: () => headBone || head });
@@ -137,7 +157,7 @@ export function makeAvatar(id) {
   function update(dt, time) {
     if (!ready) return;
     // body: pick the clip from the state flags
-    play(st.sitting ? "sit" : st.walking ? "walk" : st.speaking ? "talk" : "idle");
+    play(st.sitting ? "sit" : st.walking ? "walk" : st.speaking ? "talk" : st.phoneOut ? "phone" : "idle");
     if (actions.walk) actions.walk.timeScale = st.walking ? clamp(st.walkSpeed / 1.2, 0.6, 1.8) : 1;
     mixer.update(dt);
 

@@ -1,5 +1,5 @@
 {
-  "_note": "Fictional demo characters. People and companies are invented. Edit freely: profile = the ONLY facts the AI may state. personality = friendly | busy | curious | formal | difficult. spot = position in the event world (pixels). voice_hint is used to pick an ElevenLabs voice on the day. look = 3D appearance (body: male|female, bottom: trousers|skirt (optional), hair_style: short|bob|bun|long, colours as hex; tie optional). profile.hobbies = interests outside work (shown on the in-game phone; the AI may talk about them). ambient_lines = things they say to other guests at the rooftop party (overheard by the player; the AI knows it said them). connections = other guests this person knows (id + how they know each other); used for introductions at the rooftop party, and the only facts the AI may state about them. avatar (optional) = a realistic 3D person from static/avatars/ (Microsoft Rocketbox, MIT) used instead of the code-built look.",
+  "_note": "Fictional demo characters. People and companies are invented. Edit freely: profile = the ONLY facts the AI may state. personality = friendly | busy | curious | formal | difficult. spot = position in the event world (pixels). voice_hint is used to pick an ElevenLabs voice on the day. look = 3D appearance (body: male|female, bottom: trousers|skirt (optional), hair_style: short|bob|bun|long, colours as hex; tie optional). profile.hobbies = interests outside work (shown on the in-game phone; the AI may talk about them). ambient_lines = things they say to other guests at the rooftop party (overheard by the player; the AI knows it said them). connections = other guests this person knows (id + how they know each other); used for introductions at the rooftop party, and the only facts the AI may state about them. avatar (optional) = a realistic 3D person from static/avatars/ (Microsoft Rocketbox, MIT) used instead of the code-built look. Pinwei, Marcus, Jovan and Jermaine are the team's own names used with their permission; their careers here are fictional practice personas.",
   "event": {
     "name": "Skyline Networking Night",
     "tagline": "Finance, tech & climate professionals — rooftop reception"
@@ -77,7 +77,8 @@
           "id": "priya",
           "relation": "Priya's consulting team did due-diligence work on a deal Sarah's bank advised on, so they've worked across the table from each other."
         }
-      ]
+      ],
+      "avatar": "business_female_04"
     },
     {
       "id": "marcus",
@@ -149,10 +150,10 @@
         },
         {
           "id": "ethan",
-          "relation": "Brightwater Analytics did a forecasting project for Orbitly that Marcus worked with Ethan on."
+          "relation": "Brightwater Analytics did a forecasting project for Orbitly that Marcus worked with Jovan on."
         }
       ],
-      "avatar": "business_male_01"
+      "avatar": "male_adult_02"
     },
     {
       "id": "priya",
@@ -231,9 +232,10 @@
         },
         {
           "id": "ethan",
-          "relation": "Ethan's company partnered with Calder & Wren on a client project; they've been on plenty of calls together."
+          "relation": "Jovan's company partnered with Calder & Wren on a client project; they've been on plenty of calls together."
         }
-      ]
+      ],
+      "avatar": "female_adult_11"
     },
     {
       "id": "daniel",
@@ -250,7 +252,7 @@
       },
       "ambient": "…and that's when we realised the data was the product.",
       "profile": {
-        "full_name": "Daniel Okafor",
+        "full_name": "Pinwei",
         "current_title": "Founder & CEO",
         "current_company": "Greenloop",
         "previous_roles": [
@@ -280,7 +282,8 @@
         "hobbies": [
           "Urban gardening",
           "Plays bass in a weekend band"
-        ]
+        ],
+        "preferred_name": "Pinwei"
       },
       "look": {
         "body": "male",
@@ -301,13 +304,14 @@
       "connections": [
         {
           "id": "meiling",
-          "relation": "Mei Ling's team looked at Greenloop when Daniel was raising money; they've stayed in touch since."
+          "relation": "Jermaine's team looked at Greenloop when Pinwei was raising money; they've stayed in touch since."
         },
         {
           "id": "marcus",
           "relation": "Met at a startup meetup last year and swap product war stories now and then."
         }
-      ]
+      ],
+      "avatar": "business_male_02"
     },
     {
       "id": "meiling",
@@ -324,8 +328,8 @@
       },
       "ambient": "The disclosure standards will change a great deal.",
       "profile": {
-        "full_name": "Mei Ling Chua",
-        "preferred_name": "Mei Ling",
+        "full_name": "Jermaine",
+        "preferred_name": "Jermaine",
         "current_title": "Director, Sustainable Investing",
         "current_company": "Aster Asset Management",
         "previous_roles": [
@@ -382,9 +386,10 @@
         },
         {
           "id": "daniel",
-          "relation": "Mei Ling's team looked at Greenloop when Daniel was raising money; they've stayed in touch since."
+          "relation": "Jermaine's team looked at Greenloop when Pinwei was raising money; they've stayed in touch since."
         }
-      ]
+      ],
+      "avatar": "female_adult_03"
     },
     {
       "id": "ethan",
@@ -401,8 +406,8 @@
       },
       "ambient": "…the model's fine, it's the data that's the problem.",
       "profile": {
-        "full_name": "Ethan Ng",
-        "preferred_name": "Ethan",
+        "full_name": "Jovan",
+        "preferred_name": "Jovan",
         "current_title": "Lead Data Scientist",
         "current_company": "Brightwater Analytics",
         "previous_roles": [
@@ -453,13 +458,14 @@
       "connections": [
         {
           "id": "marcus",
-          "relation": "Brightwater Analytics did a forecasting project for Orbitly that Marcus worked with Ethan on."
+          "relation": "Brightwater Analytics did a forecasting project for Orbitly that Marcus worked with Jovan on."
         },
         {
           "id": "priya",
-          "relation": "Ethan's company partnered with Calder & Wren on a client project; they've been on plenty of calls together."
+          "relation": "Jovan's company partnered with Calder & Wren on a client project; they've been on plenty of calls together."
         }
-      ]
+      ],
+      "avatar": "male_adult_10"
     }
   ]
 }
