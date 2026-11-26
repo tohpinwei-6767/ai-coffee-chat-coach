@@ -1,9 +1,9 @@
-/* The rooftop crowd: people standing in pairs, chatting to each other.
+/* The rooftop crowd: small groups (a pair standing, three on the sofas) chatting to each other.
  *
- * Lines are pre-written (free, instant, offline). The nearest pair within earshot
- * is spoken aloud with the browser's built-in voices, louder as you get closer;
- * every line also shows as a speech bubble. When you walk up, the pair stops and
- * looks at you — the Façade-style moment before you speak.
+ * Lines are pre-written (free, instant, offline). A line is spoken aloud with the browser's
+ * built-in voices only when you're close (full volume within ~2 m, silent beyond ~4.5 m);
+ * every line also shows as a speech bubble (subtitles). When you walk up, the group stops
+ * and looks at you — the Façade-style moment before you speak.
  */
 import * as THREE from "three";
 
@@ -22,7 +22,7 @@ const EXCHANGES = [
 ];
 const REPLIES = ["Ha, I can imagine.", "Oh, nice!", "That's a lot.", "Fair enough!", "Wow, good for you.", "Sounds like a busy month."];
 
-const HEAR_RANGE = 9, BUBBLE_RANGE = 12, APPROACH_RANGE = 3.2;
+const BUBBLE_RANGE = 12, APPROACH_RANGE = 1.4;   // they only stop chatting once you step right up to them
 
 function voiceFor(gender, index) {
   const vs = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
@@ -33,13 +33,15 @@ function voiceFor(gender, index) {
 }
 
 /**
- * people: [{ c (character), h (human from makeHuman) }] — consecutive pairs [0,1], [2,3].
+ * groups: [[{ c (character), h (human from makeHuman) }, ...], ...] — 2 or 3 people each.
  * container: element the bubbles live in (the canvas parent). camera: THREE camera.
+ * hear: { full, silent } distances in metres for the spoken audio.
  */
-export function makeCrowd({ people, container, camera, getPlayer, canSpeak }) {
+export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear = { full: 2.2, silent: 4.5 } }) {
   const tmp = new THREE.Vector3();
-  const pairs = [];
-  for (let i = 0; i + 1 < people.length; i += 2) pairs.push({ members: [people[i], people[i + 1]], queue: [], cur: null, wait: 1 + Math.random() * 2, last: -1, paused: false });
+  const people = groups.flat();
+  const pairs = groups.map((members) => ({ members, roles: members.slice(0, 2), queue: [], cur: null, wait: 1 + Math.random() * 2, last: -1, paused: false }));
+  const volumeAt = (d) => (d <= hear.full ? 1 : Math.max(0, 1 - (d - hear.full) / (hear.silent - hear.full)));
   people.forEach((p, i) => {
     p.bubble = document.createElement("div"); p.bubble.className = "bubble3d"; p.bubble.style.display = "none"; container.appendChild(p.bubble);
     p.voiceIndex = i;
@@ -50,8 +52,12 @@ export function makeCrowd({ people, container, camera, getPlayer, canSpeak }) {
   function pickExchange(pair) {
     let k; do { k = Math.floor(Math.random() * EXCHANGES.length); } while (k === pair.last && EXCHANGES.length > 1);
     pair.last = k;
+    // in a group of three, a different two carry each exchange (the third listens)
+    const m = pair.members.filter((p) => !p.away).sort(() => Math.random() - 0.5);
+    if (m.length < 2) { pair.queue = []; return; }   // someone has wandered off (e.g. making an introduction)
+    pair.roles = [m[0], m[1]];
     pair.queue = EXCHANGES[k].map(([who, text]) => {
-      const sp = pair.members[who];
+      const sp = pair.roles[who];
       if (text === "{me}") text = sp.c.ambient_lines?.[Math.floor(Math.random() * sp.c.ambient_lines.length)] || "It's been a busy year.";
       if (text === "{reply}") text = REPLIES[Math.floor(Math.random() * REPLIES.length)];
       return { who, text };
@@ -62,21 +68,22 @@ export function makeCrowd({ people, container, camera, getPlayer, canSpeak }) {
 
   function startLine(pair) {
     const { who, text } = pair.queue.shift();
-    const sp = pair.members[who], ls = pair.members[1 - who];
+    const sp = pair.roles[who], ls = pair.roles[1 - who];
     const words = text.split(/\s+/).length;
     pair.cur = { sp, ls, text, until: performance.now() + (900 + words * 330), spoken: false };
     sp.h.state.speaking = true;
+    sp.h.state.mood = Math.random() < 0.45 ? "happy" : "pleasant";   // chatting at a party: mostly smiles
     sp.bubble.textContent = text;
-    // speak aloud if this pair is within earshot and nothing else is speaking
-    const d = distTo(sp);
-    if (canSpeak() && window.speechSynthesis && d < HEAR_RANGE && !speechSynthesis.speaking) {
+    // speak aloud only if you're close enough to hear and nothing else is speaking
+    const d = distTo(sp), vol = volumeAt(d);
+    if (canSpeak() && window.speechSynthesis && vol > 0.05 && !speechSynthesis.speaking) {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voiceFor(sp.c.look?.body || sp.c.voice_hint?.gender, sp.voiceIndex);
-      u.volume = Math.max(0.08, Math.min(1, 1 - (d - 1.5) / (HEAR_RANGE - 1.5)));
+      u.volume = vol;
       u.rate = 1.02; u.pitch = 0.95 + (sp.voiceIndex % 3) * 0.05;
       const cur = pair.cur;
       u.onend = u.onerror = () => { if (pair.cur === cur) pair.cur.until = 0; if (audible === u) audible = null; };
-      audible = u; cur.spoken = true; cur.until = performance.now() + 15000; // ends on speech end
+      audible = u; cur.spoken = true; cur.utter = u; cur.until = performance.now() + 15000; // ends on speech end
       speechSynthesis.speak(u);
     }
   }
@@ -91,10 +98,14 @@ export function makeCrowd({ people, container, camera, getPlayer, canSpeak }) {
     const now = performance.now(), pl = getPlayer();
     const dt = Math.min(1, (now - lastT) / 1000); lastT = now;   // real seconds, even on slow machines
     for (const pair of pairs) {
-      const [a, b] = pair.members;
-      const near = Math.min(distTo(a), distTo(b)) < APPROACH_RANGE;
+      const near = Math.min(...pair.members.map(distTo)) < APPROACH_RANGE;
       const involved = pair.members.includes(talkingTo);
       pair.paused = near || involved;
+      // walked out of earshot mid-line: the audio stops, the subtitle carries on
+      if (pair.cur?.utter && audible === pair.cur.utter && distTo(pair.cur.sp) > hear.silent + 0.5) {
+        pair.cur.utter.onend = pair.cur.utter.onerror = null; speechSynthesis.cancel(); audible = null; pair.cur.utter = null;
+        pair.cur.until = now + 300 * pair.cur.text.split(/\s+/).length;
+      }
       if (pair.cur && (now > pair.cur.until)) endLine(pair);
       if (pair.paused) {
         // finish the current line quickly, then both look at you
@@ -104,14 +115,16 @@ export function makeCrowd({ people, container, camera, getPlayer, canSpeak }) {
         pair.wait -= dt;
         if (pair.wait <= 0) {
           if (!pair.queue.length) { pickExchange(pair); }
-          startLine(pair);
+          if (pair.queue.length) startLine(pair); else pair.wait = 3;
           if (!pair.queue.length) pair.wait = 3 + Math.random() * 4; else pair.wait = 0.35;
         }
       }
       if (!pair.paused || pair.cur) {
-        // look at each other while chatting
-        a.h.head.getWorldPosition(tmp); b.h.state.lookAt = tmp.clone();
-        b.h.head.getWorldPosition(tmp); a.h.state.lookAt = tmp.clone();
+        // everyone looks at whoever is talking; the talker looks at the other person in the exchange
+        const [a, b] = pair.roles, speaker = pair.cur?.sp || a, other = speaker === a ? b : a;
+        speaker.h.head.getWorldPosition(tmp); const at = tmp.clone();
+        other.h.head.getWorldPosition(tmp); speaker.h.state.lookAt = tmp.clone();
+        for (const p of pair.members) if (p !== speaker && !p.away) p.h.state.lookAt = at;
       }
     }
     // speech bubbles follow heads on screen

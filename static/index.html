@@ -24,7 +24,6 @@
     <div class="brand"><span class="logo">◐</span> Rapport</div>
     <nav class="nav" id="nav">
       <button data-go="dashboard">Home</button>
-      <button data-go="world">The event</button>
       <button data-go="setup">Custom practice</button>
       <button data-go="reports">Reports</button>
     </nav>
@@ -42,9 +41,6 @@
     <div class="actions">
       <button class="action primary-card" id="goLift">
         <span class="action-icon">🎄</span><b>Skyline Tower · 3D</b><span>Left lift: elevator pitch · Right lift: rooftop networking party</span>
-      </button>
-      <button class="action" id="goWorld">
-        <span class="action-icon">🚶</span><b>Enter the event (2D)</b><span>Walk around and talk to 5 professionals</span>
       </button>
       <button class="action" id="goSetup">
         <span class="action-icon">👤</span><b>Practise with your contact</b><span>Upload or paste a LinkedIn profile</span>
@@ -178,11 +174,23 @@
       <div class="hud">
         <span><b>Look:</b> two-finger swipe or drag (click = mouse-look, Esc frees it)</span>
         <span><b>Walk:</b> WASD</span>
-        <span><b>Use:</b> <kbd>E</kbd> at the lift button</span>
+        <span><b>Use:</b> aim with the dot, press <kbd>E</kbd></span>
         <span><b>Phone:</b> <kbd>X</kbd></span>
       </div>
       <button class="ghost l3-back" id="l3Back">↺ Restart</button>
+      <button class="ghost l3-back l3-music" id="l3Music">♪ Music: on</button>
       <div id="fade3d" class="fade3d"></div>
+      <div id="title3d" class="title3d"></div>
+      <div id="say3d" class="bubble3d say3d"></div>
+      <div id="act3d" class="act3d"></div>
+      <div class="vignette3d"></div>
+      <div id="l3Choice" class="talk-panel l3-choice hidden">
+        <b>They've headed into their office.</b>
+        <p class="muted small">Your elevator pitch has been saved.</p>
+        <button class="primary big" id="l3Up">🎄 Continue networking upstairs</button>
+        <button class="ghost" id="l3Report">See my report &amp; restart</button>
+      </div>
+      <div id="toast3d" class="toast3d hidden">Your elevator pitch report is saved. <button class="linkish" id="toastReport">View report</button></div>
       <button class="l3-phone-btn" id="phoneBtn" title="Check who's in the office today">📱 Phone <kbd>X</kbd></button>
       <div id="l3Panel" class="talk-panel l3-panel hidden">
         <div class="who">

@@ -145,7 +145,7 @@ def route(method: str, path: str, body: dict) -> dict:
 
 
 def _public_state(st: dict) -> dict:
-    keys = ("phase", "current_topic", "interest", "user_facts", "user_intent", "topics_covered", "closing_triggered", "coffee")
+    keys = ("phase", "current_topic", "interest", "user_facts", "user_intent", "topics_covered", "closing_triggered", "coffee", "intro")
     return {k: st.get(k) for k in keys}
 
 

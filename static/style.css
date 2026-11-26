@@ -305,3 +305,31 @@ kbd { background: #334155; border-radius: 5px; padding: 1px 6px; font-family: in
 .bubble3d { position: absolute; transform: translate(-50%, -100%); max-width: 240px; background: #f8fafc; color: #0f172a; font-size: 13px; line-height: 1.35; padding: 7px 11px; border-radius: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.25); pointer-events: none; z-index: 3; font-style: italic; }
 .bubble3d::after { content: ""; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #f8fafc; border-bottom: 0; }
 .l3-panel .close { margin-left: auto; background: none; color: var(--muted); padding: 4px 8px; }
+
+/* ================= demo flow polish ================= */
+#lift3d .hud { transition: opacity 1.2s ease; }
+#lift3d .hud.faded { opacity: 0; pointer-events: none; }
+.title3d { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); font-size: clamp(28px, 5vw, 54px); font-weight: 800; letter-spacing: .06em; color: #fff; text-shadow: 0 4px 24px rgba(0,0,0,.6); opacity: 0; pointer-events: none; z-index: 5; text-transform: uppercase; white-space: nowrap; }
+.title3d.show { animation: titleIn 3.6s ease forwards; }
+@keyframes titleIn { 0% { opacity: 0; transform: translate(-50%, 12px); } 18% { opacity: 1; transform: translate(-50%, 0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -6px); } }
+.say3d { display: none; z-index: 4; font-style: normal; }
+.l3-choice { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.l3-choice .big { margin-top: 4px; }
+.toast3d { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); background: rgba(15,23,42,.88); color: #e2e8f0; padding: 9px 16px; border-radius: 12px; font-size: 14px; z-index: 5; }
+.toast3d .linkish { color: #a5b4fc; margin-left: 6px; }
+
+/* ================= early-2000s look ================= */
+/* the 3D view renders at a low internal resolution and is scaled up crisp, with a warm, slightly faded colour grade */
+/* mid-2000s PC shooter look (think Far Cry 1): vivid, contrasty, a touch of glow, pixels visible up close */
+canvas.retro3d { image-rendering: pixelated; image-rendering: crisp-edges; filter: contrast(1.12) saturate(1.2) brightness(1.04); }
+.vignette3d { position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(8,4,14,.26) 100%); }
+#lift3d .l3-hint, #lift3d .hud, .act3d, .title3d, .toast3d, .bubble3d, .l3-floor { font-family: Verdana, Tahoma, "Trebuchet MS", sans-serif; }
+#lift3d .l3-hint { border-radius: 3px; border: 1px solid rgba(255,255,255,.25); background: linear-gradient(#2b3447, #151b27); box-shadow: 0 2px 0 rgba(0,0,0,.4); font-size: 13px; letter-spacing: .02em; }
+#lift3d .hud { border-radius: 3px; border: 1px solid rgba(255,255,255,.18); background: linear-gradient(rgba(43,52,71,.92), rgba(21,27,39,.92)); }
+.title3d { font-family: Georgia, "Times New Roman", serif; font-weight: 700; letter-spacing: .14em; }
+.bubble3d { border-radius: 4px; border: 1px solid #94a3b8; box-shadow: 2px 2px 0 rgba(0,0,0,.35); }
+/* what you can do next, after an action — fades after 3 seconds */
+.act3d { position: absolute; left: 50%; bottom: 74px; transform: translate(-50%, 8px); background: rgba(12,16,26,.88); color: #fde68a; border: 1px solid rgba(253,230,138,.35); border-radius: 3px; padding: 7px 14px; font-size: 13px; font-weight: 700; letter-spacing: .03em; opacity: 0; pointer-events: none; z-index: 4; transition: opacity .35s ease, transform .35s ease; white-space: nowrap; }
+.act3d.show { opacity: 1; transform: translate(-50%, 0); }
+#lift3d .l3-hint, #lift3d .hud, #lift3d .l3-back, #lift3d .crosshair { z-index: 2; }
+#lift3d .l3-music { right: 130px; }
