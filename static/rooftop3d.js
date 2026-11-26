@@ -2,11 +2,12 @@
  *
  * Built far away from the lobby (at x = RX) in the same 3D scene. Layout mirrors the
  * 2D event: bar (west), café corner (south-west), lounge (south-east), standing tables,
- * two lifts back down, a Christmas tree, string lights, snow and a dusk skyline.
+ * two lifts back down, a Christmas tree, string lights, swaying palms and a night skyline with a bay-front landmark.
+ * It's a warm tropical night (Singapore at Christmas): no snow, just a breeze.
  */
 import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
-import { christmasTree, garland, snow, skylineRing, duskSky, presents, wreath } from "./decor3d.js";
+import { christmasTree, garland, skylineRing, duskSky, presents, wreath, marinaBay, pottedPalm } from "./decor3d.js";
 
 export const RX = 400;                                  // where the rooftop lives in the scene
 export const ROOF = { minX: RX - 12, maxX: RX + 12, minZ: -9, maxZ: 9 };
@@ -137,6 +138,9 @@ export function buildRooftop(kit) {
   const hamBone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.12, 8), m("#efe6d2")); hamBone.position.set(HX - 0.3, 1.18, FZ); hamBone.rotation.z = Math.PI / 2; g.add(hamBone);
   for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.09), m("#e8998d")); sl.position.set(HX + 0.25 + i * 0.025, 1.03 + i * 0.012, FZ + 0.16); sl.rotation.y = -0.4; g.add(sl); }
   const lamp2 = new THREE.PointLight("#ffb46b", 2.4, 3.5, 1.6); lamp2.position.set(HX, 1.9, FZ); g.add(lamp2);
+  // a second chef carving the ham
+  const hamChef = makeHuman({ body: "female", skin: "#c68d63", hair: "#1c1410", hair_style: "bun", suit: "#dcd8cf", trousers: "#1f2937", shirt: "#e7e3da", tie: null, shoes: "#111", hat: "chef" });
+  hamChef.root.position.set(HX + 0.05, 0, FZ - 0.75); hamChef.state.carve = true; hamChef.state.mood = "pleasant"; g.add(hamChef.root);
 
   // a second lounge: two sofas facing each other over a low table (you can sit here)
   const LX = X(-5.5), LZ = -4.6, seats = [];
@@ -258,13 +262,20 @@ export function buildRooftop(kit) {
     const l = new THREE.PointLight(c, i * 1.8, 11, 1.4); l.position.set(X(lx), 2.8, lz); g.add(l);
   });
 
-  // surroundings: dusk sky, city skyline far below, snow
+  // a few potted palms swaying in the warm breeze
+  [[-11.2, 3.2], [11.3, -8.3], [-11.3, -6.0], [5.6, 8.6]].forEach(([lx, lz]) => {
+    pottedPalm(kit, g, X(lx), lz, 2.2 + Math.abs(lx) % 0.6);
+    kit.colliders.push({ minX: X(lx) - 0.35, maxX: X(lx) + 0.35, minZ: lz - 0.35, maxZ: lz + 0.35, id: "roof:palm" });
+  });
+
+  // surroundings: night sky, a New York-style skyline far below, and a Marina Bay Sands-style landmark across the bay (north)
   duskSky(kit, g, RX, 0);
-  skylineRing(kit, g, RX, 0, { inner: 48, outer: 165, groundY: -100, count: 150, dusk: true });
-  const snowfall = snow(g, { minX: RX - 14, maxX: RX + 14, minZ: -11, maxZ: 11, minY: 0, maxY: 8 }, 1100);
+  const skyline = skylineRing(kit, g, RX, 0, { inner: 48, outer: 165, groundY: -100, count: 150, dusk: true, gapAngle: -Math.PI / 2, gapWidth: 0.42 });
+  const bay = marinaBay(kit, g, RX + 10, -100, -118, { scale: 1.2 });   // its deck rises well above our rooftop
+
 
   return {
-    group: g, bartender, chef, snowfall, fireLight, flame,
+    group: g, bartender, chef, hamChef, fireLight, flame,
     spawn: { x: RX, z: 7.9, yaw: 0 },
     carZ: 10.48,                       // centre of the rooftop lift cars (opening faces -z)
     lifts, stools, seats: [...stools, ...seats, ...cafeSeats],
@@ -287,7 +298,7 @@ export function buildRooftop(kit) {
     },
     cafe: { npc: { x: X(-8.35), z: 5.2, yaw: Math.PI / 2 }, player: { x: X(-6.65), z: 5.2, yaw: Math.PI / 2 } },
     update(dt, t) {
-      snowfall.update(dt);
+      skyline.update(t); bay.update(t);
       fireLight.intensity = 4.2 + Math.sin(t * 9) * 0.6 + Math.sin(t * 23) * 0.3;
       flame.scale.y = 1 + Math.sin(t * 11) * 0.08;
     },

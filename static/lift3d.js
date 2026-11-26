@@ -12,7 +12,7 @@
  */
 import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
-import { christmasTree, wreath, garland, hangingBauble, snow, updateDecor, duskSky } from "./decor3d.js";
+import { christmasTree, wreath, garland, hangingBauble, updateDecor, duskSky, addSway } from "./decor3d.js";
 import { makeMusic } from "./music3d.js";
 import { buildRooftop, RX, ROOF } from "./rooftop3d.js";
 import { makeCrowd } from "./crowd3d.js";
@@ -39,7 +39,7 @@ let state = "lobby";
 const keys = new Set();
 const player = { x: 0, z: 5.5, yaw: 0, pitch: -0.02, bob: 0, eye: EYE }; // yaw 0 = facing -z
 const colliders = [];                         // {minX,maxX,minZ,maxZ,id}
-let doors = {}, displays = {}, buttons = {}, lobbyGroup, floorGroup, floorSign, lobbySnow;
+let doors = {}, displays = {}, buttons = {}, lobbyGroup, floorGroup, floorSign;
 let npc = null, npcChar = null, receptionist = null, walkers = [];
 let focus = null, focusChar = null;            // who you're talking to (lift person or rooftop guest)
 let roofPeople = [], crowd = null;
@@ -119,9 +119,11 @@ const metal = () => steelMat || (steelMat = texMat("steel", 64, 64, 1, 1, { meta
 function plant(g, x, z) {
   box(0.45, 0.5, 0.45, "#e7e5e4", x, 0.25, z, g, { collide: (area === "roof" || x > 100 ? "roof:" : "") + "plant" });
   const leaf = m("#3f8f4f");
+  const bush = new THREE.Group(); bush.position.set(x, 0.5, z); g.add(bush);   // pivots at the pot so it can sway
   [[0, 0.95, 0, 0.42], [0.12, 1.25, 0.05, 0.3], [-0.1, 1.2, -0.08, 0.32]].forEach(([dx, y, dz, r]) => {
-    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), leaf); s.position.set(x + dx, y, z + dz); s.castShadow = true; g.add(s);
+    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), leaf); s.position.set(dx, y - 0.5, dz); s.castShadow = true; bush.add(s);
   });
+  if (x > 100) addSway(bush, 0.07, 1.3);   // outdoors on the roof: moves in the breeze (indoor plants stay still)
 }
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const kit = () => ({ box, m, canvasTex, textPlane, plant, mulberry, colliders, scene, metal });
@@ -235,15 +237,12 @@ function buildShell() {
   glass.position.set(0, h / 2, maxZ); glass.rotation.y = Math.PI; scene.add(glass);
   for (let x = minX; x <= maxX; x += 2) box(0.08, h, 0.12, C.dark, x, h / 2, maxZ, scene, { cast: false });
   box(W, 0.1, 0.14, C.dark, 0, 2.6, maxZ, scene, { cast: false });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), m("#8f93ad")); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.01, maxZ + 15); scene.add(ground); // snowy street
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), m("#2c2f3a")); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.01, maxZ + 15); scene.add(ground); // street
   const rnd = mulberry(7);
   for (let i = 0; i < 18; i++) {
     const b = box(3 + rnd() * 3, 8 + rnd() * 20, 3 + rnd() * 3, ["#3a3f55", "#454a63", "#30344a"][i % 3], -30 + i * 3.6, 0, maxZ + 18 + rnd() * 8, scene, { cast: false, mat: { emissive: "#2a1f3a", emissiveIntensity: 0.6 } });
     b.position.y = 4;
-    const roofSnow = box(b.geometry.parameters.width, 0.25, b.geometry.parameters.depth, "#f8fafc", b.position.x, b.position.y + b.geometry.parameters.height / 2, b.position.z, scene, { cast: false });
-    void roofSnow;
   }
-  lobbySnow = snow(scene, { minX: -24, maxX: 24, minZ: maxZ + 0.6, maxZ: maxZ + 22, minY: 0, maxY: 11 }, 900);
 }
 
 function buildLobby(g) {
@@ -416,7 +415,7 @@ function buildCity(backZ) {
   };
   const texes = [winTex(0.25), winTex(0.4), winTex(0.15)];
   const tints = ["#8b93a8", "#a0a6b8", "#7c8499", "#9a8f9c", "#8794b0"];
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 200), new THREE.MeshStandardMaterial({ color: "#7d819c", roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 200), new THREE.MeshStandardMaterial({ color: "#3a3d4a", roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.05, backZ - 100); cityGroup.add(ground);
   const park = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), new THREE.MeshStandardMaterial({ color: "#5f6b5a", roughness: 1 }));
   park.rotation.x = -Math.PI / 2; park.position.set(-25, 0.02, backZ - 45); cityGroup.add(park);
@@ -433,7 +432,7 @@ function buildCity(backZ) {
     const mat = new THREE.MeshStandardMaterial({ color: tints[i % tints.length], map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.75, roughness: 0.6 });
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     b.position.set(x, h / 2, z); cityGroup.add(b);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(w, 0.6, d), m("#b9bdd6")); cap.position.set(x, h + 0.3, z); cityGroup.add(cap); // snow on the roofs (dusk-tinted)
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w, 0.6, d), m("#4b5260")); cap.position.set(x, h + 0.3, z); cityGroup.add(cap); // roof parapet
   }
 }
 
@@ -619,8 +618,8 @@ function giveItem(type, fromHuman, lines, gender) {
 function getDrink() { giveItem("drink", roof.bartender, ["Here you go — mulled wine!", "One festive spritz, coming up.", "Cheers! Enjoy the party."], "male"); }
 function getFood(kind) {
   foodSlices.forEach((sl) => sl.material.color.set(kind === "ham" ? "#e8998d" : "#d9a066"));
-  giveItem("plate", roof.chef, kind === "ham" ? ["A slice of glazed ham — Merry Christmas!", "Honey glaze, cloves, the works. Enjoy!", "Ham's the crowd favourite tonight."]
-    : ["Fresh off the bird — enjoy!", "There you go. Gravy's on the side.", "Merry Christmas — tuck in!"], "male");
+  giveItem("plate", kind === "ham" ? roof.hamChef : roof.chef, kind === "ham" ? ["A slice of glazed ham — Merry Christmas!", "Honey glaze, cloves, the works. Enjoy!", "Ham's the crowd favourite tonight."]
+    : ["Fresh off the bird — enjoy!", "There you go. Gravy's on the side.", "Merry Christmas — tuck in!"], kind === "ham" ? "female" : "male");
 }
 /** The food station you're standing at and facing (turkey or ham), if any. */
 function nearFood() {
@@ -679,7 +678,7 @@ function shatter(c) {
   spill.rotation.x = -Math.PI / 2; spill.position.y = 0.003; spill.scale.set(1, 0.7, 1); g.add(spill);
   crash();
   const now = performance.now();
-  [...roofPeople.map((x) => x.h), waitress, rover, roof.bartender, roof.chef, ...loungeGuests].forEach((h) => {
+  [...roofPeople.map((x) => x.h), waitress, rover, roof.bartender, roof.chef, roof.hamChef, ...loungeGuests].forEach((h) => {
     if (h && Math.hypot(h.root.position.x - p.x, h.root.position.z - p.z) < 6) h.state.surpriseUntil = now + 1600 + Math.random() * 600;
   });
   litter.push({ obj: g, x: p.x, z: p.z, floor: true, readyAt: now + 1200 });
@@ -1243,7 +1242,7 @@ function tick() {
     }
     if (state === "introWalk" && intro?.A) updateIntro(dt);
     crowd?.update(dt, { talkingTo: (state === "talking" || state === "roofReady") ? roofPeople.find((p) => p.h === focus) : null, hidden: S.screen !== "lift3d" });
-    roof.bartender.update(dt, t); roof.chef.update(dt, t);
+    roof.bartender.update(dt, t); roof.chef.update(dt, t); roof.hamChef.update(dt, t);
     for (const p of roofPeople) {
       if (p.returning && p.h.walkToward(p.home.x, p.home.z, dt, 1.0)) {   // back to where they were after an introduction
         p.returning = false; p.away = false; p.h.root.position.y = p.home.y || 0; p.h.root.rotation.y = p.home.yaw; p.h.state.sitting = !!p.home.sitting;
@@ -1296,7 +1295,6 @@ function tick() {
       else if (w.h.walkToward(w.path[w.i][0], w.path[w.i][1], dt, 1.15)) { w.i = (w.i + 1) % w.path.length; w.pause = 1 + Math.random() * 2; }
       w.h.update(dt, t);
     }
-    lobbySnow.update(dt);
   }
 
   updateSay();

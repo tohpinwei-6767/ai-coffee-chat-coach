@@ -106,7 +106,7 @@ MODES: dict[str, dict] = {
         "minutes": 15,   # hard cap; the real length is a hidden, personality-based time budget (see manager.py)
         "scene": (
             "SCENE: 'Skyline Networking Night', a rooftop Christmas networking party in the evening: drinks, fairy lights, "
-            "a Christmas tree, light snow, the city skyline. You were chatting with another guest when someone walks up to you."
+            "a Christmas tree, a warm tropical breeze, the city skyline and Marina Bay across the water. You were chatting with another guest when someone walks up to you."
         ),
         "rules": (
             "- Do NOT start the conversation; let them introduce themselves.\n"
