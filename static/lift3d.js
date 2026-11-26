@@ -17,6 +17,7 @@ const personFor = (c) => (c?.avatar ? makeAvatar(c.avatar) : makeHuman(c?.look |
 import { christmasTree, wreath, garland, hangingBauble, updateDecor, duskSky, addSway } from "./decor3d.js";
 import { makeMusic } from "./music3d.js";
 import { photo, setAnisotropy } from "./textures3d.js";
+import { swapIn, place } from "./models3d.js";
 import { buildRooftop, RX, ROOF } from "./rooftop3d.js";
 import { makeCrowd } from "./crowd3d.js";
 
@@ -121,14 +122,16 @@ function makeTextures() {
 const texMat = (key, w, h, rx, ry, o = {}) => new THREE.MeshStandardMaterial({ map: retroTex(w, h, TEX[key], rx, ry), roughness: 0.75, ...o });
 let steelMat = null;
 const metal = () => steelMat || (steelMat = texMat("steel", 64, 64, 1, 1, { color: "#9aa2ab", metalness: 0.35, roughness: 0.45 }));
+let plantN = 0;
 function plant(g, x, z) {
-  box(0.45, 0.5, 0.45, "#e7e5e4", x, 0.25, z, g, { collide: (area === "roof" || x > 100 ? "roof:" : "") + "plant" });
+  const pot = box(0.45, 0.5, 0.45, "#e7e5e4", x, 0.25, z, g, { collide: (area === "roof" || x > 100 ? "roof:" : "") + "plant" });
   const leaf = m("#3f8f4f");
   const bush = new THREE.Group(); bush.position.set(x, 0.5, z); g.add(bush);   // pivots at the pot so it can sway
   [[0, 0.95, 0, 0.42], [0.12, 1.25, 0.05, 0.3], [-0.1, 1.2, -0.08, 0.32]].forEach(([dx, y, dz, r]) => {
     const s = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), leaf); s.position.set(dx, y - 0.5, dz); s.castShadow = true; bush.add(s);
   });
   if (x > 100) addSway(bush, 0.07, 1.3);   // outdoors on the roof: moves in the breeze (indoor plants stay still)
+  swapIn(g, [pot, bush], ["potted_plant_02", "potted_plant_04", "potted_plant_01"][plantN++ % 3], { fit: "height" });   // a real potted plant
 }
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const kit = () => ({ box, m, canvasTex, textPlane, plant, mulberry, colliders, scene, metal, photo });
@@ -279,6 +282,20 @@ function buildLobby(g) {
   // reception desk (east) + receptionist
   box(0.7, 1.05, 3.2, C.wood, 6.2, 0.525, 0.5, g, { collide: "desk" });
   box(0.9, 0.06, 3.4, "#f3f4f6", 6.2, 1.08, 0.5, g);
+  // on the desk: a laptop facing the receptionist, papers, a folder, a pen, a desk phone
+  const lap = new THREE.Group(); lap.position.set(6.4, 1.115, 0.05); lap.rotation.y = Math.PI / 2; g.add(lap);
+  const alu = m("#9aa0a6", { metalness: 0.7, roughness: 0.35 });
+  const lb = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.016, 0.24), alu); lb.castShadow = true; lap.add(lb);
+  const kb = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.1), m("#2b2d31", { roughness: 0.6 })); kb.rotation.x = -Math.PI / 2; kb.position.set(0, 0.009, 0.02); lap.add(kb);
+  const lid = new THREE.Group(); lid.position.set(0, 0.008, -0.12); lid.rotation.x = -0.32; lap.add(lid);
+  const ls = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.01), alu); ls.position.y = 0.11; lid.add(ls);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.19), new THREE.MeshStandardMaterial({ color: "#1e3a5f", emissive: "#5b8bd0", emissiveIntensity: 0.7, roughness: 0.2 })); scr.position.set(0, 0.11, 0.0056); lid.add(scr);
+  [0, 0.004, 0.008].forEach((dy, i) => { const pp = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.003, 0.297), m("#f7f5f0", { roughness: 0.9 })); pp.position.set(6.1, 1.112 + dy, 0.95 + i * 0.01); pp.rotation.y = 0.12 * (i - 1); g.add(pp); });
+  const folder = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.012, 0.31), m("#1f4e8c", { roughness: 0.6 })); folder.position.set(6.35, 1.117, 1.35); folder.rotation.y = -0.2; g.add(folder);
+  const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.14, 8), m("#111", { metalness: 0.5 })); pen.rotation.set(0, 0.6, Math.PI / 2); pen.position.set(6.0, 1.116, 1.15); g.add(pen);
+  const dphone = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.2), m("#2a2a2a", { roughness: 0.5 })); dphone.position.set(6.4, 1.135, -0.6); g.add(dphone);
+  swapIn(g, lap, "classic_laptop", { rotY: Math.PI / 2, fit: "width" });   // a real laptop, facing the receptionist
+  place(g, "office_notepads", { x: 6.05, y: 1.11, z: 1.6, width: 0.3, rotY: 0.3 });
   textPlane(2.2, 0.35, label("RECEPTION", "#f8fafc"), g, 5.84, 0.75, 0.5, -Math.PI / 2);
   receptionist = makeAvatar("business_female_03");
   receptionist.root.position.set(7.1, 0, 0.5); receptionist.root.rotation.y = -Math.PI / 2; g.add(receptionist.root);
@@ -286,11 +303,19 @@ function buildLobby(g) {
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), m("#b91c1c")); rug.rotation.x = -Math.PI / 2; rug.position.set(-6, 0.005, 1.5); g.add(rug);
   [[-6, 0.3, 0, 2.4, 0.9], [-7.9, 0.3, 1.5, 0.9, 2.4]].forEach(([x, y, z, w, d]) => {
     const sofa = box(w, 0.45, d, "#334155", x, 0.225, z, g, { collide: "sofa" }); photo(sofa.material, "velour_velvet", w, d, { tint: "#7d93b5", normal: 0.7, roughness: 0.95 });
-    box(w > d ? w : 0.25, 0.5, w > d ? 0.25 : d, "#1e293b", w > d ? x : x - 0.33, 0.7, w > d ? z - 0.33 : z, g);
+    const back = box(w > d ? w : 0.25, 0.5, w > d ? 0.25 : d, "#1e293b", w > d ? x : x - 0.33, 0.7, w > d ? z - 0.33 : z, g);
+    swapIn(g, [sofa, back], "sofa_02", { rotY: w > d ? 0 : Math.PI / 2 });
   });
-  box(1.2, 0.4, 0.7, C.wood, -6, 0.2, 1.7, g, { collide: "table" });
+  swapIn(g, box(1.2, 0.4, 0.7, C.wood, -6, 0.2, 1.7, g, { collide: "table" }), "modern_coffee_table_02");
   [[-8.3, -6.3], [-8.3, 6.2], [8.3, 6.2], [-3.4, -6.3], [3.4, -6.3]].forEach(([x, z]) => plant(g, x, z));
-  const mat = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.4), m("#7f1d1d")); mat.rotation.x = -Math.PI / 2; mat.position.set(0, 0.006, maxZ - 1); g.add(mat);
+  // red carpet from the entrance all the way to the lifts, with a cross-run in front of both lift doors and gold edging
+  const carpetMat = (w, d) => photo(m("#8b1a1a", { roughness: 0.95 }), "velour_velvet", w / 1.5, d / 1.5, { tint: "#c0392b", normal: 0.5, roughness: 0.95 });
+  const runner = (w, d, x, z) => {
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(w, d), carpetMat(w, d)); c.rotation.x = -Math.PI / 2; c.position.set(x, 0.008, z); c.receiveShadow = true; g.add(c);
+    [[-1, 0], [1, 0]].forEach(([sx]) => box(0.05, 0.012, d, "#c9a54a", x + sx * (w / 2 - 0.03), 0.012, z, g, { cast: false, mat: { metalness: 0.7, roughness: 0.35 } }));
+  };
+  runner(1.8, maxZ - 0.3 - (LOBBY.minZ + 1.6), 0, ((maxZ - 0.3) + (LOBBY.minZ + 1.6)) / 2);   // entrance -> lifts
+  runner(5.2, 1.5, 0, LOBBY.minZ + 0.85);                                                       // across both lift doors
 
   // ---- Christmas decorations ----
   christmasTree(K, g, 7.4, -5.2, 1.0);
@@ -914,7 +939,34 @@ function aimAt(objects, maxDist) {
   return hit && hit.distance <= maxDist ? hit.object : null;
 }
 
+/** The guest your crosshair is on (works standing or seated): the person whose body is closest to the centre of your view. */
+function aimedGuest() {
+  const fwd = camera.getWorldDirection(new THREE.Vector3()), eye = camera.getWorldPosition(new THREE.Vector3());
+  let best = null, bestA = Infinity;
+  for (const p of roofPeople) {
+    const r = p.h.root.position, chest = new THREE.Vector3(r.x, r.y + (p.h.state.sitting ? 0.95 : 1.35), r.z);
+    const to = chest.sub(eye), d = to.length(); if (d > 4) continue;
+    const ang = fwd.angleTo(to.normalize()), tol = Math.atan2(0.45, d);   // about half a body's width either side
+    if (ang < tol && ang < bestA) { best = p; bestA = ang; }
+  }
+  return best;
+}
+// ---- the receptionist explains how to play ----
+function nearReception() {
+  if (area !== "lobby") return false;
+  const dx = 7.1 - player.x, dz = 0.5 - player.z;
+  return player.x > 4.2 && player.x < 5.9 && Math.abs(dz) < 1.7 && Math.cos(Math.atan2(-dx, -dz) - player.yaw) > 0.5;
+}
+function askReceptionist() {
+  receptionist.state.mood = "happy";
+  say(receptionist, "Welcome to Skyline Tower! The left lift is for elevator pitches, the right one takes you up to the rooftop networking party.", "female", 6500);
+  document.exitPointerLock?.();
+  $("helpPanel").classList.remove("hidden");
+  $("helpClose").onclick = () => $("helpPanel").classList.add("hidden");
+}
+
 function nearestGuest() {
+  const aimed = aimedGuest(); if (aimed || state === "seated") return aimed;
   let best = null, bestD = Infinity;
   for (const p of roofPeople) {
     const dx = p.h.root.position.x - player.x, dz = p.h.root.position.z - player.z, d = Math.hypot(dx, dz);
@@ -925,6 +977,7 @@ function nearestGuest() {
 }
 
 function interact() {
+  if (state === "lobby" && !hovered && nearReception()) return askReceptionist();
   if (state === "lobby" && hovered === "A") return callLift("A");
   if (state === "lobby" && hovered === "B") return callLift("B");
   if (state === "roam" && hovered?.startsWith("down")) return callRoofLift(+hovered.slice(4));
@@ -1244,7 +1297,7 @@ function tick() {
     hovered = null;
     const hit = aimAt([buttons.A.hit, buttons.B.hit], 2.6);
     if (hit === buttons.A.hit) hovered = "A"; else if (hit === buttons.B.hit) hovered = "B";
-    hint(hovered === "A" ? "E  ·  Elevator pitch" : hovered === "B" ? "E  ·  Networking session" : tips("Swipe with two fingers (or drag) to look · WASD to walk"));
+    hint(hovered === "A" ? "E  ·  Elevator pitch" : hovered === "B" ? "E  ·  Networking session" : nearReception() ? "E  ·  Ask the receptionist how it works" : tips("Swipe with two fingers (or drag) to look · WASD to walk"));
     buttons.A.mesh.material.emissive.set(hovered === "A" ? "#3730a3" : "#000000");
     buttons.B.mesh.material.emissive.set(hovered === "B" ? "#3730a3" : "#000000");
   } else if (state === "calling" || state === "callingB") {

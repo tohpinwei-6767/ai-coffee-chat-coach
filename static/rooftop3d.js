@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
 import { makeAvatar } from "./avatar3d.js";
+import { swapIn, place } from "./models3d.js";
 import { christmasTree, garland, skylineRing, duskSky, presents, wreath, marinaBay, pottedPalm } from "./decor3d.js";
 
 export const RX = 400;                                  // where the rooftop lives in the scene
@@ -88,8 +89,9 @@ export function buildRooftop(kit) {
   for (let i = 0; i < 4; i++) {
     const z = -3.4 + i * 1.15;
     const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.07, 14), m("#7f1d1d", { roughness: 0.5 })); seat.position.set(X(-9.35), 0.76, z); g.add(seat);
-    box(0.05, 0.75, 0.05, "#9ca3af", X(-9.35), 0.37, z, g, { mat: { metalness: 0.7 } });
+    const leg = box(0.05, 0.75, 0.05, "#9ca3af", X(-9.35), 0.37, z, g, { mat: { metalness: 0.7 } });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 14), m("#9ca3af", { metalness: 0.7 })); ring.rotation.x = Math.PI / 2; ring.position.set(X(-9.35), 0.3, z); g.add(ring);
+    swapIn(g, [seat, leg, ring], "bar_chair_round_01", { fit: "height", scale: 1.05 });
     kit.colliders.push({ minX: X(-9.35) - 0.12, maxX: X(-9.35) + 0.12, minZ: z - 0.12, maxZ: z + 0.12, id: "roof:stool" });
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.9, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(-9.35), 0.45, z); g.add(hit);
     stools.push({ x: X(-9.35), z, yaw: Math.PI / 2, hit, seat, eye: 1.48, kind: "stool", stand: { x: X(-8.75), z } });
@@ -138,6 +140,8 @@ export function buildRooftop(kit) {
   const hamCut = new THREE.Mesh(new THREE.CircleGeometry(0.17, 18), m("#e8998d", { roughness: 0.6 })); hamCut.position.set(HX + 0.262, 1.15, FZ); hamCut.rotation.y = Math.PI / 2; hamCut.scale.set(0.95, 0.85, 1); g.add(hamCut);
   const hamBone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.12, 8), m("#efe6d2")); hamBone.position.set(HX - 0.3, 1.18, FZ); hamBone.rotation.z = Math.PI / 2; g.add(hamBone);
   for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.09), m("#e8998d")); sl.position.set(HX + 0.25 + i * 0.025, 1.03 + i * 0.012, FZ + 0.16); sl.rotation.y = -0.4; g.add(sl); }
+  place(g, "strawberry_chocolate_cake", { x: X(0.55), y: 0.98, z: -7.2, height: 0.16 });
+  [[2.45, -7.15], [2.62, -7.3], [2.78, -7.12]].forEach(([lx, lz], i) => place(g, "croissant", { x: X(lx), y: 0.98, z: lz, width: 0.14, rotY: i * 1.3 }));
   const lamp2 = new THREE.PointLight("#ffb46b", 2.4, 3.5, 1.6); lamp2.position.set(HX, 1.9, FZ); g.add(lamp2);
   // a second chef carving the ham
   const hamChef = makeAvatar("chef_female_01");
@@ -146,24 +150,26 @@ export function buildRooftop(kit) {
   // a second lounge: two sofas facing each other over a low table (you can sit here)
   const LX = X(-5.5), LZ = -4.6, seats = [];
   [[-1, LZ - 1.0, Math.PI], [1, LZ + 1.0, 0]].forEach(([sd, z, playerYaw]) => {
-    kit.photo(box(2.2, 0.45, 0.8, "#6b2a2a", LX, 0.225, z, g, col("sofa")).material, "velour_velvet", 2, 1, { tint: "#b04848", normal: 0.7, roughness: 0.95 });
-    box(2.2, 0.5, 0.22, "#4a1d1d", LX, 0.7, z + sd * 0.38, g);   // backrest on the far side from the table
-    box(0.2, 0.62, 0.8, "#4a1d1d", LX - 1.1, 0.31, z, g); box(0.2, 0.62, 0.8, "#4a1d1d", LX + 1.1, 0.31, z, g);
+    const s1 = box(2.2, 0.45, 0.8, "#6b2a2a", LX, 0.225, z, g, col("sofa")); kit.photo(s1.material, "velour_velvet", 2, 1, { tint: "#b04848", normal: 0.7, roughness: 0.95 });
+    const s2 = box(2.2, 0.5, 0.22, "#4a1d1d", LX, 0.7, z + sd * 0.38, g);   // backrest on the far side from the table
+    const s3 = box(0.2, 0.62, 0.8, "#4a1d1d", LX - 1.1, 0.31, z, g), s4 = box(0.2, 0.62, 0.8, "#4a1d1d", LX + 1.1, 0.31, z, g);
+    swapIn(g, [s1, s2, s3, s4], "sofa_02", { rotY: sd < 0 ? 0 : Math.PI });
     [-0.5, 0.5].forEach((dx) => {
       const hit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(LX + dx, 0.4, z); g.add(hit);
       seats.push({ x: LX + dx, z: z - sd * 0.05, yaw: playerYaw, hit, eye: 1.12, kind: "sofa", stand: { x: LX + dx * 3.3, z } });   // step out past the sofa's arm
     });
   });
-  box(1.2, 0.38, 0.6, "#3f2a1d", LX, 0.19, LZ, g, col("table"));
+  swapIn(g, box(1.2, 0.38, 0.6, "#3f2a1d", LX, 0.19, LZ, g, col("table")), "modern_coffee_table_01");
   const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 8), new THREE.MeshStandardMaterial({ color: "#fef3c7", emissive: "#fbbf24", emissiveIntensity: 1.2 })); candle.position.set(LX, 0.43, LZ); g.add(candle);
   const cl = new THREE.PointLight("#ffcf8a", 1.4, 3, 2); cl.position.set(LX, 0.7, LZ); g.add(cl);
 
   // empty standing bar tables dotted around
   const barTables = [[0.5, -2.2], [2.2, 5.4]];
   barTables.forEach(([lx, lz], i) => {
-    box(0.06, 1.05, 0.06, "#71717a", X(lx), 0.52, lz, g);
-    box(0.4, 0.03, 0.4, "#52525b", X(lx), 0.015, lz, g, { cast: false });
+    const t1 = box(0.06, 1.05, 0.06, "#71717a", X(lx), 0.52, lz, g);
+    const t2 = box(0.4, 0.03, 0.4, "#52525b", X(lx), 0.015, lz, g, { cast: false });
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16), m("#e5e7eb")); top.position.set(X(lx), 1.06, lz); g.add(top);
+    swapIn(g, [t1, t2, top], "side_table_tall_01", { fit: "height" });
     if (i % 2 === 0) { const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.12, 8), new THREE.MeshStandardMaterial({ color: "#fca5a5", transparent: true, opacity: 0.6 })); gl.position.set(X(lx + 0.08), 1.14, lz); g.add(gl); }
     kit.colliders.push({ minX: X(lx) - 0.3, maxX: X(lx) + 0.3, minZ: lz - 0.3, maxZ: lz + 0.3, id: "roof:ptable" });
   });
@@ -172,6 +178,7 @@ export function buildRooftop(kit) {
   const BX = X(11.4);
   const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.85, 14), m("#1f5f3a", { roughness: 0.5 })); bin.position.set(BX, 0.425, 1.3); g.add(bin);
   const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 14), m("#174a2d")); lid.position.set(BX, 0.87, 1.3); g.add(lid);
+  swapIn(g, [bin, lid], "metal_trash_can", { fit: "height" });
   kit.colliders.push({ minX: BX - 0.3, maxX: BX + 0.3, minZ: 1.0, maxZ: 1.6, id: "roof:bin" });
   box(0.75, 1.85, 0.8, "#e8efe9", BX, 0.925, -0.3, g, col("rvm"));
   box(0.77, 0.32, 0.82, "#0f7a4a", BX, 1.7, -0.3, g);
@@ -199,6 +206,7 @@ export function buildRooftop(kit) {
     const velvet = kit.photo(m(tint, { roughness: 0.95 }), "velour_velvet", 1, 1, { tint, normal: 0.7, roughness: 0.95 });
     const part = (w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), velvet); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; a.add(b); };
     part(0.78, 0.42, 0.72, 0, 0.21, 0); part(0.78, 0.55, 0.16, 0, 0.62, -0.3); part(0.14, 0.24, 0.72, -0.39, 0.5, 0); part(0.14, 0.24, 0.72, 0.39, 0.5, 0);
+    swapIn(g, [a], "modern_arm_chair_01", { rotY: faceYaw });
     kit.colliders.push({ minX: X(lx) - 0.42, maxX: X(lx) + 0.42, minZ: lz - 0.42, maxZ: lz + 0.42, id: "roof:armchair" });
     const hit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(lx), 0.45, lz); g.add(hit);
     return { x: X(lx), z: lz, yaw: faceYaw + Math.PI, hit, eye: 1.12, kind: "chair", stand: { x: X(lx) + Math.sin(faceYaw) * 0.85, z: lz + Math.cos(faceYaw) * 0.85 } };
@@ -214,15 +222,17 @@ export function buildRooftop(kit) {
   const qLight = new THREE.PointLight("#ffd49a", 2.2, 5, 1.8); qLight.position.set(X(-10.3), 1.6, 7.4); g.add(qLight);
 
   // a standing table by the food, to eat and chat
-  box(0.06, 1.05, 0.06, "#71717a", X(3.6), 0.52, -5.6, g);
+  const ftl = box(0.06, 1.05, 0.06, "#71717a", X(3.6), 0.52, -5.6, g);
   const ft = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 16), m("#e5e7eb")); ft.position.set(X(3.6), 1.06, -5.6); g.add(ft);
+  swapIn(g, [ftl, ft], "side_table_tall_01", { fit: "height" });
   kit.colliders.push({ minX: X(3.6) - 0.3, maxX: X(3.6) + 0.3, minZ: -5.9, maxZ: -5.3, id: "roof:ptable" });
 
   // lounge (south-east) with a fire pit
-  kit.photo(box(3.2, 0.45, 0.9, "#334155", X(7.5), 0.225, 7.9, g, col("sofa")).material, "velour_velvet", 3, 1, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
-  box(3.2, 0.5, 0.25, "#1e293b", X(7.5), 0.7, 8.25, g);
-  kit.photo(box(0.9, 0.45, 2.6, "#334155", X(10.6), 0.225, 5.6, g, col("sofa")).material, "velour_velvet", 1, 3, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
-  box(0.25, 0.5, 2.6, "#1e293b", X(10.95), 0.7, 5.6, g);
+  const so1 = box(3.2, 0.45, 0.9, "#334155", X(7.5), 0.225, 7.9, g, col("sofa")); kit.photo(so1.material, "velour_velvet", 3, 1, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
+  const so2 = box(3.2, 0.5, 0.25, "#1e293b", X(7.5), 0.7, 8.25, g);
+  const so3 = box(0.9, 0.45, 2.6, "#334155", X(10.6), 0.225, 5.6, g, col("sofa")); kit.photo(so3.material, "velour_velvet", 1, 3, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
+  const so4 = box(0.25, 0.5, 2.6, "#1e293b", X(10.95), 0.7, 5.6, g);
+  swapIn(g, [so1, so2], "sofa_03", { rotY: Math.PI }); swapIn(g, [so3, so4], "sofa_03", { rotY: -Math.PI / 2 });
   const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.4, 12), m("#57534e")); pit.position.set(X(7.5), 0.2, 5.6); g.add(pit);
   kit.colliders.push({ minX: X(7.5) - 0.75, maxX: X(7.5) + 0.75, minZ: 5.6 - 0.75, maxZ: 5.6 + 0.75, id: "roof:pit" });
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.6, 7), new THREE.MeshStandardMaterial({ color: "#fb923c", emissive: "#f97316", emissiveIntensity: 2, transparent: true, opacity: 0.9 }));
@@ -235,6 +245,7 @@ export function buildRooftop(kit) {
     const velvet = kit.photo(m("#334155", { roughness: 0.95 }), "velour_velvet", len, 1, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
     const part = (w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), velvet); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; sg.add(b); };
     part(len, 0.45, 0.88, 0, 0.225, 0); part(len, 0.5, 0.22, 0, 0.7, -0.33); part(0.2, 0.24, 0.88, -len / 2 + 0.1, 0.55, 0); part(0.2, 0.24, 0.88, len / 2 - 0.1, 0.55, 0);
+    swapIn(g, [sg], "sofa_03", { rotY: faceYaw });
     const alongX = Math.abs(Math.cos(faceYaw)) > 0.5, hw = (alongX ? len : 0.88) / 2, hd = (alongX ? 0.88 : len) / 2;
     kit.colliders.push({ minX: X(lx) - hw, maxX: X(lx) + hw, minZ: lz - hd, maxZ: lz + hd, id: "roof:sofa" });
     const fx = Math.sin(faceYaw), fz = Math.cos(faceYaw), ax = Math.cos(faceYaw), az = -Math.sin(faceYaw);   // front, and along the sofa
@@ -256,8 +267,9 @@ export function buildRooftop(kit) {
   // standing cocktail tables for the two chatting pairs
   const pairTables = [[-3, -3.5], [4, -1]];
   pairTables.forEach(([lx, lz]) => {
-    box(0.06, 1.05, 0.06, "#71717a", X(lx), 0.52, lz, g);
+    const t1 = box(0.06, 1.05, 0.06, "#71717a", X(lx), 0.52, lz, g);
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 12), m("#e5e7eb")); top.position.set(X(lx), 1.06, lz); g.add(top);
+    swapIn(g, [t1, top], "side_table_tall_01", { fit: "height" });
     const glass1 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.12, 8), new THREE.MeshStandardMaterial({ color: "#fca5a5", transparent: true, opacity: 0.7 })); glass1.position.set(X(lx - 0.1), 1.14, lz + 0.05); g.add(glass1);
     const glass2 = glass1.clone(); glass2.position.set(X(lx + 0.12), 1.14, lz - 0.06); g.add(glass2);
     kit.colliders.push({ minX: X(lx) - 0.3, maxX: X(lx) + 0.3, minZ: lz - 0.3, maxZ: lz + 0.3, id: "roof:ptable" });

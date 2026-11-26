@@ -375,3 +375,8 @@ canvas.real3d { filter: contrast(1.04) saturate(1.06); }
 .cafe-items span { width: 20px; height: 20px; border-radius: 4px; background: #3a3d41; display: grid; place-items: center; font: 600 12px -apple-system, Arial, sans-serif; }
 .cafe-items em { margin-left: auto; font-style: normal; color: #b9a27f; }
 .phone-list > * { flex-shrink: 0; }   /* cards keep their height; the list scrolls */
+
+/* receptionist's help card */
+.help3d { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; }
+.help3d ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: 14px; line-height: 1.45; }
+.help3d kbd { font-size: 12px; }
