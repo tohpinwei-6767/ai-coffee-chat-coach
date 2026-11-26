@@ -42,6 +42,9 @@ const CLIPS = { idle: "idle_neutral_01", talk: "gestic_talk_neutral_01", walk: "
 const isFemale = (id) => /female/.test(id);
 const assetCache = new Map();   // id -> Promise<{ model (template), clips }>
 
+/** Download and parse every avatar (and the shared animations) in the background, so nobody pops in late. */
+export function preloadAvatars(ids = Object.keys(AVATARS)) { return Promise.allSettled(ids.map((id) => loadAvatar(id))); }
+
 function loadAvatar(id) {
   if (!assetCache.has(id)) {
     const base = `/avatars/${id}/`, sex = isFemale(id) ? "f" : "m";

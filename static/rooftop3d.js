@@ -77,17 +77,54 @@ export function buildRooftop(kit) {
   textPlane(3.6, 0.5, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Verdana, Tahoma, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("SKYLINE NETWORKING NIGHT", w / 2, h / 2); }, g, RX, 2.88, 9.22, Math.PI);
   wreath(kit, g, RX, 1.85, 9.28, Math.PI);
 
+  const rndBar = kit.mulberry(77);
   // bar (west)
   kit.photo(box(0.9, 1.1, 6, "#3f2a1d", X(-10.2), 0.55, -1, g, col("bar")).material, "dark_wooden_planks", 1, 3, { tint: "#a08070", normal: 0.6, roughness: 0.5 });
   kit.photo(box(1.1, 0.06, 6.2, "#d6d3d1", X(-10.2), 1.12, -1, g).material, "marble_tiles", 0.5, 3, { normal: 0.2, roughness: 0.15 });
-  box(0.4, 2.2, 6.4, "#27272a", X(-11.9), 1.1, -1, g, col("barback"));
-  for (let i = 0; i < 18; i++) {
-    const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.3, 6), m(["#16a34a", "#b45309", "#1d4ed8", "#be123c", "#e5e7eb"][i % 5], { metalness: 0.2, roughness: 0.2 }));
-    bt.position.set(X(-11.6), 1.4 + (i % 2) * 0.45, -3.8 + (i / 18) * 5.8); g.add(bt); bt.visible = false;   // replaced by real bottles below
+  // ---- the back bar: a wooden unit with backlit glass shelves of bottles, warm LED strips, TVs, a lit sign ----
+  const BBX = X(-12.0), BZ = -1, BL = 6.4;
+  kit.photo(box(0.5, 2.9, BL, "#2a1d16", BBX, 1.45, BZ, g, col("barback")).material, "dark_wooden_planks", 2, 3, { tint: "#8a6a55", normal: 0.6, roughness: 0.5, rotate: Math.PI / 2 });
+  kit.photo(box(0.55, 0.9, BL, "#2a1d16", BBX + 0.27, 0.45, BZ, g).material, "wood_table_001", 3, 1, { tint: "#7a5a45", normal: 0.4, roughness: 0.45 });   // lower cabinets
+  for (let k = 0; k < 4; k++) {   // under-counter fridges with glowing glass doors
+    const fz = BZ - BL / 2 + 0.8 + k * 1.6;
+    box(0.02, 0.7, 1.2, "#1a2630", BBX + 0.555, 0.45, fz, g, { cast: false, mat: { emissive: "#3b6a8a", emissiveIntensity: 0.35, metalness: 0.4, roughness: 0.2 } });
   }
-  // shelves of real wine bottles behind the bar
-  box(0.3, 0.03, 6.2, "#3a2a20", X(-11.6), 1.24, -1, g); box(0.3, 0.03, 6.2, "#3a2a20", X(-11.6), 1.7, -1, g);
-  [-3.6, -2.2, -0.8, 0.6, 1.8].forEach((lz, i) => { place(g, "wine_bottles_01", { x: X(-11.6), y: 1.255, z: lz, width: 0.55, rotY: Math.PI / 2 }); if (i % 2 === 0) place(g, "wine_bottles_01", { x: X(-11.6), y: 1.715, z: lz + 0.6, width: 0.55, rotY: Math.PI / 2 }); });
+  const glow = canvasTex(16, 128, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#ffb347"); gr.addColorStop(1, "#7a2e0a"); c.fillStyle = gr; c.fillRect(0, 0, w, h); });
+  [1.05, 1.5, 1.95].forEach((y) => {
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(BL - 0.3, 0.42), new THREE.MeshBasicMaterial({ map: glow, color: "#e0a060" })); back.position.set(BBX + 0.252, y + 0.21, BZ); back.rotation.y = Math.PI / 2; g.add(back);   // amber backlight
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, BL - 0.3), new THREE.MeshStandardMaterial({ color: "#cfe8ff", transparent: true, opacity: 0.35, roughness: 0.05 })); shelf.position.set(BBX + 0.4, y, BZ); g.add(shelf);
+    box(0.03, 0.015, BL - 0.3, "#ffb04a", BBX + 0.54, y - 0.015, BZ, g, { cast: false, material: new THREE.MeshBasicMaterial({ color: "#ffb04a" }) });   // LED strip
+    for (let k = 0; k < 22; k++) {   // a full row of bottles in different shapes and colours
+      const bz = BZ - BL / 2 + 0.35 + k * ((BL - 0.7) / 21) + (rndBar() - 0.5) * 0.05, tall = 0.22 + rndBar() * 0.12;
+      const col = ["#5a2a12", "#1f4d2b", "#c8a24a", "#7a1f1f", "#d9e4ea", "#3b2a1a", "#a65d1f"][k % 7];
+      const bm = new THREE.MeshStandardMaterial({ color: col, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.85, emissive: col, emissiveIntensity: 0.12 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.038, tall, 12), bm); body.position.set(BBX + 0.4, y + 0.01 + tall / 2, bz); g.add(body);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.03, 0.09, 10), bm); neck.position.set(BBX + 0.4, y + 0.01 + tall + 0.045, bz); g.add(neck);
+      const label = new THREE.Mesh(new THREE.CylinderGeometry(0.0385, 0.0385, tall * 0.35, 12, 1, true), new THREE.MeshStandardMaterial({ color: ["#f3e7c9", "#1b1b1b", "#e8d39a"][k % 3], roughness: 0.7 })); label.position.copy(body.position); label.position.y -= tall * 0.08; g.add(label);
+    }
+  });
+  const barLight = new THREE.PointLight("#ffb060", 3.5, 6, 1.6); barLight.position.set(BBX + 1.2, 1.8, BZ); g.add(barLight);
+  // two TVs showing the match, and a lit sign between them
+  const pitchTex = canvasTex(256, 144, (c, w, h) => {
+    c.fillStyle = "#2e8b3a"; c.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 32) { c.fillStyle = x % 64 ? "#2a7f35" : "#33963f"; c.fillRect(x, 0, 32, h); }
+    c.strokeStyle = "#e8f5e9"; c.lineWidth = 2; c.strokeRect(10, 10, w - 20, h - 20); c.beginPath(); c.moveTo(w / 2, 10); c.lineTo(w / 2, h - 10); c.stroke(); c.beginPath(); c.arc(w / 2, h / 2, 18, 0, Math.PI * 2); c.stroke();
+    for (let i = 0; i < 16; i++) { c.fillStyle = i < 8 ? "#d62828" : "#f1faee"; c.beginPath(); c.arc(30 + Math.random() * (w - 60), 20 + Math.random() * (h - 40), 3, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = "rgba(0,0,0,.65)"; c.fillRect(8, 8, 74, 16); c.fillStyle = "#fff"; c.font = "bold 11px sans-serif"; c.fillText("LIV 1 - 1 ARS", 12, 20);
+  });
+  [BZ - 1.9, BZ + 1.9].forEach((tz) => {
+    box(0.06, 0.66, 1.12, "#0b0b0d", BBX + 0.29, 2.42, tz, g, { cast: false, mat: { roughness: 0.3 } });
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.04, 0.58), new THREE.MeshBasicMaterial({ map: pitchTex, color: "#d8d8d8" })); scr.position.set(BBX + 0.325, 2.42, tz); scr.rotation.y = Math.PI / 2; g.add(scr);
+  });
+  textPlane(1.6, 0.4, (c, w, h) => { c.fillStyle = "#ffd08a"; c.shadowColor = "#ff9a2e"; c.shadowBlur = 18; c.font = `italic 700 ${h * 0.6}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Sky Bar", w / 2, h / 2); }, g, BBX + 0.27, 2.45, BZ, Math.PI / 2);
+  // warm pendant lamps over the counter
+  [-3.2, -1, 1.2].forEach((lz) => {
+    box(0.01, 0.9, 0.01, "#111", X(-10.2), 2.55, lz, g, { cast: false });
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.22, 20, 1, true), new THREE.MeshStandardMaterial({ color: "#c27a2c", metalness: 0.6, roughness: 0.35, side: THREE.DoubleSide })); shade.position.set(X(-10.2), 2.05, lz); g.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshStandardMaterial({ color: "#fff1d0", emissive: "#ffcc80", emissiveIntensity: 2.2 })); bulb.position.set(X(-10.2), 1.97, lz); g.add(bulb);
+  });
+  // an amber LED line along the front edge of the counter
+  box(0.02, 0.02, 6.1, "#ffb04a", X(-9.73), 1.06, -1, g, { cast: false, material: new THREE.MeshBasicMaterial({ color: "#ffb04a" }) });
   const stools = [];
   for (let i = 0; i < 4; i++) {
     const z = -3.4 + i * 1.15;
@@ -99,8 +136,7 @@ export function buildRooftop(kit) {
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.9, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(-9.35), 0.45, z); g.add(hit);
     stools.push({ x: X(-9.35), z, yaw: Math.PI / 2, hit, seat, eye: 1.48, kind: "stool", stand: { x: X(-8.75), z } });
   }
-  textPlane(1.6, 0.4, (c, w, h) => { c.fillStyle = "#fef3c7"; c.font = `700 ${h * 0.55}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("BAR", w / 2, h / 2); }, g, X(-11.68), 2.5, -1, Math.PI / 2);
-  garland(kit, g, [X(-11.65), 2.3, -4.2], [X(-11.65), 2.3, 2.2], { sag: 0.25 });
+  garland(kit, g, [X(-11.72), 2.9, -4.2], [X(-11.72), 2.9, 2.2], { sag: 0.12 });   // along the top of the back bar
   const bartender = makeAvatar("business_male_06");
   bartender.root.position.set(X(-11.1), 0, -0.5); bartender.root.rotation.y = Math.PI / 2; g.add(bartender.root);
 
@@ -110,17 +146,36 @@ export function buildRooftop(kit) {
   box(3.2, 0.06, 0.95, "#e7e2d8", FX, 0.95, FZ, g);
   textPlane(1.8, 0.32, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.55}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("CARVERY", w / 2, h / 2); }, g, FX, 0.6, FZ + 0.41, 0);
   swapIn(g, box(0.9, 0.04, 0.5, "#8b5a2b", FX, 1.0, FZ, g), "wooden_cutting_board", { fit: "width" });   // carving board
-  const turkey = new THREE.Group(); turkey.position.set(FX, 1.1, FZ); g.add(turkey);
-  const bird = new THREE.Mesh(new THREE.SphereGeometry(0.2, 40, 28), new THREE.MeshPhysicalMaterial({ color: "#8a4a22", roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.35 }));   // glossy roast skin bird.scale.set(1.25, 0.7, 0.95); turkey.add(bird);
-  [-1, 1].forEach((sd) => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.035, 0.18, 8), m("#8b4513", { roughness: 0.45 })); leg.position.set(0.2, 0.02, sd * 0.09); leg.rotation.z = -1.1; turkey.add(leg);
-    const bone = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), m("#f5f5dc")); bone.position.set(0.29, 0.07, sd * 0.09); turkey.add(bone);
+  // ---- a golden roast turkey on a white platter with cherries, little lemons, holly and carrots ----
+  const roastTex = canvasTex(256, 256, (c, w) => {   // glossy golden-brown skin with darker crisp patches
+    const gr = c.createRadialGradient(w * 0.45, w * 0.35, 10, w / 2, w / 2, w * 0.75); gr.addColorStop(0, "#c9823c"); gr.addColorStop(0.55, "#9a4f1c"); gr.addColorStop(1, "#5a2a0c");
+    c.fillStyle = gr; c.fillRect(0, 0, w, w);
+    for (let k = 0; k < 900; k++) { c.fillStyle = `rgba(${Math.random() < 0.6 ? "90,40,12" : "255,210,140"},${Math.random() * 0.25})`; const r = 1 + Math.random() * 4; c.beginPath(); c.arc(Math.random() * w, Math.random() * w, r, 0, 7); c.fill(); }
   });
-  for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.015, 0.08), m("#d9a066")); sl.position.set(FX - 0.32 + i * 0.03, 1.03 + i * 0.012, FZ + 0.12); sl.rotation.y = 0.3; g.add(sl); }
+  const skin = new THREE.MeshPhysicalMaterial({ map: roastTex, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3 });
+  const turkey = new THREE.Group(); turkey.position.set(FX, 1.0, FZ); g.add(turkey);
+  const platter = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.025, 48), m("#f7f5f0", { roughness: 0.25 })); platter.scale.z = 0.72; platter.position.y = 0.025; turkey.add(platter);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.012, 8, 48), m("#d8c38a", { metalness: 0.6, roughness: 0.3 })); rim.rotation.x = Math.PI / 2; rim.scale.y = 0.72; rim.position.y = 0.04; turkey.add(rim);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 48, 32), skin); body.scale.set(1.25, 0.78, 0.98); body.position.y = 0.15; turkey.add(body);
+  const breast = new THREE.Mesh(new THREE.SphereGeometry(0.11, 32, 24), skin); breast.scale.set(1.3, 0.75, 1.1); breast.position.set(0.04, 0.22, 0); turkey.add(breast);
+  [-1, 1].forEach((sd) => {
+    const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), skin); thigh.scale.set(1.3, 0.9, 0.9); thigh.position.set(0.12, 0.13, sd * 0.1); turkey.add(thigh);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.022, 0.15, 16), skin); drum.position.set(0.22, 0.16, sd * 0.095); drum.rotation.z = -1.2; turkey.add(drum);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 8), m("#f3ead6", { roughness: 0.4 })); knob.position.set(0.29, 0.19, sd * 0.095); turkey.add(knob);
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 14), skin); wing.scale.set(1.4, 0.6, 0.7); wing.position.set(-0.08, 0.15, sd * 0.15); turkey.add(wing);
+  });
+  const garnish = (x, z, kind) => {
+    if (kind === "cherry") [0, 0.03].forEach((o) => { const c = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 10), new THREE.MeshPhysicalMaterial({ color: "#a3121c", roughness: 0.15, clearcoat: 1 })); c.position.set(x + o, 0.06, z); turkey.add(c); });
+    if (kind === "lemon") { const l = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), m("#f2d33c", { roughness: 0.4 })); l.position.set(x, 0.065, z); turkey.add(l); }
+    if (kind === "holly") [0, 1].forEach((k) => { const h = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 6), m("#1f6b2c", { roughness: 0.35 })); h.scale.set(1.4, 0.15, 0.6); h.rotation.y = k * 1.2; h.position.set(x, 0.055, z); turkey.add(h); });
+    if (kind === "carrot") { const ct = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.07, 10), m("#e8741c", { roughness: 0.5 })); ct.rotation.z = Math.PI / 2; ct.rotation.y = x * 7; ct.position.set(x, 0.055, z); turkey.add(ct); }
+  };
+  [[-0.27, 0.06, "cherry"], [0.27, -0.1, "cherry"], [-0.2, -0.15, "lemon"], [0.3, 0.12, "lemon"], [-0.05, 0.19, "holly"], [0.1, -0.19, "holly"], [-0.28, -0.04, "carrot"], [0.2, 0.18, "carrot"], [0.05, 0.2, "lemon"], [-0.15, 0.17, "cherry"]].forEach(([x, z, k]) => garnish(x, z, k));
+  for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 0.08), m("#e7c08f", { roughness: 0.6 })); sl.position.set(FX - 0.55 + i * 0.03, 1.02 + i * 0.01, FZ + 0.16); sl.rotation.y = 0.3; g.add(sl); }
   for (let i = 0; i < 6; i++) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.015, 16), m("#f8fafc", { roughness: 0.3 })); pl.position.set(FX + 1.15, 0.99 + i * 0.016, FZ - 0.05); g.add(pl); }
   const dish = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.35), m("#9ca3af", { metalness: 0.6 })); dish.position.set(FX - 1.0, 1.01, FZ); g.add(dish);
   for (let i = 0; i < 12; i++) { const pt = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), m("#e6b450")); pt.position.set(FX - 1.18 + (i % 4) * 0.12, 1.06, FZ - 0.1 + Math.floor(i / 4) * 0.1); g.add(pt); }
-  const lamp = new THREE.PointLight("#ffb46b", 3.2, 4, 1.6); lamp.position.set(FX, 1.9, FZ); g.add(lamp);
+  const lamp = new THREE.PointLight("#ffb46b", 1.6, 4, 1.8); lamp.position.set(FX, 1.9, FZ); g.add(lamp);
   box(0.04, 0.95, 0.04, "#52525b", FX - 1.4, 1.42, FZ - 0.3, g); box(0.04, 0.95, 0.04, "#52525b", FX + 1.4, 1.42, FZ - 0.3, g);
   box(2.9, 0.06, 0.4, "#3f3f46", FX, 1.9, FZ - 0.1, g);
   const chef = makeAvatar("business_male_04");
@@ -132,20 +187,29 @@ export function buildRooftop(kit) {
   box(1.85, 0.06, 0.95, "#e7e2d8", HX, 0.95, FZ, g);
   textPlane(1.5, 0.3, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("GLAZED HAM", w / 2, h / 2); }, g, HX, 0.6, FZ + 0.41, 0);
   swapIn(g, box(0.8, 0.04, 0.5, "#8b5a2b", HX, 1.0, FZ, g), "wooden_cutting_board", { fit: "width" });
-  const hamTex = canvasTex(128, 128, (c, w) => {   // honey glaze with a criss-cross score and cloves
-    c.fillStyle = "#b5532e"; c.fillRect(0, 0, w, w);
-    c.strokeStyle = "#7a2e16"; c.lineWidth = 3;
-    for (let i = -w; i < w * 2; i += 18) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + w, w); c.stroke(); c.beginPath(); c.moveTo(i + w, 0); c.lineTo(i, w); c.stroke(); }
-    c.fillStyle = "#3b1d10"; for (let y = 9; y < w; y += 18) for (let x = 0; x < w; x += 18) c.fillRect(x - 2, y - 2, 4, 4);
+  // ---- a spiced roast ham on a dark plate, carved slices fanned out, roast potatoes on the side ----
+  const crustTex = canvasTex(256, 256, (c, w) => {   // deep red-brown spiced crust
+    c.fillStyle = "#9a3b18"; c.fillRect(0, 0, w, w);
+    for (let k = 0; k < 2200; k++) { c.fillStyle = ["#6e240c", "#c2552a", "#4a1708", "#d97a3c", "#2e0e04"][k % 5]; c.fillRect(Math.random() * w, Math.random() * w, 1 + Math.random() * 3, 1 + Math.random() * 3); }
   });
-  const ham = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), new THREE.MeshStandardMaterial({ map: hamTex, roughness: 0.35 }));
-  ham.scale.set(1.2, 0.85, 0.95); ham.position.set(HX, 1.15, FZ); g.add(ham);
-  const hamCut = new THREE.Mesh(new THREE.CircleGeometry(0.17, 18), m("#e8998d", { roughness: 0.6 })); hamCut.position.set(HX + 0.262, 1.15, FZ); hamCut.rotation.y = Math.PI / 2; hamCut.scale.set(0.95, 0.85, 1); g.add(hamCut);
-  const hamBone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.12, 8), m("#efe6d2")); hamBone.position.set(HX - 0.3, 1.18, FZ); hamBone.rotation.z = Math.PI / 2; g.add(hamBone);
-  for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.09), m("#e8998d")); sl.position.set(HX + 0.25 + i * 0.025, 1.03 + i * 0.012, FZ + 0.16); sl.rotation.y = -0.4; g.add(sl); }
+  const meatTex = canvasTex(128, 128, (c, w) => {   // pink cut face with a fine grain and a crust ring
+    const gr = c.createRadialGradient(w / 2, w / 2, 5, w / 2, w / 2, w / 2); gr.addColorStop(0, "#f2b6a8"); gr.addColorStop(0.82, "#e79a8a"); gr.addColorStop(0.9, "#b5532e"); gr.addColorStop(1, "#6e240c");
+    c.fillStyle = gr; c.fillRect(0, 0, w, w);
+    c.strokeStyle = "rgba(255,240,235,0.35)"; for (let k = 0; k < 40; k++) { c.beginPath(); c.moveTo(Math.random() * w, Math.random() * w); c.lineTo(Math.random() * w, Math.random() * w); c.stroke(); }
+  });
+  const crust = new THREE.MeshPhysicalMaterial({ map: crustTex, roughness: 0.55, clearcoat: 0.4, clearcoatRoughness: 0.5 }), meat = new THREE.MeshStandardMaterial({ map: meatTex, roughness: 0.6 });
+  const plateH = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.28, 0.025, 48), m("#1d1d1f", { roughness: 0.4 })); plateH.position.set(HX, 1.035, FZ); g.add(plateH);
+  const ham = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.3, 40, 1, false), [crust, meat, crust]); ham.rotation.z = Math.PI / 2; ham.position.set(HX - 0.05, 1.2, FZ); g.add(ham);
+  const hamTop = new THREE.Mesh(new THREE.SphereGeometry(0.155, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), crust); hamTop.rotation.z = Math.PI / 2; hamTop.scale.set(1, 0.4, 1); hamTop.position.set(HX - 0.2, 1.2, FZ); g.add(hamTop);
+  for (let i = 0; i < 3; i++) {   // carved slices: pink with a crust edge, fanned out on the plate
+    const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.012, 32, 1, false, 0, Math.PI), [crust, meat, meat]);
+    sl.position.set(HX + 0.16 + i * 0.05, 1.06 + i * 0.012, FZ + 0.05 - i * 0.03); sl.rotation.set(0, -0.6 + i * 0.25, 0); g.add(sl);
+  }
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), m("#8a4a2a", { roughness: 0.5, side: THREE.DoubleSide })); bowl.position.set(HX + 0.55, 1.08, FZ - 0.12); g.add(bowl);
+  for (let i = 0; i < 6; i++) { const pt = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), new THREE.MeshPhysicalMaterial({ color: "#e0a441", roughness: 0.4, clearcoat: 0.5 })); pt.scale.set(1.2, 0.9, 1); pt.position.set(HX + 0.55 + Math.cos(i) * 0.04, 1.06, FZ - 0.12 + Math.sin(i * 2) * 0.04); g.add(pt); }
   place(g, "strawberry_chocolate_cake", { x: X(0.55), y: 0.98, z: -7.2, height: 0.16 });
   [[2.45, -7.15], [2.62, -7.3], [2.78, -7.12]].forEach(([lx, lz], i) => place(g, "croissant", { x: X(lx), y: 0.98, z: lz, width: 0.14, rotY: i * 1.3 }));
-  const lamp2 = new THREE.PointLight("#ffb46b", 2.4, 3.5, 1.6); lamp2.position.set(HX, 1.9, FZ); g.add(lamp2);
+  const lamp2 = new THREE.PointLight("#ffb46b", 1.4, 3.5, 1.8); lamp2.position.set(HX, 1.9, FZ); g.add(lamp2);
   // a second chef carving the ham
   const hamChef = makeAvatar("chef_female_01");
   hamChef.root.position.set(HX + 0.05, 0, FZ - 0.75); hamChef.state.carve = true; hamChef.state.mood = "pleasant"; g.add(hamChef.root);
@@ -270,7 +334,6 @@ export function buildRooftop(kit) {
 
   // Christmas tree (north-east) + extra presents
   const xtree = christmasTree(kit, g, X(9.2), -6.4, 1.15);
-  swapIn(g, xtree.userData.cones, "fir_sapling_medium", { fit: "height", scale: 1.05 });
   kit.colliders.push({ minX: X(9.2) - 1.0, maxX: X(9.2) + 1.0, minZ: -6.4 - 1.0, maxZ: -6.4 + 1.0, id: "roof:tree" });
   presents(kit, g, X(7.6), -7.6);
 

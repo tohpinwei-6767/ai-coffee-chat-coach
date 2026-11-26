@@ -60,17 +60,48 @@ export function pottedPalm(kit, parent, x, z, h = 2.4) {
   return g;
 }
 
-/** A low-poly Christmas tree with baubles, fairy lights and a star. Returns the group. */
+let needleTex = null;
+function needleTexture() {   // short criss-crossing needle strokes in a few greens
+  if (needleTex) return needleTex;
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  g.fillStyle = "#1d4d2b"; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1400; i++) {
+    const x = Math.random() * 128, y = Math.random() * 128, a = Math.random() * Math.PI, l = 3 + Math.random() * 6;
+    g.strokeStyle = ["#2f6b3a", "#3c7d44", "#245a31", "#4a8a4f", "#173f24"][i % 5]; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  needleTex = new THREE.CanvasTexture(c); needleTex.colorSpace = THREE.SRGBColorSpace; needleTex.wrapS = needleTex.wrapT = THREE.RepeatWrapping; needleTex.repeat.set(3, 3);
+  return needleTex;
+}
+
+/** A Christmas tree with baubles, fairy lights and a star. Returns the group. */
 export function christmasTree(kit, parent, x, z, scale = 1) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); parent.add(g);
   const rnd = kit.mulberry(Math.round(x * 100 + z * 7));
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.4, 8), kit.m("#991b1b")); pot.position.y = 0.2; g.add(pot);
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.4, 6), kit.m("#5b3a1e")); trunk.position.y = 0.55; g.add(trunk);
-  const green = kit.m("#1f6f43");
-  [[0.9, 1.0, 0.95], [0.72, 0.9, 1.6], [0.52, 0.8, 2.2], [0.3, 0.6, 2.7]].forEach(([r, h, y]) => {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), green); cone.position.y = y; cone.castShadow = true; g.add(cone);
-    (g.userData.cones ||= []).push(cone);   // the foliage, so a real fir can replace it (lights and baubles stay)
+  // a full, realistic fir: a dense dark core plus hundreds of drooping, needle-textured branches in layers
+  const needles = needleTexture();
+  const core = new THREE.MeshStandardMaterial({ color: "#123d22", map: needles, roughness: 0.9 });
+  [[0.82, 1.1, 1.0], [0.66, 1.0, 1.65], [0.48, 0.9, 2.2], [0.28, 0.7, 2.7]].forEach(([r, h, y]) => {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 24), core); cone.position.y = y; cone.castShadow = true; g.add(cone);
   });
+  const branchGeo = new THREE.ConeGeometry(0.09, 1, 6, 1, true); branchGeo.translate(0, 0.5, 0); branchGeo.rotateZ(-Math.PI / 2);   // points along +x
+  const branchMat = new THREE.MeshStandardMaterial({ color: "#2f6b3a", map: needles, roughness: 0.85, side: THREE.DoubleSide });
+  const tiers = 14, perTier = 22, branches = new THREE.InstancedMesh(branchGeo, branchMat, tiers * perTier);
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+  let n = 0;
+  for (let t = 0; t < tiers; t++) {
+    const y = 0.62 + t * 0.17, len = 0.95 * (1 - t / tiers) + 0.12;
+    for (let k = 0; k < perTier; k++) {
+      const a = (k / perTier) * Math.PI * 2 + t * 0.37 + rnd() * 0.2;
+      e.set(0, -a, -0.35 - rnd() * 0.25); q.setFromEuler(e);   // spread round and droop down
+      sc.set(len * (0.8 + rnd() * 0.35), 1 + rnd() * 0.4, 1 + rnd() * 0.4);
+      pos.set(0, y + rnd() * 0.06, 0);
+      mtx.compose(pos, q, sc); branches.setMatrixAt(n++, mtx);
+    }
+  }
+  branches.castShadow = true; g.add(branches);
   // baubles + lights spiralling round the tree
   for (let i = 0; i < 46; i++) {
     const y = 0.75 + (i / 46) * 2.2, r = 0.88 * (1 - (y - 0.6) / 2.5) + 0.04, a = i * 2.35;

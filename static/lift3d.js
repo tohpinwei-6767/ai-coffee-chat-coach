@@ -12,7 +12,7 @@
  */
 import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
-import { makeAvatar } from "./avatar3d.js";
+import { makeAvatar, preloadAvatars } from "./avatar3d.js";
 const personFor = (c) => (c?.avatar ? makeAvatar(c.avatar) : makeHuman(c?.look || {}));   // realistic avatar if the character has one
 import { christmasTree, wreath, garland, hangingBauble, updateDecor, duskSky, addSway } from "./decor3d.js";
 import { makeMusic } from "./music3d.js";
@@ -207,6 +207,7 @@ function build() {
   cupMesh.add(cup, cupBase, handle, cupLiquid); cupMesh.visible = false; camera.add(cupMesh); plateMesh.rotation.x = 0.35; plateMesh.position.set(0.16, -0.25, -0.42); plateMesh.visible = false; camera.add(plateMesh);
   setArea("lobby");
   setupBloom();
+  setTimeout(() => preloadAvatars(), 300);   // fetch and parse all the people early, in the background
 }
 
 /** Soft glow on bright things (sky, lights, windows) like mid-2000s PC games. Skipped quietly if the add-ons don't load. */
@@ -319,7 +320,6 @@ function buildLobby(g) {
 
   // ---- Christmas decorations ----
   const ltree = christmasTree(K, g, 7.4, -5.2, 1.0);
-  swapIn(g, ltree.userData.cones, "fir_sapling_medium", { fit: "height", scale: 1.05 });
   colliders.push({ minX: 6.5, maxX: 8.3, minZ: -6.1, maxZ: -4.3, id: "tree" });
   wreath(K, g, LOBBY.minX + 0.02, 2.5, -2.5, Math.PI / 2);
   wreath(K, g, LOBBY.minX + 0.02, 2.5, 3.8, Math.PI / 2);
@@ -1028,6 +1028,24 @@ function board() {
 function boardB() {
   state = "ridingB"; rideT = 0; curFloor = 0;
   closeDoors("B"); hint(""); resetButton("B");
+  prepareRoof(false);   // build the party now, while the lift rides up, so the doors open without a stutter
+}
+
+// ---------------- no lag at the rooftop doors ----------------
+// The heavy work (creating the guests, compiling shaders, uploading textures) happens during the ride, out of sight:
+// the guests are set up as soon as you board, then the rooftop is drawn once in each direction into a tiny hidden image.
+let roofPrepared = null, warmQueue = [];
+function prepareRoof(withLiftPerson) {
+  setupRoofPeople(withLiftPerson); roofPrepared = { withLiftPerson };
+  warmQueue = [0, Math.PI / 2, Math.PI, -Math.PI / 2, 0.8, -0.8].map((yaw) => ({ yaw }));
+  try { renderer.compileAsync?.(scene, camera).catch(() => {}); } catch {}
+}
+let warmRT = null, warmCam = null;
+function warmStep() {   // one hidden render per frame, so the ride itself stays smooth
+  const w = warmQueue.shift(); if (!w) return;
+  warmRT ||= new THREE.WebGLRenderTarget(192, 128); warmCam ||= new THREE.PerspectiveCamera(80, 1.5, 0.05, 700);
+  warmCam.position.set(RX, 1.6, 6.5); warmCam.rotation.set(-0.08, w.yaw, 0, "YXZ"); warmCam.updateMatrixWorld();
+  const prev = renderer.getRenderTarget(); renderer.setRenderTarget(warmRT); renderer.render(scene, warmCam); renderer.setRenderTarget(prev);
 }
 
 function fade(text, mid, total = 1800) {
@@ -1055,7 +1073,8 @@ function placeInRoofCar(dx = 0, dz = 0.2, yawOffset = Math.PI, car = 0) {
 
 /** Doors open onto the party. */
 function openOntoRoof(withLiftPerson) {
-  setupRoofPeople(withLiftPerson);
+  if (!roofPrepared || roofPrepared.withLiftPerson !== withLiftPerson) setupRoofPeople(withLiftPerson);
+  roofPrepared = null;
   ding(); roof.lifts[roofCar].doors.target = 1;
   showTitle("Networking Event");
   setTimeout(() => actTip("Walk up to someone and press E to talk"), 3200);
@@ -1326,6 +1345,7 @@ function tick() {
     if (boardT > 1.6) showStartPanel();
   } else if (state === "ridingB") {
     rideT += dt;
+    if (rideT > 0.6) warmStep();
     turnToFace(rideT < 3.9 ? 0 : Math.PI, dt * (rideT < 3.9 ? 0.6 : 1));   // watch the city drop away through the glass, then face the doors
     if (rideT > 1.4) { const f = Math.min(40, Math.floor((rideT - 1.4) * 11)); if (f !== curFloor) { curFloor = f; setDisplay("inB", f >= 40 ? "R" : f || "G", "▲"); } }
     const k = Math.min(1, Math.max(0, (rideT - 1.0) / 4.4)), e = k * k * (3 - 2 * k);
