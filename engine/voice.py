@@ -76,10 +76,11 @@ MAX_DURATION_S = 20 * 60
 #   turn_timeout:   seconds of silence before the agent takes its turn
 #   soft_timeout:   a short filler said while the reply is still being generated (timeout_seconds -1 = off)
 TURN_PROFILES: dict[str, dict] = {
-    "friendly":  {"turn_eagerness": "patient", "turn_timeout": 12, "soft_timeout": (3.0, "Mm, yeah…")},
+    # friendly/formal were "patient"; test 3 showed patient + a noisy room kept the user's turn open for 20–36 s.
+    "friendly":  {"turn_eagerness": "normal",  "turn_timeout": 12, "soft_timeout": (3.0, "Mm, yeah…")},
     "busy":      {"turn_eagerness": "eager",   "turn_timeout": 5,  "soft_timeout": (2.0, "Mm.")},
     "curious":   {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": (2.5, "Ooh, hm…")},
-    "formal":    {"turn_eagerness": "patient", "turn_timeout": 10, "soft_timeout": None},
+    "formal":    {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": None},
     "difficult": {"turn_eagerness": "eager",   "turn_timeout": 6,  "soft_timeout": (2.5, "Hm.")},
 }
 SHARED_TURN = {"turn_eagerness": "normal", "turn_timeout": 10, "soft_timeout": None}
@@ -119,6 +120,19 @@ AGENT_OPENING = {
 }
 
 
+def _llm_settings() -> dict:
+    out = {"llm": config.VOICE_LLM}
+    if config.VOICE_REASONING:
+        out["reasoning_effort"] = config.VOICE_REASONING
+    return out
+
+
+def update_agent(agent_id: str, personality: str | None = None) -> None:
+    """Agent update (free, no conversation): turn-taking + voice LLM settings from this file, without recreating the agent."""
+    _request("PATCH", f"/v1/convai/agents/{urllib.parse.quote(agent_id)}",
+             {"conversation_config": {"turn": _turn_config(personality), "agent": {"prompt": _llm_settings()}}}, timeout=60)
+
+
 def agent_config(voice_id: str | None = None, personality: str | None = None) -> dict:
     """An agent we create once. Per-session prompt/voice are sent as overrides; turn-taking is per agent."""
     tts = {"model_id": "eleven_v4_turbo"}   # Eleven v4 Turbo = expressive mode on (audio tags like [laughs] are performed)
@@ -132,7 +146,7 @@ def agent_config(voice_id: str | None = None, personality: str | None = None) ->
                 "language": "en",
                 "prompt": {
                     "prompt": "You are a professional at a networking event. (Replaced per session.)",
-                    "llm": config.VOICE_LLM,
+                    **_llm_settings(),
                 },
             },
             "tts": tts,

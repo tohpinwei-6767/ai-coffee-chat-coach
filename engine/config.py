@@ -63,6 +63,8 @@ PERSONALITY_KEYS = ("friendly", "busy", "curious", "formal", "difficult")
 ELEVENLABS_AGENT_IDS = {p: _env(f"ELEVENLABS_AGENT_ID_{p.upper()}") for p in PERSONALITY_KEYS}
 # Model ElevenLabs uses to speak as the character (set when the agent is created).
 VOICE_LLM = _env("VOICE_LLM", "claude-sonnet-5-5")
+# Reasoning effort of the voice LLM. "none" = no thinking before speaking (test 3: thinking made replies ~1–1.6 s slower).
+VOICE_REASONING = _env("VOICE_REASONING", "none")
 COACH_VOICE_ID = _env("COACH_VOICE_ID")                             # optional voice for the spoken report card
 SCRIBE_MODEL = _env("SCRIBE_MODEL", "scribe_v2")                    # speech metrics (Scribe)
 
