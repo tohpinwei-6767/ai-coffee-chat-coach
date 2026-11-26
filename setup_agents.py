@@ -8,7 +8,7 @@ Creating agents uses no conversation minutes.
 Run:  .venv/bin/python setup_agents.py              (skips personalities that already have an agent)
       .venv/bin/python setup_agents.py --force      (recreates all five)
       .venv/bin/python setup_agents.py busy friendly (only these)
-      .venv/bin/python setup_agents.py --fix-overrides (re-allow per-session overrides on existing agents; free)
+      .venv/bin/python setup_agents.py --fix-overrides (update existing agents: overrides + {{opening_line}} first message; free)
 """
 import sys
 
@@ -34,9 +34,13 @@ if "--fix-overrides" in sys.argv:
             ok = voice.enable_overrides(agent_id)
         except voice.VoiceError as e:
             print(f"  {p:9} FAILED: {e}"); bad_agents += 1; continue
-        off = [k for k, v in ok.items() if not v]
-        print(f"  {p:9} {agent_id}  overrides allowed: {'all' if not off else 'NOT ' + ', '.join(off)}")
-        bad_agents += bool(off)
+        off = [k for k, v in ok.items() if not v and k != "first_message"]   # first_message: not used (free plan)
+        ag = voice.get_agent(agent_id)["conversation_config"]["agent"]
+        opening_ok = ag.get("first_message") == voice.AGENT_OPENING["first_message"]
+        default = ((ag.get("dynamic_variables") or {}).get("dynamic_variable_placeholders") or {}).get(voice.OPENING_VAR)
+        print(f"  {p:9} {agent_id}  prompt/language/voice overrides: {'allowed' if not off else 'NOT ' + ', '.join(off)}"
+              f" | first message: {ag.get('first_message')!r} (default {default!r})")
+        bad_agents += bool(off) or not opening_ok
     sys.exit(1 if bad_agents else 0)
 
 created, failed = [], []

@@ -113,14 +113,18 @@ def route(method: str, path: str, body: dict) -> dict:
             out["voice"] = voice.conversation_token(agent_id)
             out["voice_agent"] = "personality" if config.ELEVENLABS_AGENT_IDS.get(s.personality) else "shared"
             s.el_agent_id = agent_id
-            # An empty firstMessage makes the ElevenLabs agent wait for the user to speak first (used by the lift).
-            overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "firstMessage": s.first_message, "language": "en"}}
+            # The first line goes in as the {{opening_line}} dynamic variable (first_message overrides aren't
+            # allowed on the ElevenLabs free plan). An empty line is meant to make the agent wait for the user
+            # (lift/event modes). NOT LIVE-TESTED for the empty case.
+            overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "language": "en"}}
             if body.get("voice_id"):
                 overrides["tts"] = {"voiceId": body["voice_id"]}
             out["overrides"], dropped = voice.safe_overrides(agent_id, overrides)
+            out["dynamic_variables"] = {voice.OPENING_VAR: s.first_message}
             if dropped:   # visible label instead of a call that dies after one second
                 out["voice_warning"] = ("This ElevenLabs agent doesn't allow overriding: " + ", ".join(dropped)
                                         + ". The character may sound generic. Fix: .venv/bin/python setup_agents.py --fix-overrides")
+                print(f"  WARNING session {s.id}: agent {agent_id} doesn't allow overriding {', '.join(dropped)}; dropped them.")
         elif s.first_message:
             s.add_line("ai", s.first_message)
         return out

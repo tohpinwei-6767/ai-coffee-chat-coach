@@ -238,7 +238,8 @@ async function startVoice(res) {
   const warn = res.voice_warning ? " ⚠ " + res.voice_warning : "";
   S.conv = await window.ElevenLabsClient.Conversation.startSession({
     ...res.voice,                       // conversationToken + connectionType (or signedUrl)
-    overrides: res.overrides,           // this character's prompt, first line and voice
+    overrides: res.overrides,           // this character's prompt and voice
+    dynamicVariables: res.dynamic_variables,  // opening_line = the character's first line (free-plan safe)
     onConnect: (info) => { saveConversationId(0, info?.conversationId); setStatus((res.first_message ? "Connected — say hello when you're ready." : "Connected — they're on their phone. Your move: say something.") + warn); setOrb("listening"); },
     onDisconnect: (d) => { if (!S.ended) { logEvent("connection_error", "system", d?.message || d?.reason || "disconnected"); finish(d?.reason === "agent" ? "agent_ended" : "disconnected"); } },
     onError: (msg) => { setStatus("Voice error: " + msg); logEvent("connection_error", "system", String(msg)); },

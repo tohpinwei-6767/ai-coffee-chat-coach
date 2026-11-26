@@ -99,14 +99,23 @@ def _analysis_settings() -> dict:
     return el_analysis.platform_settings()
 
 
-# Fields the app sends per session (server.py). ElevenLabs closes the call (1008 "Override for field ...
-# is not allowed by config") if any of them isn't allowed. The docs enable these with an agent UPDATE,
-# so create_agent() sends them on create AND re-applies them with PATCH.
+# Per-session overrides the app sends (server.py). ElevenLabs closes the call (1008 "Override for field ...
+# is not allowed by config") if one isn't allowed. On the FREE plan the first_message override is not
+# available at all (dashboard: "First message overrides are not available on the Free plan"), even though
+# the API still reads it back as true. So we never override first_message: each agent's first message is
+# the dynamic variable {{opening_line}}, and the app passes the line per session in dynamic_variables.
+# This works on every plan. (On a paid plan a first_message override would also work.)
 OVERRIDE_PERMISSIONS = {
     "conversation_config_override": {
-        "agent": {"first_message": True, "language": True, "prompt": {"prompt": True}},
+        "agent": {"language": True, "prompt": {"prompt": True}},
         "tts": {"voice_id": True},
     }
+}
+OPENING_VAR = "opening_line"
+DEFAULT_OPENING = "Hi there."   # placeholder used if a session doesn't send opening_line
+AGENT_OPENING = {
+    "first_message": "{{%s}}" % OPENING_VAR,
+    "dynamic_variables": {"dynamic_variable_placeholders": {OPENING_VAR: DEFAULT_OPENING}},
 }
 
 
@@ -119,7 +128,7 @@ def agent_config(voice_id: str | None = None, personality: str | None = None) ->
         "name": "Rapport – networking character" + (f" ({personality})" if personality else ""),
         "conversation_config": {
             "agent": {
-                "first_message": "Hi there.",
+                **AGENT_OPENING,          # first line comes from the opening_line dynamic variable
                 "language": "en",
                 "prompt": {
                     "prompt": "You are a professional at a networking event. (Replaced per session.)",
@@ -144,9 +153,11 @@ def create_agent(voice_id: str | None = None, personality: str | None = None) ->
 
 
 def enable_overrides(agent_id: str) -> dict:
-    """(Re-)allow the per-session overrides with the documented agent update. Free (no conversation)."""
+    """Agent update (free, no conversation): allow the prompt/language/voice overrides and set the first
+    message to the {{opening_line}} dynamic variable with a default placeholder."""
     _request("PATCH", f"/v1/convai/agents/{urllib.parse.quote(agent_id)}",
-             {"platform_settings": {"overrides": OVERRIDE_PERMISSIONS}}, timeout=60)
+             {"conversation_config": {"agent": AGENT_OPENING},
+              "platform_settings": {"overrides": OVERRIDE_PERMISSIONS}}, timeout=60)
     _ALLOWED.pop(agent_id, None)
     return allowed_overrides(agent_id)
 
@@ -171,13 +182,16 @@ def allowed_overrides(agent_id: str) -> dict:
 
 def safe_overrides(agent_id: str, overrides: dict) -> tuple[dict, list[str]]:
     """Drop any override the agent doesn't allow (sending it would end the call at once).
-    Returns (overrides to send, names of the dropped fields). If the agent can't be read, sends them unchanged."""
+    first_message is ALWAYS dropped (not available on the free plan; the API flag can't be trusted for it),
+    so pass the opening line via dynamic_variables instead. Returns (overrides to send, names of dropped
+    fields other than first_message). If the agent can't be read, the rest is sent unchanged."""
+    agent, tts, dropped = dict(overrides.get("agent") or {}), dict(overrides.get("tts") or {}), []
+    agent.pop("firstMessage", None)
     try:
         ok = allowed_overrides(agent_id)
     except VoiceError:
-        return overrides, []
-    agent, tts, dropped = dict(overrides.get("agent") or {}), dict(overrides.get("tts") or {}), []
-    for key, flag in (("prompt", "prompt"), ("firstMessage", "first_message"), ("language", "language")):
+        ok = {"prompt": True, "language": True, "voice_id": True}
+    for key, flag in (("prompt", "prompt"), ("language", "language")):
         if key in agent and not ok[flag]:
             agent.pop(key); dropped.append(flag)
     if "voiceId" in tts and not ok["voice_id"]:
