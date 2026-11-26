@@ -27,7 +27,7 @@ export function buildRooftop(kit) {
   });
   deckTex.magFilter = THREE.NearestFilter;
   deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping; deckTex.repeat.set(12, 9);
-  const deck = new THREE.Mesh(new THREE.PlaneGeometry(26, 20), new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.85 }));
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(26, 20), kit.photo(new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.85 }), "wood_floor_deck", 9, 7, { normal: 0.8, roughness: 0.8 }));
   deck.rotation.x = -Math.PI / 2; deck.position.set(RX, 0, 0); deck.receiveShadow = true; g.add(deck);
   // edge slab under the deck so the roof looks like a building top
   box(26, 1.2, 20, "#3f3f46", RX, -0.61, 0, g, { cast: false });
@@ -45,8 +45,8 @@ export function buildRooftop(kit) {
   // party (north). Car interiors: x RX±1.25 ±1.0, z 9.38 → 11.58. The cars have glass backs, so the kiosk is open at the back.
   const dark = "#2a3140";
   const LIFT_X = [-1.25, 1.25];
-  box(0.7, 3.1, 2.5, dark, X(-2.6), 1.55, 10.55, g, col("kiosk"));
-  box(0.7, 3.1, 2.5, dark, X(2.6), 1.55, 10.55, g, col("kiosk"));
+  kit.photo(box(0.7, 3.1, 2.5, dark, X(-2.6), 1.55, 10.55, g, col("kiosk")).material, "brushed_concrete", 1, 1.5, { tint: "#7c7f88", normal: 0.6 });
+  kit.photo(box(0.7, 3.1, 2.5, dark, X(2.6), 1.55, 10.55, g, col("kiosk")).material, "brushed_concrete", 1, 1.5, { tint: "#7c7f88", normal: 0.6 });
   box(5.9, 0.45, 2.6, dark, RX, 2.85, 10.55, g, { cast: false });                       // roof slab
   box(4.5, 0.8, 0.12, dark, RX, 2.7, 9.36, g, { cast: false });                         // lintel over both doors
   box(1.3, 2.3, 0.12, "#273244", RX, 1.15, 9.36, g, col("kiosk"));                       // wall between the doors
@@ -76,8 +76,8 @@ export function buildRooftop(kit) {
   wreath(kit, g, RX, 1.85, 9.28, Math.PI);
 
   // bar (west)
-  box(0.9, 1.1, 6, "#3f2a1d", X(-10.2), 0.55, -1, g, col("bar"));
-  box(1.1, 0.06, 6.2, "#d6d3d1", X(-10.2), 1.12, -1, g);
+  kit.photo(box(0.9, 1.1, 6, "#3f2a1d", X(-10.2), 0.55, -1, g, col("bar")).material, "dark_wooden_planks", 1, 3, { tint: "#a08070", normal: 0.6, roughness: 0.5 });
+  kit.photo(box(1.1, 0.06, 6.2, "#d6d3d1", X(-10.2), 1.12, -1, g).material, "marble_tiles", 0.5, 3, { normal: 0.2, roughness: 0.15 });
   box(0.4, 2.2, 6.4, "#27272a", X(-11.9), 1.1, -1, g, col("barback"));
   for (let i = 0; i < 18; i++) {
     const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.3, 6), m(["#16a34a", "#b45309", "#1d4ed8", "#be123c", "#e5e7eb"][i % 5], { metalness: 0.2, roughness: 0.2 }));
@@ -100,7 +100,7 @@ export function buildRooftop(kit) {
 
   // food counter (north): a chef carving a roast turkey
   const FX = X(1.6), FZ = -7.4;
-  box(3.0, 0.92, 0.8, "#5a3a24", FX, 0.46, FZ, g, col("food"));
+  kit.photo(box(3.0, 0.92, 0.8, "#5a3a24", FX, 0.46, FZ, g, col("food")).material, "wood_table_001", 2, 1, { tint: "#8a6a55", normal: 0.5, roughness: 0.5 });
   box(3.2, 0.06, 0.95, "#e7e2d8", FX, 0.95, FZ, g);
   textPlane(1.8, 0.32, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.55}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("CARVERY", w / 2, h / 2); }, g, FX, 0.6, FZ + 0.41, 0);
   box(0.9, 0.04, 0.5, "#8b5a2b", FX, 1.0, FZ, g);                                                  // carving board
@@ -122,7 +122,7 @@ export function buildRooftop(kit) {
 
   // glazed ham station, next to the turkey
   const HX = X(4.7);
-  box(1.7, 0.92, 0.8, "#5a3a24", HX, 0.46, FZ, g, col("food"));
+  kit.photo(box(1.7, 0.92, 0.8, "#5a3a24", HX, 0.46, FZ, g, col("food")).material, "wood_table_001", 1.2, 1, { tint: "#8a6a55", normal: 0.5, roughness: 0.5 });
   box(1.85, 0.06, 0.95, "#e7e2d8", HX, 0.95, FZ, g);
   textPlane(1.5, 0.3, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("GLAZED HAM", w / 2, h / 2); }, g, HX, 0.6, FZ + 0.41, 0);
   box(0.8, 0.04, 0.5, "#8b5a2b", HX, 1.0, FZ, g);
@@ -145,7 +145,7 @@ export function buildRooftop(kit) {
   // a second lounge: two sofas facing each other over a low table (you can sit here)
   const LX = X(-5.5), LZ = -4.6, seats = [];
   [[-1, LZ - 1.0, Math.PI], [1, LZ + 1.0, 0]].forEach(([sd, z, playerYaw]) => {
-    box(2.2, 0.45, 0.8, "#6b2a2a", LX, 0.225, z, g, col("sofa"));
+    kit.photo(box(2.2, 0.45, 0.8, "#6b2a2a", LX, 0.225, z, g, col("sofa")).material, "velour_velvet", 2, 1, { tint: "#b04848", normal: 0.7, roughness: 0.95 });
     box(2.2, 0.5, 0.22, "#4a1d1d", LX, 0.7, z + sd * 0.38, g);   // backrest on the far side from the table
     box(0.2, 0.62, 0.8, "#4a1d1d", LX - 1.1, 0.31, z, g); box(0.2, 0.62, 0.8, "#4a1d1d", LX + 1.1, 0.31, z, g);
     [-0.5, 0.5].forEach((dx) => {
@@ -215,9 +215,9 @@ export function buildRooftop(kit) {
   textPlane(2.2, 0.4, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `600 ${h * 0.5}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("☕  CAFÉ CORNER", w / 2, h / 2); }, g, X(-7.2), 0.03, 3.4, 0).rotation.x = -Math.PI / 2;
 
   // lounge (south-east) with a fire pit
-  box(3.2, 0.45, 0.9, "#334155", X(7.5), 0.225, 7.9, g, col("sofa"));
+  kit.photo(box(3.2, 0.45, 0.9, "#334155", X(7.5), 0.225, 7.9, g, col("sofa")).material, "velour_velvet", 3, 1, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
   box(3.2, 0.5, 0.25, "#1e293b", X(7.5), 0.7, 8.25, g);
-  box(0.9, 0.45, 2.6, "#334155", X(10.6), 0.225, 5.6, g, col("sofa"));
+  kit.photo(box(0.9, 0.45, 2.6, "#334155", X(10.6), 0.225, 5.6, g, col("sofa")).material, "velour_velvet", 1, 3, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
   box(0.25, 0.5, 2.6, "#1e293b", X(10.95), 0.7, 5.6, g);
   const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.4, 12), m("#57534e")); pit.position.set(X(7.5), 0.2, 5.6); g.add(pit);
   kit.colliders.push({ minX: X(7.5) - 0.75, maxX: X(7.5) + 0.75, minZ: 5.6 - 0.75, maxZ: 5.6 + 0.75, id: "roof:pit" });
@@ -270,8 +270,8 @@ export function buildRooftop(kit) {
 
   // surroundings: night sky, a New York-style skyline far below, and a Marina Bay Sands-style landmark across the bay (north)
   duskSky(kit, g, RX, 0);
-  const skyline = skylineRing(kit, g, RX, 0, { inner: 48, outer: 165, groundY: -100, count: 150, dusk: true, gapAngle: -Math.PI / 2, gapWidth: 0.42 });
-  const bay = marinaBay(kit, g, RX + 10, -100, -118, { scale: 1.2 });   // its deck rises well above our rooftop
+  const skyline = skylineRing(kit, g, RX, 0, { inner: 48, outer: 165, groundY: -100, count: 150, dusk: true, gapAngle: -Math.PI / 2, gapWidth: 0.85 });
+  const bay = marinaBay(kit, g, RX - 25, -100, -235, { scale: 1.0, ry: 0.55 });   // far across the bay   // seen three-quarters on, like the classic view across the bay
 
 
   return {

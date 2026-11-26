@@ -14,6 +14,7 @@ import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
 import { christmasTree, wreath, garland, hangingBauble, updateDecor, duskSky, addSway } from "./decor3d.js";
 import { makeMusic } from "./music3d.js";
+import { photo, setAnisotropy } from "./textures3d.js";
 import { buildRooftop, RX, ROOF } from "./rooftop3d.js";
 import { makeCrowd } from "./crowd3d.js";
 
@@ -26,9 +27,10 @@ const RIDE_S = 120;                          // elevator ride = pitch length
 const FLOOR_H = 3.6;
 const C = { wall: "#efece6", steel: "#aab2bb", dark: "#1f2937", wood: "#a47148" };
 const WALKABLE = ["lobby", "calling", "open", "callingB", "openB", "roam", "lobbyArrive", "roofArrive", "roofOpen", "roofCalling", "seated"];
-const RETRO_W = 1600;                          // internal render width: sharper, mid-2000s PC-game look (pixels only just visible)
+const MAX_PIXEL_RATIO = 1.5;                    // sharp but light enough for a typical laptop (full res on normal screens, capped on Retina)
+const RUN = 1.9;                                // double-tap W to run: speed multiplier
 const CLOUD = "#a99cc0";                        // the lift "goes through the (dusk) clouds" between lobby and rooftop
-const DUSK = { bg: "#2a2140", fog: "#3b2f55" };  // one evening sky for the whole tower: lobby street, lift windows, rooftop
+const DUSK = { bg: "#14204a", fog: "#2b305e" };  // one evening sky for the whole tower: lobby street, lift windows, rooftop
 const HEAR = { full: 2.5, silent: 5 };          // voices: full volume within ~2.5 m, fading out, silent beyond 5 m
 const CZ_B = -7 - 0.3 - 2.2 / 2;               // centre z of the lobby's right-hand lift car
 
@@ -47,7 +49,7 @@ let callT = 0, boardT = 0, arriveT = 0, rideT = 0, openT = 0, curFloor = 12, tar
 let enterAt = 0, hudTimer = null, lastPitchId = null, sayInfo = null, drinkMesh = null, waitress = null, loungeGuests = [], outcome = null;
 let textSpeakUntil = 0, lastUserAt = 0, glanceUntil = 0, cafePending = 0, cafeDone = false, hovered = null;
 let seat = null, held = null, drinkAnim = null, putCups = [], roofCar = 0, fogAnim = null, liquid = null, actTimer = null;
-let plateMesh = null, food = null, composer = null, intro = null;
+let plateMesh = null, food = null, composer = null, intro = null, running = false, lastWDown = 0;
 let litter = [], cleaner = null, rover = null, foodSlices = [], machineMsgUntil = 0;
 const music = makeMusic();
 let musicOn = (() => { try { return localStorage.getItem("rapport.music") !== "off"; } catch { return true; } })();
@@ -58,7 +60,7 @@ const raycaster = new THREE.Raycaster();
 const UI = {};
 
 // ---------------- helpers ----------------
-const m = (color, o = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.8, ...o });
+const m = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...o });
 function box(w, h, d, color, x, y, z, parent, o = {}) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), o.material || m(color, o.mat));
   b.position.set(x, y, z); b.castShadow = o.cast ?? true; b.receiveShadow = true;
@@ -126,7 +128,7 @@ function plant(g, x, z) {
   if (x > 100) addSway(bush, 0.07, 1.3);   // outdoors on the roof: moves in the breeze (indoor plants stay still)
 }
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-const kit = () => ({ box, m, canvasTex, textPlane, plant, mulberry, colliders, scene, metal });
+const kit = () => ({ box, m, canvasTex, textPlane, plant, mulberry, colliders, scene, metal, photo });
 function ding() {
   try {
     const ctx = ding.ctx || (ding.ctx = new (window.AudioContext || window.webkitAudioContext)());
@@ -146,13 +148,15 @@ const firstName = (c) => c.profile.preferred_name || c.profile.full_name.split("
 // ---------------- building the world ----------------
 function build() {
   renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.domElement.classList.add("retro3d");     // low internal resolution + colour grade (see style.css)
+  renderer.domElement.classList.add("real3d");      // light colour grade (see style.css)
+  setAnisotropy(renderer.capabilities.getMaxAnisotropy());
   makeTextures();
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  sun?.shadow?.mapSize?.set(2048, 2048);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
+  camera = new THREE.PerspectiveCamera(70, 1, 0.05, 700);
   camera.rotation.order = "YXZ";
   clock = new THREE.Clock();
 
@@ -172,7 +176,7 @@ function build() {
   buildLifts();
   roof = buildRooftop(kit());
   roof.lifts.forEach((L, i) => { L.doors.roof = true; const car = buildLiftCar(scene, "inR" + i); car.position.set(L.cx, 0, roof.carZ); car.rotation.y = Math.PI; });
-  roof.group.traverse((o) => { if (o.geometry?.parameters?.radius === 170) roof.dome = o; });
+  roof.group.traverse((o) => { if (o.geometry?.parameters?.radius === 300) roof.dome = o; });
   buildRoofExtras();
   // the drink you hold after visiting the bar (attached to your view)
   drinkMesh = new THREE.Group();
@@ -193,13 +197,20 @@ function build() {
 
 /** Soft glow on bright things (sky, lights, windows) like mid-2000s PC games. Skipped quietly if the add-ons don't load. */
 async function setupBloom() {
+  // soft reflections on metal, glass, marble and polished wood (a generated room light-probe, no download)
+  try {
+    const { RoomEnvironment } = await import("https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/environments/RoomEnvironment.js");
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.35;
+  } catch (e) { console.info("Reflections off:", e.message); }
   try {
     const base = "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/postprocessing/";
     const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all(
       ["EffectComposer.js", "RenderPass.js", "UnrealBloomPass.js", "OutputPass.js"].map((f) => import(base + f)));
     const c = new EffectComposer(renderer);
     c.addPass(new RenderPass(scene, camera));
-    c.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.26, 0.45, 0.9));
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.18, 0.4, 0.92));
     c.addPass(new OutputPass());
     composer = c; resize();
   } catch (e) { console.info("Bloom off:", e.message); }
@@ -215,7 +226,7 @@ function setArea(a) {
     sun.color.set("#ffc79a"); sun.intensity = 1.25; sun.position.set(6, 9, 10); sun.target.position.set(0, 0, 0);
     renderer.toneMappingExposure = 1.1;
   } else {
-    scene.background = new THREE.Color("#2a2140"); scene.fog = new THREE.Fog("#3b2f55", 30, 260);
+    scene.background = new THREE.Color(DUSK.bg); scene.fog = new THREE.Fog(DUSK.fog, 60, 360);   // thin haze, so the bay stays clear
     hemi.color.set("#c7c9ff"); hemi.groundColor.set("#6b4a3a"); hemi.intensity = 1.0;
     sun.color.set("#ffc29a"); sun.intensity = 1.1; sun.position.set(RX - 14, 8, 5); sun.target.position.set(RX, 0, 0);
     renderer.toneMappingExposure = 1.3;
@@ -224,20 +235,25 @@ function setArea(a) {
 
 function buildShell() {
   const { minX, maxX, minZ, maxZ, h } = LOBBY, W = maxX - minX, D = maxZ - minZ;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), texMat("marble", 256, 256, W / 2.4, D / 2.4, { roughness: 0.25, metalness: 0.08 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), photo(texMat("marble", 256, 256, W / 2.4, D / 2.4, { roughness: 0.2, metalness: 0.05 }), "marble_01", W / 4, D / 4, { normal: 0.3, roughness: 0.15 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), texMat("ceiling", 64, 64, W / 1.2, D / 1.2, { emissive: "#8f8c84", emissiveMap: null }));
   ceil.rotation.x = Math.PI / 2; ceil.position.y = h; scene.add(ceil);
   for (let x = -6; x <= 6; x += 4) for (let z = -4; z <= 4; z += 4)
     box(1.6, 0.04, 0.5, "#ffffff", x, h - 0.03, z, scene, { cast: false, material: new THREE.MeshBasicMaterial({ color: "#fffdf5" }) });
-  box(0.2, h, D, C.wall, minX - 0.1, h / 2, 0, scene, { collide: "wallW", material: texMat("wall", 256, 256, D / 4, 1) });
-  box(0.2, h, D, C.wall, maxX + 0.1, h / 2, 0, scene, { collide: "wallE", material: texMat("wall", 256, 256, D / 4, 1) });
+  box(0.2, h, D, C.wall, minX - 0.1, h / 2, 0, scene, { collide: "wallW", material: photo(texMat("wall", 256, 256, D / 4, 1), "beige_wall_001", D / 3, h / 3, { normal: 0.5, roughness: 0.9 }) });
+  box(0.2, h, D, C.wall, maxX + 0.1, h / 2, 0, scene, { collide: "wallE", material: photo(texMat("wall", 256, 256, D / 4, 1), "beige_wall_001", D / 3, h / 3, { normal: 0.5, roughness: 0.9 }) });
+  // dark wood panelling along the lower walls, with a rail on top
+  [[minX + 0.02, 1], [maxX - 0.02, -1]].forEach(([wx, sd]) => {
+    box(0.04, 1.1, D, "#5b3a22", wx, 0.55, 0, scene, { cast: false, material: photo(m("#5b3a22", { roughness: 0.5 }), "dark_wooden_planks", D / 2.5, 0.5, { normal: 0.6, roughness: 0.45, rotate: Math.PI / 2 }) });
+    box(0.06, 0.06, D, "#7a5233", wx + sd * 0.02, 1.12, 0, scene, { cast: false, mat: { roughness: 0.4 } });
+  });
   colliders.push({ minX, maxX, minZ: maxZ, maxZ: maxZ + 0.3, id: "glass" });
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, h), new THREE.MeshStandardMaterial({ color: "#bcd7ef", transparent: true, opacity: 0.3, roughness: 0.5, metalness: 0.0 }));
   glass.position.set(0, h / 2, maxZ); glass.rotation.y = Math.PI; scene.add(glass);
   for (let x = minX; x <= maxX; x += 2) box(0.08, h, 0.12, C.dark, x, h / 2, maxZ, scene, { cast: false });
   box(W, 0.1, 0.14, C.dark, 0, 2.6, maxZ, scene, { cast: false });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), m("#2c2f3a")); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.01, maxZ + 15); scene.add(ground); // street
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), photo(m("#2c2f3a"), "asphalt_02", 20, 8, { normal: 0.6, roughness: 0.95 })); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.01, maxZ + 15); scene.add(ground); // street
   const rnd = mulberry(7);
   for (let i = 0; i < 18; i++) {
     const b = box(3 + rnd() * 3, 8 + rnd() * 20, 3 + rnd() * 3, ["#3a3f55", "#454a63", "#30344a"][i % 3], -30 + i * 3.6, 0, maxZ + 18 + rnd() * 8, scene, { cast: false, mat: { emissive: "#2a1f3a", emissiveIntensity: 0.6 } });
@@ -258,7 +274,7 @@ function buildLobby(g) {
   // waiting area (west)
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), m("#b91c1c")); rug.rotation.x = -Math.PI / 2; rug.position.set(-6, 0.005, 1.5); g.add(rug);
   [[-6, 0.3, 0, 2.4, 0.9], [-7.9, 0.3, 1.5, 0.9, 2.4]].forEach(([x, y, z, w, d]) => {
-    box(w, 0.45, d, "#334155", x, 0.225, z, g, { collide: "sofa" });
+    const sofa = box(w, 0.45, d, "#334155", x, 0.225, z, g, { collide: "sofa" }); photo(sofa.material, "velour_velvet", w, d, { tint: "#7d93b5", normal: 0.7, roughness: 0.95 });
     box(w > d ? w : 0.25, 0.5, w > d ? 0.25 : d, "#1e293b", w > d ? x : x - 0.33, 0.7, w > d ? z - 0.33 : z, g);
   });
   box(1.2, 0.4, 0.7, C.wood, -6, 0.2, 1.7, g, { collide: "table" });
@@ -315,8 +331,8 @@ function buildCar(cx, glass) {
   const cz = z - 0.3 - CAR.d / 2, backZ = cz - CAR.d / 2;
   box(CAR.w, 0.05, CAR.d, "#6b5b4b", cx, 0.025, cz, car, { cast: false, material: texMat("carpet", 64, 64, 2, 2) });
   box(CAR.w, 0.05, CAR.d, "#e5e7eb", cx, CAR.h, cz, car, { cast: false });
-  box(0.06, CAR.h, CAR.d, "#c9ced4", cx - CAR.w / 2, CAR.h / 2, cz, car, { collide: "car", material: texMat("woodPanel", 64, 128, 2, 1) });
-  box(0.06, CAR.h, CAR.d, "#c9ced4", cx + CAR.w / 2, CAR.h / 2, cz, car, { collide: "car", material: texMat("woodPanel", 64, 128, 2, 1) });
+  box(0.06, CAR.h, CAR.d, "#c9ced4", cx - CAR.w / 2, CAR.h / 2, cz, car, { collide: "car", material: photo(texMat("woodPanel", 64, 128, 2, 1), "wood_table_001", 1.5, 2, { normal: 0.5, roughness: 0.4 }) });
+  box(0.06, CAR.h, CAR.d, "#c9ced4", cx + CAR.w / 2, CAR.h / 2, cz, car, { collide: "car", material: photo(texMat("woodPanel", 64, 128, 2, 1), "wood_table_001", 1.5, 2, { normal: 0.5, roughness: 0.4 }) });
   if (glass) {
     const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(CAR.w - 0.12, CAR.h - 0.5),
       new THREE.MeshStandardMaterial({ color: "#cfe8ff", transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false }));
@@ -344,8 +360,8 @@ function buildLiftCar(parent, displayKey) {
   const hd = CAR.d / 2;
   box(CAR.w, 0.05, CAR.d, "#6b5b4b", 0, 0.025, 0, g, { cast: false, material: texMat("carpet", 64, 64, 2, 2) });
   box(CAR.w, 0.05, CAR.d, "#e5e7eb", 0, CAR.h, 0, g, { cast: false });
-  box(0.06, CAR.h, CAR.d, "#c9ced4", -CAR.w / 2, CAR.h / 2, 0, g, { material: texMat("woodPanel", 64, 128, 2, 1) });
-  box(0.06, CAR.h, CAR.d, "#c9ced4", CAR.w / 2, CAR.h / 2, 0, g, { material: texMat("woodPanel", 64, 128, 2, 1) });
+  box(0.06, CAR.h, CAR.d, "#c9ced4", -CAR.w / 2, CAR.h / 2, 0, g, { material: photo(texMat("woodPanel", 64, 128, 2, 1), "wood_table_001", 1.5, 2, { normal: 0.5, roughness: 0.4 }) });
+  box(0.06, CAR.h, CAR.d, "#c9ced4", CAR.w / 2, CAR.h / 2, 0, g, { material: photo(texMat("woodPanel", 64, 128, 2, 1), "wood_table_001", 1.5, 2, { normal: 0.5, roughness: 0.4 }) });
   const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(CAR.w - 0.12, CAR.h - 0.5),
     new THREE.MeshStandardMaterial({ color: "#cfe8ff", transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false }));
   glassPane.position.set(0, 0.35 + (CAR.h - 0.5) / 2, -hd); g.add(glassPane);
@@ -365,7 +381,11 @@ function buildLiftCar(parent, displayKey) {
 function buildLifts() {
   const z = LOBBY.minZ, h = LOBBY.h;
   const segs = [[LOBBY.minX, LIFT_A - DOOR_W / 2], [LIFT_A + DOOR_W / 2, LIFT_B - DOOR_W / 2], [LIFT_B + DOOR_W / 2, LOBBY.maxX]];
-  segs.forEach(([a, b], i) => box(b - a, h, 0.3, C.wall, (a + b) / 2, h / 2, z - 0.15, scene, { collide: "north" + i, material: texMat("wall", 256, 256, (b - a) / 4, 1) }));
+  segs.forEach(([a, b], i) => {
+    box(b - a, h, 0.3, C.wall, (a + b) / 2, h / 2, z - 0.15, scene, { collide: "north" + i, material: photo(texMat("wall", 256, 256, (b - a) / 4, 1), "beige_wall_001", (b - a) / 3, h / 3, { normal: 0.5, roughness: 0.9 }) });
+    box(b - a, 1.1, 0.04, "#5b3a22", (a + b) / 2, 0.55, z + 0.02, scene, { cast: false, material: photo(m("#5b3a22", { roughness: 0.5 }), "dark_wooden_planks", (b - a) / 2.5, 0.5, { normal: 0.6, roughness: 0.45 }) });
+    box(b - a, 0.06, 0.06, "#7a5233", (a + b) / 2, 1.12, z + 0.04, scene, { cast: false, mat: { roughness: 0.4 } });
+  });
   [LIFT_A, LIFT_B].forEach((cx) => box(DOOR_W, h - DOOR_H, 0.3, "#ebe4d6", cx, DOOR_H + (h - DOOR_H) / 2, z - 0.15, scene));
   [LIFT_A, LIFT_B].forEach((cx) => {
     const st = { mat: { metalness: 0.6, roughness: 0.35 } };
@@ -796,12 +816,12 @@ function movePlayer(dt) {
   if (keys.has("KeyD") || keys.has("ArrowRight")) s += 1;
   if (keys.has("KeyA") || keys.has("ArrowLeft")) s -= 1;
   if (f || s) {
-    const len = Math.hypot(f, s), sp = SPEED * dt / len;
+    const len = Math.hypot(f, s), sp = SPEED * (running && f > 0 ? RUN : 1) * dt / len;
     const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
     const dx = (-sin * f + cos * s) * sp, dz = (-cos * f - sin * s) * sp;
     if (!collides(player.x + dx, player.z)) player.x += dx;
     if (!collides(player.x, player.z + dz)) player.z += dz;
-    player.bob += dt * 9;
+    player.bob += dt * (running && f > 0 ? 13 : 9);
   } else player.bob *= 0.9;
   if (state === "open" && player.z < LOBBY.minZ - 0.45 && Math.abs(player.x - LIFT_A) < CAR.w / 2) board();
   if (state === "openB" && player.z < LOBBY.minZ - 0.45 && Math.abs(player.x - LIFT_B) < CAR.w / 2) boardB();
@@ -1109,7 +1129,8 @@ function tick() {
   requestAnimationFrame(tick);
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); return; }
-  music.setVolume(!musicOn ? 0 : area !== "lobby" ? 0 : S.screen === "live" ? 0.35 : 1, 1.5);   // café music in the lobby (quieter while you talk)
+  // café music: normal in the lobby, very soft at the rooftop party, softer still while you're talking to someone
+  music.setVolume(!musicOn ? 0 : area === "lobby" ? (S.screen === "live" ? 0.35 : 1) : (S.screen === "live" || state === "roofReady" ? 0.07 : 0.16), 1.5);
   movePlayer(dt);
   updateDecor(t); updateFog(dt); updateDrink(dt); updateCups(dt);
   const now = performance.now();
@@ -1338,7 +1359,7 @@ function mount(parent) {
 function resize() {
   const p = renderer.domElement.parentElement; if (!p) return;
   const w = p.clientWidth, h = p.clientHeight; if (!w || !h) return;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, RETRO_W / w));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.setSize(w, h, false); renderer.domElement.style.width = "100%"; renderer.domElement.style.height = "100%";
   if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -1385,6 +1406,11 @@ function onKey(e, down) {
   if (down) keys.add(e.code); else keys.delete(e.code);
   if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
   if (down && e.code === "KeyE") interact();
+  // double-tap W to run; let go of W and you're back to walking
+  if (e.code === "KeyW" || e.code === "ArrowUp") {
+    if (down && !e.repeat) { const now = performance.now(); running = now - lastWDown < 320; lastWDown = now; }
+    if (!down) running = false;
+  }
 }
 
 // ---------------- the in-game phone: "Who's in the office today" ----------------
@@ -1537,7 +1563,7 @@ window.Lift3D = {
   _litter: () => ({ cups: putCups.map((c) => ({ done: c.done, floor: c.floor, y: +c.cup.position.y.toFixed(3), ty: c.ty })), n: litter.length, cleaner: cleaner?.mode, items: litter.map((l) => ({ floor: l.floor, taken: !!l.taken })) }),
   _people: () => roofPeople.map((p) => ({ id: p.c.id, x: +p.h.root.position.x.toFixed(2), z: +p.h.root.position.z.toFixed(2), group: p.group, knows: (p.c.connections || []).map((k) => k.id) })),
   _held: () => held && { ...held },
-  _debug: () => ({ state, area, hovered, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,
+  _debug: () => ({ state, area, running, hovered, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,
     roof: roofPeople.map((p) => p.c.id), focus: focusChar?.id, sitting: focus?.state.sitting,
     phone: npc?.state.phoneOut, speaking: npc?.state.speaking, lookAt: !!npc?.state.lookAt, holdDoor: npc?.state.holdDoor }),
   _teleport: (x, z, yaw = 0, pitch = 0) => { player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; },

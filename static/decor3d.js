@@ -208,7 +208,7 @@ export function skylineRing(kit, parent, cx, cz, { inner = 22, outer = 130, grou
   for (let i = 0; i < count; i++) {
     const a = rnd() * Math.PI * 2, d = inner + rnd() * (outer - inner);
     const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, kind = rnd();
-    if (gapAngle !== null) { const da = Math.atan2(Math.sin(a - gapAngle), Math.cos(a - gapAngle)); if (Math.abs(da) < gapWidth && d > inner + 20) continue; }
+    if (gapAngle !== null) { const da = Math.atan2(Math.sin(a - gapAngle), Math.cos(a - gapAngle)); if (Math.abs(da) < gapWidth) continue; }   // keep the view of the landmark clear
     if (kind < 0.22) {                      // Art Deco setback tower: tiers shrink, stepped crown, mast
       let w = 14 + rnd() * 8, dep = 12 + rnd() * 8, y = groundY;
       const tiers = 3 + Math.floor(rnd() * 2);
@@ -266,44 +266,73 @@ export function skylineRing(kit, parent, cx, cz, { inner = 22, outer = 130, grou
   };
 }
 
-/** Marina Bay Sands-style landmark far across the bay: three slab towers on splayed legs, joined by a long
- *  "boat" deck on top that overhangs at one end, lit up at night, standing at the edge of dark water. */
+/** Marina Bay Sands-style landmark across the bay, modelled on the real thing at dusk:
+ *  three dark towers covered in warm amber windows, each standing on two legs (one straight, one curving out at the base),
+ *  joined on top by the long "boat" SkyPark (with trees on it) that overhangs past the last tower, gardens and still
+ *  water at the foot with a faint reflection. Lit softly, not glowing. Returns { update(t) }. */
 export function marinaBay(kit, parent, x, groundY, z, { scale = 1, ry = 0 } = {}) {
   const g = new THREE.Group(); g.position.set(x, groundY, z); g.rotation.y = ry; g.scale.setScalar(scale); parent.add(g);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(120, 24), new THREE.MeshStandardMaterial({ color: "#0e1a33", roughness: 0.15, metalness: 0.5 }));
-  water.rotation.x = -Math.PI / 2; water.position.set(0, 0.3, 45); g.add(water);
-  const winTex = kit.canvasTex(64, 256, (c, w, h) => {
-    c.fillStyle = "#9aa3b5"; c.fillRect(0, 0, w, h);
-    for (let y = 2; y < h; y += 6) for (let xx = 2; xx < w; xx += 5) { c.fillStyle = Math.random() < 0.55 ? "#fde8b0" : "#4b5568"; c.fillRect(xx, y, 3, 3); }
+  // window texture: dark bronze glass, rows of small warm windows (most lit, some dim), thin floor lines
+  const winTex = kit.canvasTex(128, 512, (c, w, h) => {
+    c.fillStyle = "#150d08"; c.fillRect(0, 0, w, h);
+    for (let y = 1; y < h; y += 4) {
+      c.fillStyle = "#3a2618"; c.fillRect(0, y + 3, w, 1);
+      for (let xx = 1; xx < w; xx += 3) {
+        const r = Math.random();
+        c.fillStyle = r < 0.5 ? (Math.random() < 0.8 ? "#ffa84a" : "#ffd08a") : r < 0.7 ? "#5a3418" : "#1c120b";
+        c.fillRect(xx, y, 2, 2);
+      }
+    }
   });
-  winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping; winTex.repeat.set(3, 6);
-  const towerMat = new THREE.MeshStandardMaterial({ color: "#b8c0cc", map: winTex, emissive: "#ffffff", emissiveMap: winTex, emissiveIntensity: 0.55, roughness: 0.5 });
-  const H = 120, W = 22, legT = 5;
-  [-50, 0, 50].forEach((tx) => {
-    // two legs: one straight, one leaning outward, meeting at the top (the famous splayed shape)
-    const a = new THREE.Mesh(new THREE.BoxGeometry(W, H, legT), towerMat); a.position.set(tx, H / 2, -legT * 0.6); g.add(a);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(W, H * 1.02, legT), towerMat); b.position.set(tx, H / 2, legT * 0.6 + 6); b.rotation.x = -0.1; g.add(b);
-    const core = new THREE.Mesh(new THREE.BoxGeometry(W * 0.96, H * 0.35, 7), towerMat); core.position.set(tx, H * 0.82, 3); g.add(core);
+  winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping;
+  const faceMat = (rx, ry2) => { const t = winTex.clone(); t.repeat.set(rx, ry2); t.needsUpdate = true;
+    return new THREE.MeshStandardMaterial({ color: "#3b2a20", map: t, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: 0.8, roughness: 0.55, metalness: 0.2 }); };
+  const edgeMat = new THREE.MeshStandardMaterial({ color: "#7a4c30", emissive: "#8a4a22", emissiveIntensity: 0.35, roughness: 0.6 });   // up-lit tower edges
+  const H = 150, W = 26, SL = 30;             // tower height, width (along the row), slices per leg
+  const towerMats = [];
+  const leg = (tx, zIn, zOut) => {            // a leg built from horizontal slices whose depth follows the curve
+    for (let k = 0; k < SL; k++) {
+      const y0 = (k / SL) * H, y1 = ((k + 1) / SL) * H, ym = (y0 + y1) / 2;
+      const a = zIn(ym), b = zOut(ym), d = Math.max(1, b - a);
+      const front = faceMat(W / 6, (y1 - y0) / 9); towerMats.push(front);
+      const mats = [edgeMat, edgeMat, edgeMat, edgeMat, front, front];
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(W, y1 - y0 + 0.05, d), mats);
+      slab.position.set(tx, ym, (a + b) / 2); g.add(slab);
+    }
+  };
+  const ease = (y) => { const s = Math.min(1, y / (H * 0.62)); return 1 - (1 - s) * (1 - s); };   // curve flattens out by 62% height
+  [-62, 0, 62].forEach((tx) => {
+    leg(tx, () => -9, () => 0);                                                     // straight leg
+    leg(tx, (y) => 16 - 13 * ease(y), (y) => 30 - 17 * ease(y));                    // curved leg, flared at the base
   });
-  // the SkyPark "boat": a long deck across all three towers, overhanging past the last one
-  const deckMat = new THREE.MeshStandardMaterial({ color: "#cfd6df", roughness: 0.5 });
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(175, 5, 16), deckMat); deck.position.set(14, H + 4.5, 3); g.add(deck);
-  const hull = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 175, 16, 1, false, Math.PI, Math.PI), deckMat);
-  hull.rotation.z = Math.PI / 2; hull.scale.set(1, 1, 0.45); hull.position.set(14, H + 2, 3); g.add(hull);
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(176, 0.8, 16.4), new THREE.MeshBasicMaterial({ color: "#9cc4ff" })); glow.position.set(14, H + 7.2, 3); g.add(glow);
-  for (let i = 0; i < 30; i++) { const tr = new THREE.Mesh(new THREE.SphereGeometry(1.4, 6, 4), new THREE.MeshStandardMaterial({ color: "#2f5d3a" })); tr.position.set(-70 + i * 5.6, H + 8.3, 3 + (i % 2 ? 4 : -4)); g.add(tr); }
-  // night lighting: a slowly shifting wash on the towers
-  return { update(t) { towerMat.emissiveIntensity = 0.5 + 0.12 * Math.sin(t * 0.4); glow.material.color.setHSL(0.6 + 0.08 * Math.sin(t * 0.25), 0.8, 0.75); } };
+  // SkyPark "boat": a long, thin deck with a rounded overhanging bow; trees silhouetted on top; soft warm edge light
+  const deckMat = new THREE.MeshStandardMaterial({ color: "#4e463f", roughness: 0.7 });
+  const L = 250, D = 30, cxDeck = 22;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(L, 3.5, D), deckMat); deck.position.set(cxDeck, H + 3.5, 1); g.add(deck);
+  const bow = new THREE.Mesh(new THREE.CylinderGeometry(D / 2, D / 2, 5, 24, 1, false, -Math.PI / 2, Math.PI), deckMat); bow.position.set(cxDeck + L / 2, H + 4, 1); g.add(bow);
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(D / 2, D / 2, L, 20, 1, false, Math.PI, Math.PI), deckMat);
+  hull.rotation.z = Math.PI / 2; hull.scale.set(0.28, 1, 1); hull.position.set(cxDeck, H + 1.6, 1); g.add(hull);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(L, 0.7, D + 0.4), new THREE.MeshStandardMaterial({ color: "#f3c98b", emissive: "#e0a15a", emissiveIntensity: 0.6 })); rim.position.set(cxDeck, H + 6.6, 1); g.add(rim);
+  const treeMat = new THREE.MeshStandardMaterial({ color: "#0d1a14", roughness: 1 });
+  for (let i = 0; i < 44; i++) { const tr = new THREE.Mesh(new THREE.IcosahedronGeometry(2 + Math.random() * 1.4, 0), treeMat); tr.position.set(cxDeck - L / 2 + 8 + i * 5.4, H + 8.6 + Math.random(), 1 + (Math.random() - 0.5) * 22); g.add(tr); }
+  // gardens and still water at the foot, with a faint upside-down reflection of the towers
+  const water = new THREE.Mesh(new THREE.CircleGeometry(170, 32), new THREE.MeshStandardMaterial({ color: "#0b1424", roughness: 0.08, metalness: 0.6 }));
+  water.rotation.x = -Math.PI / 2; water.position.set(0, 0.4, 80); g.add(water);
+  for (let i = 0; i < 60; i++) { const tr = new THREE.Mesh(new THREE.IcosahedronGeometry(3 + Math.random() * 3, 0), treeMat); tr.position.set(-110 + Math.random() * 230, 3, 38 + Math.random() * 10); g.add(tr); }
+  const refl = new THREE.Group(); refl.scale.y = -1; refl.position.y = 0.8; g.add(refl);
+  const reflMat = new THREE.MeshBasicMaterial({ color: "#8a5a30", transparent: true, opacity: 0.18, depthWrite: false });
+  [-62, 0, 62].forEach((tx) => { const r = new THREE.Mesh(new THREE.BoxGeometry(W, H * 0.6, 4), reflMat); r.position.set(tx, H * 0.3, 44); refl.add(r); });
+  return { update(t) { const k = 0.78 + 0.06 * Math.sin(t * 0.35); towerMats.forEach((mt) => (mt.emissiveIntensity = k)); } };
 }
 
 /** Dusk sky dome (gradient), drawn without fog. */
 export function duskSky(kit, parent, cx, cz) {
   const tex = kit.canvasTex(16, 256, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, "#1e1b4b"); gr.addColorStop(0.45, "#5b3a7a"); gr.addColorStop(0.62, "#c2577a"); gr.addColorStop(0.72, "#f59e5b"); gr.addColorStop(1, "#2a2140");
+    gr.addColorStop(0, "#0b1640"); gr.addColorStop(0.4, "#1d2f6e"); gr.addColorStop(0.58, "#3a3f86"); gr.addColorStop(0.68, "#8a5a8e"); gr.addColorStop(0.74, "#d98a6a"); gr.addColorStop(1, "#1c2040");
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(170, 24, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }));
   dome.position.set(cx, -20, cz); parent.add(dome);
   return dome;
 }
