@@ -13,7 +13,7 @@ const EXCHANGES = [
   [[0, "Any plans for the holidays?"], [1, "Staying in town, mostly. Catching up on sleep."], [0, "Honestly, that sounds perfect."]],
   [[0, "{me}"], [1, "{reply}"], [0, "Yeah. It's been a year."]],
   [[1, "{me}"], [0, "{reply}"]],
-  [[0, "Can you believe it's actually snowing?"], [1, "I know! Feels like a proper Christmas for once."]],
+  [[0, "Still twenty-eight degrees at night. Christmas in Singapore!"], [1, "I know! Shorts and Santa hats, the classic."]],
   [[0, "So how do you know the organisers?"], [1, "We worked together years ago. You?"], [0, "Friend of a friend. I mostly came for the view."]],
   [[1, "This view never gets old."], [0, "Right? You can see the whole river from up here."]],
   [[1, "{me}"], [0, "Oh nice, how's that going?"], [1, "Busy. But good busy."]],
