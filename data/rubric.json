@@ -1,7 +1,7 @@
 {
   "is_placeholder": true,
   "name": "PLACEHOLDER rubric (not official)",
-  "source": "Built only from the report items listed in the project brief so the Assessment Engine can be built and tested. REPLACE this file with the official datathon rubric: same structure, keep the criteria ids unique, weights should add up to 100.",
+  "source": "Built only from the report items listed in the project brief so the Assessment Engine can be built and tested. REPLACE this file with the official hackathon rubric: same structure, keep the criteria ids unique, weights should add up to 100. 'anchors' describe what a 40, 70 and 90 look like so scores are calibrated; 'signals' are the observable behaviours the engine must quote before it can score.",
   "scale": {"min": 0, "max": 100},
   "bands": [
     {"label": "Excellent", "min": 85},
@@ -14,31 +14,61 @@
       "id": "questions",
       "name": "Quality of questions",
       "weight": 20,
-      "description": "Asks relevant, specific, open questions that show preparation and curiosity, including follow-ups on what the other person said."
+      "description": "Asks relevant, specific, open questions that show preparation and curiosity, including follow-ups on what the other person said.",
+      "signals": ["a question only this person could answer", "a follow-up that reuses something they just said", "a question answerable from their profile (negative)", "a yes/no question with no follow-up (negative)"],
+      "anchors": {
+        "40": "Mostly generic or yes/no questions (\"do you like your job?\"), or questions already answered by the profile.",
+        "70": "At least one specific question tied to their background, and one follow-up on what they said.",
+        "90": "Every question is specific to this person, builds on their last answer, and opens a story they clearly wanted to tell."
+      }
     },
     {
       "id": "listening",
       "name": "Active listening",
       "weight": 20,
-      "description": "Responds to what the other person actually said, builds on it, refers back to earlier points, and does not repeat questions already answered."
+      "description": "Responds to what the other person actually said, builds on it, refers back to earlier points, and does not repeat questions already answered.",
+      "signals": ["reflects back a detail before moving on", "refers to something said earlier", "changes topic right after an answer (negative)", "repeats a question already answered (negative)"],
+      "anchors": {
+        "40": "Answers are followed by an unrelated next question; details they shared are never picked up.",
+        "70": "Picks up on at least one detail and builds on it; one or two missed openings.",
+        "90": "Nearly every turn connects to what was just said, and at least once refers back to something from earlier in the conversation."
+      }
     },
     {
       "id": "rapport",
       "name": "Building rapport",
       "weight": 20,
-      "description": "Creates a natural, friendly connection: finds common ground, shows genuine interest, keeps a balanced two-way conversation, and respects the other person's time."
+      "description": "Creates a natural, friendly connection: finds common ground, shows genuine interest, keeps a balanced two-way conversation, and respects the other person's time.",
+      "signals": ["uses their name", "finds a shared interest or experience", "reads a cue that they are busy", "talks for more than 60% of the words (negative)"],
+      "anchors": {
+        "40": "One-sided: either an interview or a monologue; no reaction to the person's mood or time.",
+        "70": "Warm and polite, respects their time, but common ground is not really explored.",
+        "90": "A genuine two-way exchange: a shared interest found, their cues read, and the person visibly warmed up (interest went up after specific lines)."
+      }
     },
     {
       "id": "clarity",
       "name": "Communication clarity",
       "weight": 20,
-      "description": "Expresses ideas clearly and concisely, with a sensible structure, at a length suited to the situation."
+      "description": "Expresses ideas clearly and concisely, with a sensible structure, at a length suited to the situation.",
+      "signals": ["an intro under 25 words", "one idea per turn", "a turn over 80 words (negative)", "hedging words such as 'maybe', 'kind of', 'I guess' (negative)"],
+      "anchors": {
+        "40": "Rambling turns, several ideas at once, or so hedged that the point is unclear.",
+        "70": "Clear and mostly concise; one or two turns run long or hedge.",
+        "90": "Every turn lands one clear point at a length that fits a busy listener."
+      }
     },
     {
       "id": "self_presentation",
       "name": "Professional self-presentation",
       "weight": 20,
-      "description": "Introduces themselves and their background and goals clearly and credibly; appropriate professionalism; closes the conversation well (e.g. a clear next step)."
+      "description": "Introduces themselves and their background and goals clearly and credibly; appropriate professionalism; closes the conversation well (e.g. a clear next step).",
+      "signals": ["states who they are and why they are talking to this person", "gives one proof point (a project, club, internship)", "asks for a specific next step", "never says what they want (negative)"],
+      "anchors": {
+        "40": "Name only, or no reason given for the conversation; no close.",
+        "70": "Name, background and goal stated; close is polite but vague.",
+        "90": "A crisp intro with a reason and a proof point, and a close that asks for a specific next step the person agreed to."
+      }
     }
   ]
 }
