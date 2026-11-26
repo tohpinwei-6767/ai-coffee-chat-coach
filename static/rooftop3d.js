@@ -228,7 +228,24 @@ export function buildRooftop(kit) {
   flame.position.set(X(7.5), 0.65, 5.6); g.add(flame);
   const fireLight = new THREE.PointLight("#ff8a3d", 5, 7, 2); fireLight.position.set(X(7.5), 1.1, 5.6); g.add(fireLight);
   // two more armchairs on the open side of the fire (a bigger lounge you can be invited to)
-  const fireA = armchair(5.75, 4.75, Math.atan2(1.75, 0.85), "#7a4a36"), fireB = armchair(5.75, 6.45, Math.atan2(1.75, -0.85), "#7a4a36");
+  // the fire lounge: four full sofas around the fire pit (south and east were already there; west and north added)
+  const sofa = (lx, lz, len, faceYaw) => {   // faceYaw: the way people sitting on it face (human convention), multiples of 90 degrees
+    const sg = new THREE.Group(); sg.position.set(X(lx), 0, lz); sg.rotation.y = faceYaw; g.add(sg);
+    const velvet = kit.photo(m("#334155", { roughness: 0.95 }), "velour_velvet", len, 1, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
+    const part = (w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), velvet); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; sg.add(b); };
+    part(len, 0.45, 0.88, 0, 0.225, 0); part(len, 0.5, 0.22, 0, 0.7, -0.33); part(0.2, 0.24, 0.88, -len / 2 + 0.1, 0.55, 0); part(0.2, 0.24, 0.88, len / 2 - 0.1, 0.55, 0);
+    const alongX = Math.abs(Math.cos(faceYaw)) > 0.5, hw = (alongX ? len : 0.88) / 2, hd = (alongX ? 0.88 : len) / 2;
+    kit.colliders.push({ minX: X(lx) - hw, maxX: X(lx) + hw, minZ: lz - hd, maxZ: lz + hd, id: "roof:sofa" });
+    const fx = Math.sin(faceYaw), fz = Math.cos(faceYaw), ax = Math.cos(faceYaw), az = -Math.sin(faceYaw);   // front, and along the sofa
+    return [-0.55, 0.55].map((o) => {
+      const x = X(lx) + ax * o * (len / 2.6) * 1.3, z = lz + az * o * (len / 2.6) * 1.3;
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(x, 0.45, z); g.add(hit);
+      return { x, z, yaw: faceYaw + Math.PI, hit, eye: 1.12, kind: "sofa", stand: { x: x + fx * 0.85, z: z + fz * 0.85 } };
+    });
+  };
+  const westSeats = sofa(4.6, 5.6, 2.6, Math.PI / 2), northSeats = sofa(7.5, 3.5, 2.6, 0);
+  const eastHit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), new THREE.MeshBasicMaterial({ visible: false })); eastHit.position.set(X(10.42), 0.45, 4.75); g.add(eastHit);
+  const eastSeat = { x: X(10.42), z: 4.75, yaw: Math.PI / 2, hit: eastHit, eye: 1.12, kind: "sofa", stand: { x: X(9.6), z: 4.75 } };   // the free end of the east sofa
 
   // Christmas tree (north-east) + extra presents
   christmasTree(kit, g, X(9.2), -6.4, 1.15);
@@ -283,7 +300,7 @@ export function buildRooftop(kit) {
     group: g, bartender, chef, hamChef, fireLight, flame,
     spawn: { x: RX, z: 7.9, yaw: 0 },
     carZ: 10.48,                       // centre of the rooftop lift cars (opening faces -z)
-    lifts, stools, seats: [...stools, ...seats, quietA, quietB, fireA, fireB],
+    lifts, stools, seats: [...stools, ...seats, quietA, quietB, ...westSeats, ...northSeats, eastSeat],
     loungeSeats: seats,                // the bar-side sofas (two background guests sit on one of them)
     foodStations: [{ x: FX, z: FZ, half: 1.5, kind: "turkey" }, { x: HX, z: FZ, half: 0.9, kind: "ham" }],
     bin: { x: BX - 0.45, z: 1.3 }, machine: { x: BX - 0.8, z: -0.3, face: rvmFace, draw: rvm }, cleanerHome: { x: X(10.3), z: 2.4 },
@@ -304,7 +321,7 @@ export function buildRooftop(kit) {
     // places you can invite the person you're talking to ("shall we sit by the fire?"). npc = where they go (human yaw,
     // sitting, y); player = where you end up (your yaw, eye height). Seats used here are marked taken while you're there.
     spots: {
-      fire: { label: "the fire", npc: { x: fireA.x, z: fireA.z, yaw: Math.atan2(1.75, 0.85), sitting: true }, player: { x: fireB.x, z: fireB.z, yaw: fireB.yaw, eye: 1.12 }, seats: [fireA, fireB] },
+      fire: { label: "the fire", npc: { x: westSeats[1].x, z: westSeats[1].z, yaw: Math.PI / 2, sitting: true }, player: { x: northSeats[0].x, z: northSeats[0].z, yaw: northSeats[0].yaw, eye: 1.12 }, seats: [westSeats[1], northSeats[0]] },
       quiet: { label: "the quiet corner", npc: { x: quietB.x, z: quietB.z, yaw: -Math.PI / 2, sitting: true }, player: { x: quietA.x, z: quietA.z, yaw: quietA.yaw, eye: 1.12 }, seats: [quietA, quietB] },
       bar: { label: "the bar", npc: { x: X(-9.35), z: -2.25, y: 0.3, yaw: -Math.PI / 2 - 0.5, sitting: true }, player: { x: X(-9.35), z: -3.4, yaw: Math.PI / 2 - 0.3, eye: 1.48 }, seats: [stools[0], stools[1]] },
       food: { label: "the food", npc: { x: X(4.15), z: -5.6, yaw: -Math.PI / 2 }, player: { x: X(3.0), z: -5.6, yaw: -Math.PI / 2, eye: 1.62 }, seats: [] },

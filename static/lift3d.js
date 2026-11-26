@@ -841,7 +841,11 @@ function sitOn(stool) {
 }
 function standUp() {
   if (!seat) return;
-  Object.assign(player, { x: seat.stand?.x ?? seat.x + 0.6, z: seat.stand?.z ?? seat.z, eye: EYE });
+  // step out to the seat's stand-up spot; if that's blocked (a fire pit, a table), the nearest free spot around the seat
+  const tryAt = [[seat.stand?.x ?? seat.x + 0.6, seat.stand?.z ?? seat.z]];
+  for (let r = 0.7; r <= 1.6; r += 0.3) for (let a = 0; a < 16; a++) tryAt.push([seat.x + Math.cos(a * Math.PI / 8) * r, seat.z + Math.sin(a * Math.PI / 8) * r]);
+  const free = tryAt.find(([x, z]) => !collides(x, z)) || tryAt[0];
+  Object.assign(player, { x: free[0], z: free[1], eye: EYE });
   seat = null; state = "roam";
 }
 
