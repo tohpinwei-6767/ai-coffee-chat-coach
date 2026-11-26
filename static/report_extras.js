@@ -1,6 +1,7 @@
 /* Report extras powered by ElevenLabs (kept out of report.js so the core report stays simple).
  *  - Spoken report card: a coach voice reads the top takeaways + the one fix (script built from the verified report).
  *  - ElevenLabs second opinion: ElevenLabs' own post-call analysis. Shown separately and never used for the score.
+ *  - How you sounded: speaking pace, filler words, hesitations from ElevenLabs Scribe ("Not measured" if unavailable).
  * Everything degrades to a labelled, silent version without an ElevenLabs key. NOT LIVE-TESTED.
  */
 window.ReportExtras = (() => {
@@ -71,9 +72,19 @@ window.ReportExtras = (() => {
     if (d.status === "processing" && tries < 6) setTimeout(() => $("elOpinion") && mountOpinion(r, tries + 1), 5000);
   }
 
+  // ---------- speech metrics (Scribe) ----------
+  function soundedHtml(a) {
+    const st = (label, v) => (v == null ? `<div class="stat na"><b>Not measured</b><span>${label}</span></div>` : `<div class="stat"><b>${esc(String(v))}</b><span>${label}</span></div>`);
+    return `<section class="card"><h2>🗣 How you sounded</h2>
+      <p class="muted small">From your microphone, via ElevenLabs Scribe word timestamps. Accent and pronunciation are never measured or judged.</p>
+      <div class="stats">${st("Speaking pace (words/min)", a.speaking_pace_wpm)}${st("Filler words (um, uh…)", a.filler_words)}
+        ${st("Fillers per 100 words", a.filler_per_100_words)}${st("Hesitations (1–2.5 s gaps)", a.hesitations)}
+        ${st("Sounds detected", a.audio_events?.length ? a.audio_events.join(", ") : a.audio_events ? "none" : null)}</div></section>`;
+  }
+
   function mount(r, el) {
     if (!el) return;
-    el.innerHTML = coachHtml() + (r.channel === "voice" || r.is_sample ? secondOpinionHtml() : "");
+    el.innerHTML = coachHtml() + (r.channel === "voice" ? soundedHtml(r.analytics || {}) : "") + (r.channel === "voice" || r.is_sample ? secondOpinionHtml() : "");
     mountCoach(r);
     if ($("elOpinion")) mountOpinion(r);
   }

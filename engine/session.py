@@ -39,6 +39,7 @@ class Session:
         self.events: list[dict] = []
         self.el_agent_id: str | None = None          # which ElevenLabs agent served this call (voice only)
         self.el_conversation_id: str | None = None   # ElevenLabs conversation ID (for post-call analysis)
+        self.speech_metrics: dict | None = None      # ElevenLabs Scribe numbers (voice only; audio is never stored)
         self.state = manager.initial_state(self.personality, self.mode, introduced=bool(profile.get("introduced_by")))
         self.lock = threading.Lock()
         self.add_event("session_started", speaker="system", text=f"{self.mode} / {self.personality} / {channel}")
@@ -148,7 +149,7 @@ class Session:
         data = {
             "id": self.id, "mode": self.mode, "personality": self.personality, "channel": self.channel,
             "profile": self.profile, "started_at": self.started_at, "ended_at": self.ended_at,
-            "el_agent_id": self.el_agent_id, "el_conversation_id": self.el_conversation_id,
+            "el_agent_id": self.el_agent_id, "el_conversation_id": self.el_conversation_id, "speech_metrics": self.speech_metrics,
             "transcript": self.transcript, "events": self.events, "state": self.state,
             "analytics": analytics(self),
         }
@@ -186,6 +187,10 @@ def analytics(s: Session) -> dict:
                 latencies.append(gap)
             last_ai_end = None
     has_audio_timing = s.channel == "voice" and ai_ms > 0
+    sm = s.speech_metrics or {}
+    notes = [] if has_audio_timing else ["Speaking-time and response-latency need voice mode; not measured in text mode."]
+    if sm.get("note"):
+        notes.append(sm["note"])
     return {
         "duration_s": round(s.elapsed(), 1),
         "user_turns": len(users),
@@ -199,7 +204,13 @@ def analytics(s: Session) -> dict:
         "user_speaking_s": round(user_ms / 1000, 1) if has_audio_timing and user_ms else None,
         "avg_response_latency_s": round(sum(latencies) / len(latencies) / 1000, 2) if latencies else None,
         "interest_trajectory": s.state.get("interest_history", []),
-        "notes": [] if has_audio_timing else ["Speaking-time and response-latency need voice mode; not measured in text mode."],
+        # ElevenLabs Scribe (None = not measured). Accent/pronunciation are never measured.
+        "speaking_pace_wpm": sm.get("speaking_pace_wpm"),
+        "filler_words": sm.get("filler_words"),
+        "filler_per_100_words": sm.get("filler_per_100_words"),
+        "hesitations": sm.get("hesitations"),
+        "audio_events": sm.get("audio_events"),
+        "notes": notes,
     }
 
 

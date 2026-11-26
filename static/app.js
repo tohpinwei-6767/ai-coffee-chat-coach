@@ -117,7 +117,7 @@ function setChannel(v) {
   $("voicePickWrap").classList.toggle("hidden", v !== "voice");
   $("channelNote").textContent = !S.status.voice_ready
     ? "Voice needs the ElevenLabs key + agent (see README). Text mode works now."
-    : v === "voice" ? "Use headphones if you can — it stops the AI hearing itself. You can talk over the AI at any time."
+    : v === "voice" ? "Use headphones if you can — it stops the AI hearing itself. You can talk over the AI at any time. Your mic is also analysed once for pace and filler words (ElevenLabs Scribe; the audio isn't stored)."
       : "Text mode is for testing the character without using voice minutes.";
 }
 
@@ -205,7 +205,7 @@ async function startConversation({ profile, personality, mode, channel, voice_id
   enterLive(profile);
   if (channel === "voice") {
     try { await startVoice(res); }
-    catch (e) { S.ended = true; clearInterval(S.timerId); show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
+    catch (e) { S.ended = true; clearInterval(S.timerId); stopMicRecording(false); show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
   } else startText(res);
 }
 
@@ -264,6 +264,34 @@ async function startVoice(res) {
     },
     onMessage: (m) => onMessage(m),
   });
+  startMicRecording();
+}
+
+// ---------------- speech metrics: record ONLY your mic during a voice call, analysed once by ElevenLabs Scribe ----------------
+async function startMicRecording() {
+  if (!window.MediaRecorder || S.rec) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const mime = MediaRecorder.isTypeSupported?.("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.start(1000);
+    S.rec = { rec, stream, chunks };
+  } catch { S.rec = null; }   // no recording = speech metrics show "Not measured"
+}
+async function stopMicRecording(upload) {
+  const r = S.rec; S.rec = null;
+  if (!r) return;
+  await new Promise((done) => { r.rec.onstop = done; try { r.rec.stop(); } catch { done(); } });
+  r.stream.getTracks().forEach((tr) => tr.stop());
+  if (!upload) return;
+  const blob = new Blob(r.chunks, { type: r.rec.mimeType || "audio/webm" });
+  if (blob.size < 2000 || blob.size > 6e6) return;
+  const b64 = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result).split(",")[1] || ""); fr.onerror = () => resolve(""); fr.readAsDataURL(blob); });
+  if (!b64) return;
+  setStatus("Measuring your speaking pace (ElevenLabs Scribe)…");
+  try { await api(`/api/session/${S.session.session_id}/speech`, { data: b64, mime: blob.type }); } catch {}
 }
 
 /** Tells our server the ElevenLabs conversation ID, so the report can fetch ElevenLabs' post-call analysis. */
@@ -433,6 +461,7 @@ async function finish(reason, { quiet = false } = {}) {
   setStatus("Saving the conversation…"); setOrb("thinking");
   try { await S.conv?.endSession(); } catch {}
   S.conv = null;
+  if (S.channel === "voice") await stopMicRecording(true);
   try {
     const summary = await api(`/api/session/${S.session.session_id}/end`, { reason });
     if (S.origin === "world" && S.npcId) window.World?.recordMeeting(S.npcId, summary.final_state?.interest);

@@ -7,6 +7,8 @@ Run:  .venv/bin/python server.py      then open http://localhost:8765
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import mimetypes
@@ -15,7 +17,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import assessment, character, coach_voice, config, documents, el_analysis, llm, manager, profile, session, voice
+from engine import assessment, character, coach_voice, config, documents, el_analysis, llm, manager, profile, session, speech_metrics, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rapport.server")
@@ -144,6 +146,18 @@ def route(method: str, path: str, body: dict) -> dict:
                 s.el_conversation_id = cid
                 s.save()
             return {"ok": bool(s.el_conversation_id)}
+        if method == "POST" and action == "speech":   # user's mic recording -> Scribe metrics (voice only; audio discarded)
+            if s.channel != "voice":
+                raise ApiError(400, "Speech metrics are for voice conversations only.")
+            try:
+                audio = base64.b64decode(body.get("data") or "", validate=True)
+            except (binascii.Error, ValueError) as e:
+                raise ApiError(400, "Invalid audio data.") from e
+            if len(audio) < 2000:
+                s.speech_metrics = {**speech_metrics.EMPTY, "note": "Speech metrics not measured: the recording was empty."}
+            else:
+                s.speech_metrics = speech_metrics.analyse(audio, str(body.get("mime") or "audio/webm")[:40])
+            return {"metrics": s.speech_metrics}
         if method == "POST" and action == "correct":
             s.correct_last_ai_line(body.get("text", ""))
             s.add_event("ai_response_truncated", speaker="ai", text=body.get("text", ""))
@@ -198,7 +212,8 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
             if method == "POST":
                 length = int(self.headers.get("Content-Length") or 0)
-                if length > (MAX_UPLOAD_BODY if path == "/api/profile/upload" else MAX_BODY):
+                big = path == "/api/profile/upload" or path.endswith("/speech")
+                if length > (MAX_UPLOAD_BODY if big else MAX_BODY):
                     raise ApiError(413, "Request too large.")
                 raw = self.rfile.read(length) if length else b""
                 body = json.loads(raw or b"{}")
