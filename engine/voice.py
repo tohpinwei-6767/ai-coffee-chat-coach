@@ -99,6 +99,17 @@ def _analysis_settings() -> dict:
     return el_analysis.platform_settings()
 
 
+# Fields the app sends per session (server.py). ElevenLabs closes the call (1008 "Override for field ...
+# is not allowed by config") if any of them isn't allowed. The docs enable these with an agent UPDATE,
+# so create_agent() sends them on create AND re-applies them with PATCH.
+OVERRIDE_PERMISSIONS = {
+    "conversation_config_override": {
+        "agent": {"first_message": True, "language": True, "prompt": {"prompt": True}},
+        "tts": {"voice_id": True},
+    }
+}
+
+
 def agent_config(voice_id: str | None = None, personality: str | None = None) -> dict:
     """An agent we create once. Per-session prompt/voice are sent as overrides; turn-taking is per agent."""
     tts = {"model_id": "eleven_v4_turbo"}   # Eleven v4 Turbo = expressive mode on (audio tags like [laughs] are performed)
@@ -121,18 +132,60 @@ def agent_config(voice_id: str | None = None, personality: str | None = None) ->
         },
         "platform_settings": {
             **_analysis_settings(),   # ElevenLabs post-call analysis criteria (data/elevenlabs_analysis.json)
-            "overrides": {
-                "conversation_config_override": {
-                    "agent": {"first_message": True, "language": True, "prompt": {"prompt": True}},
-                    "tts": {"voice_id": True},
-                }
-            }
+            "overrides": OVERRIDE_PERMISSIONS,
         },
     }
 
 
 def create_agent(voice_id: str | None = None, personality: str | None = None) -> str:
-    return _request("POST", "/v1/convai/agents/create", agent_config(voice_id, personality), timeout=60)["agent_id"]
+    agent_id = _request("POST", "/v1/convai/agents/create", agent_config(voice_id, personality), timeout=60)["agent_id"]
+    enable_overrides(agent_id)
+    return agent_id
+
+
+def enable_overrides(agent_id: str) -> dict:
+    """(Re-)allow the per-session overrides with the documented agent update. Free (no conversation)."""
+    _request("PATCH", f"/v1/convai/agents/{urllib.parse.quote(agent_id)}",
+             {"platform_settings": {"overrides": OVERRIDE_PERMISSIONS}}, timeout=60)
+    _ALLOWED.pop(agent_id, None)
+    return allowed_overrides(agent_id)
+
+
+_ALLOWED: dict[str, tuple[float, dict]] = {}
+
+
+def allowed_overrides(agent_id: str) -> dict:
+    """Which per-session overrides this agent allows: {"first_message", "language", "prompt", "voice_id"} -> bool.
+    One read of the agent, cached for 5 minutes."""
+    import time
+    hit = _ALLOWED.get(agent_id)
+    if hit and time.time() - hit[0] < 300:
+        return hit[1]
+    o = ((get_agent(agent_id).get("platform_settings") or {}).get("overrides") or {}).get("conversation_config_override") or {}
+    a, t = o.get("agent") or {}, o.get("tts") or {}
+    out = {"first_message": bool(a.get("first_message")), "language": bool(a.get("language")),
+           "prompt": bool((a.get("prompt") or {}).get("prompt")), "voice_id": bool(t.get("voice_id"))}
+    _ALLOWED[agent_id] = (time.time(), out)
+    return out
+
+
+def safe_overrides(agent_id: str, overrides: dict) -> tuple[dict, list[str]]:
+    """Drop any override the agent doesn't allow (sending it would end the call at once).
+    Returns (overrides to send, names of the dropped fields). If the agent can't be read, sends them unchanged."""
+    try:
+        ok = allowed_overrides(agent_id)
+    except VoiceError:
+        return overrides, []
+    agent, tts, dropped = dict(overrides.get("agent") or {}), dict(overrides.get("tts") or {}), []
+    for key, flag in (("prompt", "prompt"), ("firstMessage", "first_message"), ("language", "language")):
+        if key in agent and not ok[flag]:
+            agent.pop(key); dropped.append(flag)
+    if "voiceId" in tts and not ok["voice_id"]:
+        tts.pop("voiceId"); dropped.append("voice_id")
+    out = {"agent": agent} if agent else {}
+    if tts:
+        out["tts"] = tts
+    return out, dropped
 
 
 def get_agent(agent_id: str) -> dict:

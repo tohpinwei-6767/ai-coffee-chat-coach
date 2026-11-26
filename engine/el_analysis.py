@@ -61,7 +61,8 @@ def parse(conv: dict) -> dict:
     if status in ("initiated", "in-progress", "processing"):
         return {"status": "processing", "reason": "ElevenLabs is still analysing this call. Try again in a few seconds."}
     if status == "failed":
-        return _unavailable("ElevenLabs reported the conversation as failed.")
+        reason = (conv.get("metadata") or {}).get("termination_reason") or "no reason given"
+        return _unavailable(f"ElevenLabs reported the conversation as failed: {reason}")
     a = conv.get("analysis") or {}
     if not a:
         return _unavailable("ElevenLabs returned no analysis for this call.")

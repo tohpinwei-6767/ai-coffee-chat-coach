@@ -117,7 +117,10 @@ def route(method: str, path: str, body: dict) -> dict:
             overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "firstMessage": s.first_message, "language": "en"}}
             if body.get("voice_id"):
                 overrides["tts"] = {"voiceId": body["voice_id"]}
-            out["overrides"] = overrides
+            out["overrides"], dropped = voice.safe_overrides(agent_id, overrides)
+            if dropped:   # visible label instead of a call that dies after one second
+                out["voice_warning"] = ("This ElevenLabs agent doesn't allow overriding: " + ", ".join(dropped)
+                                        + ". The character may sound generic. Fix: .venv/bin/python setup_agents.py --fix-overrides")
         elif s.first_message:
             s.add_line("ai", s.first_message)
         return out

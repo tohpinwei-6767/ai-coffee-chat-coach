@@ -8,6 +8,7 @@ Creating agents uses no conversation minutes.
 Run:  .venv/bin/python setup_agents.py              (skips personalities that already have an agent)
       .venv/bin/python setup_agents.py --force      (recreates all five)
       .venv/bin/python setup_agents.py busy friendly (only these)
+      .venv/bin/python setup_agents.py --fix-overrides (re-allow per-session overrides on existing agents; free)
 """
 import sys
 
@@ -21,6 +22,22 @@ wanted = [a for a in sys.argv[1:] if not a.startswith("--")] or list(config.PERS
 bad = [w for w in wanted if w not in config.PERSONALITY_KEYS]
 if bad:
     sys.exit(f"Unknown personality: {', '.join(bad)}. Choose from: {', '.join(config.PERSONALITY_KEYS)}")
+
+if "--fix-overrides" in sys.argv:
+    bad_agents = 0
+    for p in wanted:
+        agent_id = config.ELEVENLABS_AGENT_IDS.get(p)
+        if not agent_id:
+            print(f"  {p:9} no agent yet (run without --fix-overrides first)")
+            continue
+        try:
+            ok = voice.enable_overrides(agent_id)
+        except voice.VoiceError as e:
+            print(f"  {p:9} FAILED: {e}"); bad_agents += 1; continue
+        off = [k for k, v in ok.items() if not v]
+        print(f"  {p:9} {agent_id}  overrides allowed: {'all' if not off else 'NOT ' + ', '.join(off)}")
+        bad_agents += bool(off)
+    sys.exit(1 if bad_agents else 0)
 
 created, failed = [], []
 for p in wanted:
