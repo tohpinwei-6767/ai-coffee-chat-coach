@@ -215,7 +215,7 @@ def assess(session_data: dict) -> dict:
     }
     user_turns = [l for l in transcript if l["role"] == "user"]
     if config.MOCK_MODE or len(user_turns) < 2:
-        reason = ("The Assessment Engine needs a Claude API key (offline demo mode)." if config.MOCK_MODE
+        reason = ("The Assessment Engine needs an LLM key (Claude or OpenAI); offline demo mode gives no scored review." if config.MOCK_MODE
                   else "The conversation was too short to assess (fewer than 2 things said).")
         return {**base, "status": "unavailable", "unavailable_reason": reason,
                 **_validate({"criteria": []}, rubric, transcript)}
@@ -232,7 +232,7 @@ def assess(session_data: dict) -> dict:
         f"TRANSCRIPT:\n<transcript>\n{_transcript_text(transcript, char_name)}\n</transcript>\n\n"
         "Write the assessment."
     )
-    raw = llm.structured(SYSTEM, prompt, _schema(rubric), effort="high", max_tokens=16000, timeout=300)
+    raw = llm.structured(SYSTEM, prompt, _schema(rubric), effort="high", max_tokens=16000, timeout=300, purpose="assess")
     return {**base, "status": "ok", **_validate(raw, rubric, transcript)}
 
 

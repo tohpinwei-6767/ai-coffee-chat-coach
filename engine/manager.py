@@ -176,6 +176,7 @@ def update(state: dict, transcript: list[dict], *, profile: dict, personality: s
             result = llm.structured(DIRECTOR_SYSTEM, prompt, STATE_SCHEMA, effort="low", max_tokens=3000)
         except llm.LLMError as e:
             log.warning("Conversation Manager skipped a turn: %s", e)
+            state["stage_direction"] = ""   # don't resend the previous turn's direction as if it were new
             return state  # conversation continues; character just doesn't get a new direction
 
     # --- enforce invariants in code ---

@@ -63,10 +63,14 @@ async function init() {
     document.body.insertAdjacentHTML("afterbegin", `<div class="demo-banner">Can't reach the Rapport server: ${esc(e.message)}. Is start.command running?</div>`);
     return;
   }
+  const llmName = S.status.llm_provider === "openai" ? "OpenAI" : "Claude";
   $("statusPills").innerHTML = [
-    S.status.mock_mode ? `<span class="pill warn">Offline demo — no Claude key</span>` : `<span class="pill ok">Claude connected</span>`,
+    S.status.mock_mode ? `<span class="pill warn">${S.status.voice_only_mode ? "Manager offline" : "Offline demo"} — no ${llmName} key</span>` : `<span class="pill ok">${llmName} connected</span>`,
     S.status.voice_ready ? `<span class="pill ok">Voice ready</span>` : `<span class="pill warn">Voice not set up</span>`,
   ].join("");
+  if (S.status.voice_only_mode) {   // third state: real ElevenLabs voice, scripted director, no scored review
+    document.body.insertAdjacentHTML("afterbegin", `<div class="demo-banner" id="voiceOnlyBanner">🎙 <b>Voice live, manager offline.</b> The character talks for real through ElevenLabs, but there's no ${llmName} key, so the hidden director is scripted and the review won't be scored.</div>`);
+  }
 
   // custom practice screen
   renderChoices("personalities", S.status.personalities, "personality", (v) => v.blurb);
@@ -157,7 +161,7 @@ async function uploadProfile(e) {
     fillProfile(res.profile);
     $("pasteText").value = res.text;
     $("sampleNote").classList.add("hidden");
-    $("extractMsg").textContent = `Extracted from ${file.name} — please review and edit below.` + (S.status.mock_mode ? " (Offline mode: only a rough guess — add a Claude key for proper extraction.)" : "");
+    $("extractMsg").textContent = `Extracted from ${file.name} — please review and edit below.` + (S.status.mock_mode ? " (Offline mode: only a rough guess — add a Claude or OpenAI key for proper extraction.)" : "");
   } catch (err) { $("extractMsg").textContent = err.message; }
 }
 

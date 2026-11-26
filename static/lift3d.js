@@ -983,7 +983,7 @@ function showPanel(c, vibe, onStart, closable) {
   let channel = "text";   // text first for now (voice is one click away once the ElevenLabs key is added)
   const paint = () => {
     UI.channelBtns.forEach((b) => b.classList.toggle("sel", b.dataset.v === channel));
-    UI.note.textContent = channel === "voice" ? (S.status.voice_ready ? "Headphones recommended. It's your move." : "Voice needs the ElevenLabs key — use text for now.") : "Type what you'd say (they'll answer out loud). It's your move." + (S.status.mock_mode ? " Offline mode: replies are placeholders until a Claude key is added." : "");
+    UI.note.textContent = channel === "voice" ? (S.status.voice_ready ? "Headphones recommended. It's your move." : "Voice needs the ElevenLabs key — use text for now.") : "Type what you'd say (they'll answer out loud). It's your move." + (S.status.mock_mode ? " Offline mode: replies are placeholders until a Claude or OpenAI key is added." : "");
   };
   UI.channelBtns.forEach((b) => (b.onclick = () => { channel = b.dataset.v === "voice" && !S.status.voice_ready ? "text" : b.dataset.v; paint(); }));
   paint();

@@ -35,6 +35,9 @@ def status_payload() -> dict:
     return {
         "mock_mode": config.MOCK_MODE,
         "voice_ready": config.VOICE_READY,
+        "voice_only_mode": config.VOICE_ONLY_MODE,   # character live via ElevenLabs, manager + review offline
+        "llm_provider": config.LLM_PROVIDER,
+        "llm_label": config.LLM_LABEL,
         "claude_model": config.CLAUDE_MODEL,
         "voice_llm": config.VOICE_LLM,
         "personalities": {k: {"label": v["label"], "blurb": v["blurb"]} for k, v in character.PERSONALITIES.items()},
@@ -208,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     httpd = ThreadingHTTPServer(("127.0.0.1", config.PORT), Handler)
-    mode = "OFFLINE DEMO (no Claude key)" if config.MOCK_MODE else f"Claude: {config.CLAUDE_MODEL}"
+    mode = config.mode_label()
     vmode = "voice ready" if config.VOICE_READY else "voice NOT set up (text mode only)"
     print(f"\n  Rapport is running →  http://localhost:{config.PORT}\n  {mode} · {vmode}\n  Press Ctrl+C to stop.\n")
     try:
