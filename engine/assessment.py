@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from . import config, llm
+from . import character, config, llm
 
 RUBRIC_FILE = config.DATA_DIR / "rubric.json"
 REPORTS_DIR = config.DATA_DIR / "reports"
@@ -109,7 +109,7 @@ def _transcript_text(transcript: list[dict], char_name: str) -> str:
     for l in transcript:
         who = "STUDENT" if l["role"] == "user" else char_name.upper()
         cut = " [was interrupted here]" if l.get("interrupted") else ""
-        rows.append(f"[turn {l['turn']}] {who} ({l['t_ms'] // 1000}s): {l['text']}{cut}")
+        rows.append(f"[turn {l['turn']}] {who} ({l['t_ms'] // 1000}s): {character.strip_tags(l['text'])}{cut}")
     return "\n".join(rows)
 
 
@@ -118,7 +118,7 @@ def _norm(s: str) -> str:
 
 
 def _quote_ok(quote: str, line_text: str) -> bool:
-    q, t = _norm(quote.strip(" .…\"'")), _norm(line_text)
+    q, t = _norm(character.strip_tags(quote).strip(" .…\"'")), _norm(character.strip_tags(line_text))
     return bool(q) and q in t
 
 
@@ -215,7 +215,7 @@ def assess(session_data: dict) -> dict:
     }
     user_turns = [l for l in transcript if l["role"] == "user"]
     if config.MOCK_MODE or len(user_turns) < 2:
-        reason = ("The Assessment Engine needs a Claude API key (offline demo mode)." if config.MOCK_MODE
+        reason = ("The Assessment Engine needs an LLM key (Claude or OpenAI); offline demo mode gives no scored review." if config.MOCK_MODE
                   else "The conversation was too short to assess (fewer than 2 things said).")
         return {**base, "status": "unavailable", "unavailable_reason": reason,
                 **_validate({"criteria": []}, rubric, transcript)}
@@ -232,7 +232,7 @@ def assess(session_data: dict) -> dict:
         f"TRANSCRIPT:\n<transcript>\n{_transcript_text(transcript, char_name)}\n</transcript>\n\n"
         "Write the assessment."
     )
-    raw = llm.structured(SYSTEM, prompt, _schema(rubric), effort="high", max_tokens=16000, timeout=300)
+    raw = llm.structured(SYSTEM, prompt, _schema(rubric), effort="high", max_tokens=16000, timeout=300, purpose="assess")
     return {**base, "status": "ok", **_validate(raw, rubric, transcript)}
 
 

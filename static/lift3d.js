@@ -136,6 +136,7 @@ function plant(g, x, z) {
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const kit = () => ({ box, m, canvasTex, textPlane, plant, mulberry, colliders, scene, metal, photo });
 function ding() {
+  if (window.Sfx?.play("lift_ding", 0.6)) return;   // ElevenLabs-generated chime if present, else the synth one below
   try {
     const ctx = ding.ctx || (ding.ctx = new (window.AudioContext || window.webkitAudioContext)());
     [[880, 0], [698, 0.28]].forEach(([f, at]) => {
@@ -786,6 +787,7 @@ function setMachineScreen(a, b) {
 }
 function beep() { try { const ctx = ding.ctx || (ding.ctx = new (window.AudioContext || window.webkitAudioContext)()); [[1320, 0], [1760, 0.12]].forEach(([f, at]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, ctx.currentTime + at); g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.15); o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.2); }); } catch {} }
 function crash() {   // glass / plate breaking: a short burst of bright noise
+  if (window.Sfx?.play("glass_break", 0.5)) return;
   try {
     const ctx = ding.ctx || (ding.ctx = new (window.AudioContext || window.webkitAudioContext)());
     const len = ctx.sampleRate * 0.5, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
@@ -1012,7 +1014,7 @@ function callLift(id) {
   buttons[id].mesh.material.color.set("#fde68a"); buttons[id].mesh.material.emissive.set("#f59e0b");
   hint("The lift is on its way…");
 }
-function openDoors(id) { doors[id].target = 1; }
+function openDoors(id) { doors[id].target = 1; window.Sfx?.play("lift_doors", 0.35); }
 function closeDoors(id) { doors[id].target = 0; }
 function resetButton(id) { buttons[id].mesh.material.color.set("#e5e7eb"); buttons[id].mesh.material.emissive.set("#000000"); }
 
@@ -1166,7 +1168,7 @@ function showPanel(c, vibe, onStart, closable) {
   let channel = "text";   // text first for now (voice is one click away once the ElevenLabs key is added)
   const paint = () => {
     UI.channelBtns.forEach((b) => b.classList.toggle("sel", b.dataset.v === channel));
-    UI.note.textContent = channel === "voice" ? (S.status.voice_ready ? "Headphones recommended. It's your move." : "Voice needs the ElevenLabs key — use text for now.") : "Type what you'd say (they'll answer out loud). It's your move." + (S.status.mock_mode ? " Offline mode: replies are placeholders until a Claude key is added." : "");
+    UI.note.textContent = channel === "voice" ? (S.status.voice_ready ? "Headphones recommended. It's your move." : "Voice needs the ElevenLabs key — use text for now.") : "Type what you'd say (they'll answer out loud). It's your move." + (S.status.mock_mode ? " Offline mode: replies are placeholders until a Claude or OpenAI key is added." : "");
   };
   UI.channelBtns.forEach((b) => (b.onclick = () => { channel = b.dataset.v === "voice" && !S.status.voice_ready ? "text" : b.dataset.v; paint(); }));
   paint();
@@ -1309,7 +1311,8 @@ function updateInviteWalk(dt) {
 function tick() {
   requestAnimationFrame(tick);
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
-  if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); return; }
+  if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); window.Sfx?.ambience(null); return; }
+  window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", S.screen === "live" ? 0.12 : 0.3);   // ElevenLabs SFX if generated, else silent
   // café music: normal in the lobby, very soft at the rooftop party, softer still while you're talking to someone
   music.setVolume(!musicOn ? 0 : area === "lobby" ? (S.screen === "live" ? 0.35 : 1) : (S.screen === "live" || state === "roofReady" ? 0.07 : 0.16), 1.5);
   movePlayer(dt);

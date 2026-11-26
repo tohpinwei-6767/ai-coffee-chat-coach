@@ -7,6 +7,8 @@ Run:  .venv/bin/python server.py      then open http://localhost:8765
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import mimetypes
@@ -15,7 +17,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import assessment, character, config, documents, llm, manager, profile, session, voice
+from engine import assessment, character, coach_voice, config, documents, el_analysis, llm, manager, profile, session, speech_metrics, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rapport.server")
@@ -35,6 +37,9 @@ def status_payload() -> dict:
     return {
         "mock_mode": config.MOCK_MODE,
         "voice_ready": config.VOICE_READY,
+        "voice_only_mode": config.VOICE_ONLY_MODE,   # character live via ElevenLabs, manager + review offline
+        "llm_provider": config.LLM_PROVIDER,
+        "llm_label": config.LLM_LABEL,
         "claude_model": config.CLAUDE_MODEL,
         "voice_llm": config.VOICE_LLM,
         "personalities": {k: {"label": v["label"], "blurb": v["blurb"]} for k, v in character.PERSONALITIES.items()},
@@ -72,6 +77,18 @@ def route(method: str, path: str, body: dict) -> dict:
         return {"sessions": assessment.list_sessions()}
     if method == "GET" and path == "/api/rubric":
         return assessment.load_rubric()
+    m = re.fullmatch(r"/api/report/([\w-]+)/elevenlabs", path)
+    if m and method == "POST":   # ElevenLabs post-call analysis: a labelled second opinion, never part of the score
+        try:
+            return el_analysis.for_session(m.group(1))
+        except FileNotFoundError as e:
+            raise ApiError(404, "No saved session with that id.") from e
+    m = re.fullmatch(r"/api/report/([\w-]+)/coach", path)
+    if m and method == "POST":   # spoken report card (ElevenLabs TTS); audio only when speak=true
+        try:
+            return coach_voice.coach_card(m.group(1), speak=bool(body.get("speak")), short=bool(body.get("short")))
+        except FileNotFoundError as e:
+            raise ApiError(404, "No saved session with that id.") from e
     m = re.fullmatch(r"/api/report/([\w-]+)", path)
     if m and method == "POST":
         if m.group(1) == "sample":
@@ -94,12 +111,22 @@ def route(method: str, path: str, body: dict) -> dict:
             "minutes": character.MODES[s.mode]["minutes"], "first_message": s.first_message,
         }
         if channel == "voice":
-            out["voice"] = voice.conversation_token()
-            # An empty firstMessage makes the ElevenLabs agent wait for the user to speak first (used by the lift).
-            overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "firstMessage": s.first_message, "language": "en"}}
+            agent_id = config.agent_for(s.personality)
+            out["voice"] = voice.conversation_token(agent_id)
+            out["voice_agent"] = "personality" if config.ELEVENLABS_AGENT_IDS.get(s.personality) else "shared"
+            s.el_agent_id = agent_id
+            # The first line goes in as the {{opening_line}} dynamic variable (first_message overrides aren't
+            # allowed on the ElevenLabs free plan). An empty line is meant to make the agent wait for the user
+            # (lift/event modes). NOT LIVE-TESTED for the empty case.
+            overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "language": "en"}}
             if body.get("voice_id"):
                 overrides["tts"] = {"voiceId": body["voice_id"]}
-            out["overrides"] = overrides
+            out["overrides"], dropped = voice.safe_overrides(agent_id, overrides)
+            out["dynamic_variables"] = {voice.OPENING_VAR: s.first_message}
+            if dropped:   # visible label instead of a call that dies after one second
+                out["voice_warning"] = ("This ElevenLabs agent doesn't allow overriding: " + ", ".join(dropped)
+                                        + ". The character may sound generic. Fix: .venv/bin/python setup_agents.py --fix-overrides")
+                print(f"  WARNING session {s.id}: agent {agent_id} doesn't allow overriding {', '.join(dropped)}; dropped them.")
         elif s.first_message:
             s.add_line("ai", s.first_message)
         return out
@@ -122,6 +149,24 @@ def route(method: str, path: str, body: dict) -> dict:
                 st = s.on_user_turn()
                 return {"stage_direction": st.get("stage_direction", ""), "state": _public_state(st)}
             return {"ok": True}
+        if method == "POST" and action == "meta":   # the browser reports the ElevenLabs conversation ID once connected
+            cid = str(body.get("el_conversation_id") or "")
+            if el_analysis.CONV_ID_RE.fullmatch(cid):
+                s.el_conversation_id = cid
+                s.save()
+            return {"ok": bool(s.el_conversation_id)}
+        if method == "POST" and action == "speech":   # user's mic recording -> Scribe metrics (voice only; audio discarded)
+            if s.channel != "voice":
+                raise ApiError(400, "Speech metrics are for voice conversations only.")
+            try:
+                audio = base64.b64decode(body.get("data") or "", validate=True)
+            except (binascii.Error, ValueError) as e:
+                raise ApiError(400, "Invalid audio data.") from e
+            if len(audio) < 2000:
+                s.speech_metrics = {**speech_metrics.EMPTY, "note": "Speech metrics not measured: the recording was empty."}
+            else:
+                s.speech_metrics = speech_metrics.analyse(audio, str(body.get("mime") or "audio/webm")[:40])
+            return {"metrics": s.speech_metrics}
         if method == "POST" and action == "correct":
             s.correct_last_ai_line(body.get("text", ""))
             s.add_event("ai_response_truncated", speaker="ai", text=body.get("text", ""))
@@ -176,7 +221,8 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
             if method == "POST":
                 length = int(self.headers.get("Content-Length") or 0)
-                if length > (MAX_UPLOAD_BODY if path == "/api/profile/upload" else MAX_BODY):
+                big = path == "/api/profile/upload" or path.endswith("/speech")
+                if length > (MAX_UPLOAD_BODY if big else MAX_BODY):
                     raise ApiError(413, "Request too large.")
                 raw = self.rfile.read(length) if length else b""
                 body = json.loads(raw or b"{}")
@@ -210,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     httpd = ThreadingHTTPServer(("127.0.0.1", config.PORT), Handler)
-    mode = "OFFLINE DEMO (no Claude key)" if config.MOCK_MODE else f"Claude: {config.CLAUDE_MODEL}"
+    mode = config.mode_label()
     vmode = "voice ready" if config.VOICE_READY else "voice NOT set up (text mode only)"
     print(f"\n  Rapport is running →  http://localhost:{config.PORT}\n  {mode} · {vmode}\n  Press Ctrl+C to stop.\n")
     try:

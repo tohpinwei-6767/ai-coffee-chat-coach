@@ -58,7 +58,7 @@ def extract(text: str) -> dict:
     text = text[:MAX_CHARS]
     if config.MOCK_MODE:
         return _mock_extract(text)
-    return llm.structured(SYSTEM, f"<pasted_profile>\n{text}\n</pasted_profile>", PROFILE_SCHEMA, effort="low", max_tokens=4000)
+    return llm.structured(SYSTEM, f"<pasted_profile>\n{text}\n</pasted_profile>", PROFILE_SCHEMA, effort="low", max_tokens=4000, purpose="profile")
 
 
 def _mock_extract(text: str) -> dict:

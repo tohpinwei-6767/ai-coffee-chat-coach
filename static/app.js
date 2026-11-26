@@ -19,6 +19,10 @@ const api = async (path, body) => {
   return data;
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// ElevenLabs expressive audio tags (must match character.EXPRESSIVE_TAGS): performed by the voice, shown as labels in captions.
+const TAG_RE = /\[(laughs|sighs|whispers|slow|excited)\]\s*/gi;
+const stripTags = (s) => String(s ?? "").replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
+const tagHtml = (s) => esc(s).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
 const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 const S = {
@@ -63,10 +67,14 @@ async function init() {
     document.body.insertAdjacentHTML("afterbegin", `<div class="demo-banner">Can't reach the Rapport server: ${esc(e.message)}. Is start.command running?</div>`);
     return;
   }
+  const llmName = S.status.llm_provider === "openai" ? "OpenAI" : "Claude";
   $("statusPills").innerHTML = [
-    S.status.mock_mode ? `<span class="pill warn">Offline demo — no Claude key</span>` : `<span class="pill ok">Claude connected</span>`,
+    S.status.mock_mode ? `<span class="pill warn">${S.status.voice_only_mode ? "Manager offline" : "Offline demo"} — no ${llmName} key</span>` : `<span class="pill ok">${llmName} connected</span>`,
     S.status.voice_ready ? `<span class="pill ok">Voice ready</span>` : `<span class="pill warn">Voice not set up</span>`,
   ].join("");
+  if (S.status.voice_only_mode) {   // third state: real ElevenLabs voice, scripted director, no scored review
+    document.body.insertAdjacentHTML("afterbegin", `<div class="demo-banner" id="voiceOnlyBanner">🎙 <b>Voice live, manager offline.</b> The character talks for real through ElevenLabs, but there's no ${llmName} key, so the hidden director is scripted and the review won't be scored.</div>`);
+  }
 
   // custom practice screen
   renderChoices("personalities", S.status.personalities, "personality", (v) => v.blurb);
@@ -109,7 +117,7 @@ function setChannel(v) {
   $("voicePickWrap").classList.toggle("hidden", v !== "voice");
   $("channelNote").textContent = !S.status.voice_ready
     ? "Voice needs the ElevenLabs key + agent (see README). Text mode works now."
-    : v === "voice" ? "Use headphones if you can — it stops the AI hearing itself. You can talk over the AI at any time."
+    : v === "voice" ? "Use headphones if you can — it stops the AI hearing itself. You can talk over the AI at any time. Your mic is also analysed once for pace and filler words (ElevenLabs Scribe; the audio isn't stored)."
       : "Text mode is for testing the character without using voice minutes.";
 }
 
@@ -157,7 +165,7 @@ async function uploadProfile(e) {
     fillProfile(res.profile);
     $("pasteText").value = res.text;
     $("sampleNote").classList.add("hidden");
-    $("extractMsg").textContent = `Extracted from ${file.name} — please review and edit below.` + (S.status.mock_mode ? " (Offline mode: only a rough guess — add a Claude key for proper extraction.)" : "");
+    $("extractMsg").textContent = `Extracted from ${file.name} — please review and edit below.` + (S.status.mock_mode ? " (Offline mode: only a rough guess — add a Claude or OpenAI key for proper extraction.)" : "");
   } catch (err) { $("extractMsg").textContent = err.message; }
 }
 
@@ -197,7 +205,7 @@ async function startConversation({ profile, personality, mode, channel, voice_id
   enterLive(profile);
   if (channel === "voice") {
     try { await startVoice(res); }
-    catch (e) { S.ended = true; clearInterval(S.timerId); show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
+    catch (e) { S.ended = true; clearInterval(S.timerId); stopMicRecording(false); show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
   } else startText(res);
 }
 
@@ -226,10 +234,13 @@ function enterLive(profile) {
 async function startVoice(res) {
   if (!window.ElevenLabsClient) throw new Error("The ElevenLabs voice library didn't load (check your internet connection).");
   setStatus("Connecting to voice…"); setOrb("thinking");
+  if (res.voice_warning) logEvent("voice_warning", "system", res.voice_warning);
+  const warn = res.voice_warning ? " ⚠ " + res.voice_warning : "";
   S.conv = await window.ElevenLabsClient.Conversation.startSession({
     ...res.voice,                       // conversationToken + connectionType (or signedUrl)
-    overrides: res.overrides,           // this character's prompt, first line and voice
-    onConnect: () => { setStatus(res.first_message ? "Connected — say hello when you're ready." : "Connected — they're on their phone. Your move: say something."); setOrb("listening"); },
+    overrides: res.overrides,           // this character's prompt and voice
+    dynamicVariables: res.dynamic_variables,  // opening_line = the character's first line (free-plan safe)
+    onConnect: (info) => { saveConversationId(0, info?.conversationId); setStatus((res.first_message ? "Connected — say hello when you're ready." : "Connected — they're on their phone. Your move: say something.") + warn); setOrb("listening"); },
     onDisconnect: (d) => { if (!S.ended) { logEvent("connection_error", "system", d?.message || d?.reason || "disconnected"); finish(d?.reason === "agent" ? "agent_ended" : "disconnected"); } },
     onError: (msg) => { setStatus("Voice error: " + msg); logEvent("connection_error", "system", String(msg)); },
     onModeChange: ({ mode }) => {
@@ -256,6 +267,43 @@ async function startVoice(res) {
     },
     onMessage: (m) => onMessage(m),
   });
+  startMicRecording();
+}
+
+// ---------------- speech metrics: record ONLY your mic during a voice call, analysed once by ElevenLabs Scribe ----------------
+async function startMicRecording() {
+  if (!window.MediaRecorder || S.rec) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const mime = MediaRecorder.isTypeSupported?.("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.start(1000);
+    S.rec = { rec, stream, chunks };
+  } catch { S.rec = null; }   // no recording = speech metrics show "Not measured"
+}
+async function stopMicRecording(upload) {
+  const r = S.rec; S.rec = null;
+  if (!r) return;
+  await new Promise((done) => { r.rec.onstop = done; try { r.rec.stop(); } catch { done(); } });
+  r.stream.getTracks().forEach((tr) => tr.stop());
+  if (!upload) return;
+  const blob = new Blob(r.chunks, { type: r.rec.mimeType || "audio/webm" });
+  if (blob.size < 2000 || blob.size > 6e6) return;
+  const b64 = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result).split(",")[1] || ""); fr.onerror = () => resolve(""); fr.readAsDataURL(blob); });
+  if (!b64) return;
+  setStatus("Measuring your speaking pace (ElevenLabs Scribe)…");
+  try { await api(`/api/session/${S.session.session_id}/speech`, { data: b64, mime: blob.type }); } catch {}
+}
+
+/** Tells our server the ElevenLabs conversation ID, so the report can fetch ElevenLabs' post-call analysis. */
+function saveConversationId(tries = 0, fromEvent = null) {
+  let cid = fromEvent;
+  try { cid = cid || S.conv?.getId?.(); } catch {}
+  if (!cid) { if (tries < 10 && !S.ended) setTimeout(() => saveConversationId(tries + 1), 500); return; }
+  S.elConversationId = cid;
+  api(`/api/session/${S.session.session_id}/meta`, { el_conversation_id: cid }).catch(() => {});
 }
 
 function flashInterrupt() {
@@ -337,7 +385,7 @@ function browserVoice(gender) {
 }
 function speakReply(text) {
   if (!window.speechSynthesis || !$("readAloud")?.checked || S.ended) return;
-  const clean = text.replace(/^\[offline demo\]\s*/i, "");
+  const clean = stripTags(text.replace(/^\[offline demo\]\s*/i, ""));
   const u = new SpeechSynthesisUtterance(clean);
   u.voice = browserVoice(S.npcGender); u.rate = 1.03;
   READ.utter = u; READ.text = clean; READ.chars = 0;
@@ -416,6 +464,7 @@ async function finish(reason, { quiet = false } = {}) {
   setStatus("Saving the conversation…"); setOrb("thinking");
   try { await S.conv?.endSession(); } catch {}
   S.conv = null;
+  if (S.channel === "voice") await stopMicRecording(true);
   try {
     const summary = await api(`/api/session/${S.session.session_id}/end`, { reason });
     if (S.origin === "world" && S.npcId) window.World?.recordMeeting(S.npcId, summary.final_state?.interest);
@@ -449,7 +498,7 @@ function setStatus(s) { $("statusLine").textContent = s; }
 function setOrb(state) { $("orb").dataset.state = state; }
 function firstName() { return $("whoName").dataset.first || "They"; }
 function captionHtml(role, text, cut, turn) {
-  return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${esc(text)}</span></div>`;
+  return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${role === "user" ? esc(text) : tagHtml(text)}</span></div>`;
 }
 function addCaption(role, text) {
   if (S.view === "3d") window.Lift3D?.onCaption(role, text);

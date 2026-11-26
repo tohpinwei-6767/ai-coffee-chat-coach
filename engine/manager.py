@@ -173,7 +173,8 @@ def _coffee_decision(state: dict, personality: str, elapsed_s: float) -> str:
             "connect on LinkedIn instead. Don't apologise at length.")
 
 
-def update(state: dict, transcript: list[dict], *, profile: dict, personality: str, mode: str, elapsed_s: float) -> dict:
+def update(state: dict, transcript: list[dict], *, profile: dict, personality: str, mode: str, elapsed_s: float,
+           channel: str = "text") -> dict:
     """Run after each completed user turn. Returns the new state (with stage_direction)."""
     state = dict(state)
     state["turn"] = state.get("turn", 0) + 1
@@ -198,6 +199,7 @@ def update(state: dict, transcript: list[dict], *, profile: dict, personality: s
             result = llm.structured(DIRECTOR_SYSTEM, prompt, STATE_SCHEMA, effort="low", max_tokens=3000)
         except llm.LLMError as e:
             log.warning("Conversation Manager skipped a turn: %s", e)
+            state["stage_direction"] = ""   # don't resend the previous turn's direction as if it were new
             return state  # conversation continues; character just doesn't get a new direction
 
     # --- enforce invariants in code ---
@@ -239,7 +241,8 @@ def update(state: dict, transcript: list[dict], *, profile: dict, personality: s
         state["phase"] = "closing"
         state["closing_triggered"] = True
     mood = _mood_line(state["interest"])
-    state["stage_direction"] = f"[Stage direction] {direction} (Your current engagement: {mood}.)".strip()
+    tag = _tag_hint(state["interest"], personality) if channel == "voice" else ""
+    state["stage_direction"] = f"[Stage direction] {direction} (Your current engagement: {mood}.{tag})".strip()
     return state
 
 
@@ -253,6 +256,18 @@ def _mood_line(interest: int) -> str:
     if interest <= 8:
         return "genuinely interested"
     return "very engaged — you're enjoying this conversation"
+
+
+def _tag_hint(interest: int, personality: str) -> str:
+    """Voice only: which expressive audio tag suits the character's mood right now (a hint, never an order)."""
+    tags = PERSONALITIES.get(personality, {}).get("voice_tags") or []
+    low = [t for t in ("sighs", "slow") if t in tags]
+    high = [t for t in ("laughs", "excited") if t in tags]
+    if interest <= 4 and low:
+        return f" If it fits, a [{low[0]}] can show it."
+    if interest >= 8 and high:
+        return f" If something genuinely lands, a [{high[0]}] is fine."
+    return ""
 
 
 def _mock_invite(text: str) -> str:

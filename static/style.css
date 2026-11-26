@@ -334,6 +334,15 @@ canvas.real3d { filter: contrast(1.04) saturate(1.06); }
 #lift3d .l3-hint, #lift3d .hud, #lift3d .l3-back, #lift3d .crosshair { z-index: 2; }
 #lift3d .l3-music { right: 130px; }
 
+/* ElevenLabs expressive audio tags shown inside captions, e.g. [laughs] */
+.etag { font-style: normal; font-size: 0.82em; color: #7c3aed; background: #ede9fe; border-radius: 6px; padding: 0 5px; margin-right: 2px; white-space: nowrap; }
+/* spoken coach card (ElevenLabs TTS) */
+.coach-script { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 8px; font-size: 14px; line-height: 1.5; }
+.coach-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* ElevenLabs second opinion */
+.el-list { list-style: none; padding: 0; margin: 6px 0 10px; display: grid; gap: 4px; font-size: 14px; }
+.el-crit.ok b { color: var(--ok); } .el-crit.bad b { color: var(--danger); } .el-crit.na b { color: var(--muted); }
+
 /* ================= phone v2: looks like a real phone app ================= */
 .phone-frame { width: 310px; background: #0a0a0c; border-radius: 46px; padding: 11px; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 2px #2c2c31, inset 0 0 0 5px #111; }
 .phone-notch { width: 96px; height: 26px; top: 19px; border-radius: 14px; }

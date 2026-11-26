@@ -8,7 +8,7 @@ for the full picture before changing anything.
 
 ## Run / check
 - Start: `./start.command` (creates `.venv`, installs `requirements.txt`, serves http://localhost:8765).
-- Syntax check: `.venv/bin/python -m py_compile server.py setup_agent.py engine/*.py tools/*.py`
+- Syntax check: `.venv/bin/python -m py_compile server.py setup_agent.py setup_agents.py engine/*.py tools/*.py`
 - No API keys = offline demo mode (scripted replies). Everything must keep working in that mode.
 - Regenerate the sample report after changing the rubric or validator: `.venv/bin/python tools/make_sample_report.py`
 

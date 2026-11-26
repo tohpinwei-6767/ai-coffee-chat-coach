@@ -20,3 +20,4 @@ except voice.VoiceError as e:
 config.save_env_value("ELEVENLABS_AGENT_ID", agent_id)
 print(f"Done. Agent ID {agent_id} saved to .env")
 print("Restart the app so it picks up the new agent.")
+print("Tip: setup_agents.py creates one agent per personality (different turn-taking); this shared one stays the fallback.")

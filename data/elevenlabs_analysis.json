@@ -1,0 +1,39 @@
+{
+  "_about": "ElevenLabs post-call analysis (success evaluation + data collection), shown in the report as a labelled SECOND OPINION. It never changes the score: the Assessment Engine (Claude/OpenAI, with quote checks) is the only scorer. These are copied into each agent by setup_agent.py / setup_agents.py, so re-run those (with --force) after editing. In ElevenLabs' wording the 'user' is the student and the 'agent' is the professional.",
+  "criteria": [
+    {
+      "id": "specific_question",
+      "name": "Asked a specific question",
+      "conversation_goal_prompt": "Success if the user asked at least one specific question about the agent's own role, company, career path or opinions (for example about a project, a decision, or what the work is really like). Failure if the user only asked generic questions such as 'what do you do?' or asked nothing. Unknown if the conversation is too short to tell."
+    },
+    {
+      "id": "clear_introduction",
+      "name": "Introduced themselves clearly",
+      "conversation_goal_prompt": "Success if, within their first two turns, the user said who they are (for example name, school or current role) and what they are interested in. Failure if they never said who they are or what they want. Unknown if the conversation is too short to tell."
+    },
+    {
+      "id": "active_listening",
+      "name": "Showed they were listening",
+      "conversation_goal_prompt": "Success if the user referred back to something specific the agent had said earlier in the conversation, for example with a follow-up question or comment. Failure if every user turn ignores what the agent just said. Unknown if the conversation is too short to tell."
+    },
+    {
+      "id": "next_step",
+      "name": "Closed with a next step",
+      "conversation_goal_prompt": "Success if before the end the user proposed a concrete next step (such as a coffee chat, connecting on LinkedIn or a follow-up email) or closed the conversation politely with thanks. Failure if the conversation simply stopped with no closing from the user. Unknown if the conversation was cut off early by time."
+    }
+  ],
+  "data_collection": {
+    "user_goal": {
+      "type": "string",
+      "description": "In one short sentence, what the user seemed to want from this conversation (for example advice on breaking into the industry, an internship, a referral, or just to connect). Write 'unclear' if they never said or implied it."
+    },
+    "user_name": {
+      "type": "string",
+      "description": "The first name the user gave for themselves, or 'not given'."
+    },
+    "user_question_count": {
+      "type": "integer",
+      "description": "How many questions the user asked the agent in total."
+    }
+  }
+}

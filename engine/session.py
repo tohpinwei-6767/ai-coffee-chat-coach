@@ -33,10 +33,13 @@ class Session:
         self.channel = channel  # "voice" or "text"
         self.started_at = time.time()
         self.ended_at: float | None = None
-        self.system_prompt = character.build_system_prompt(profile, self.personality, self.mode)
+        self.system_prompt = character.build_system_prompt(profile, self.personality, self.mode, channel)
         self.first_message = character.first_message(profile, self.personality, self.mode)
         self.transcript: list[dict] = []
         self.events: list[dict] = []
+        self.el_agent_id: str | None = None          # which ElevenLabs agent served this call (voice only)
+        self.el_conversation_id: str | None = None   # ElevenLabs conversation ID (for post-call analysis)
+        self.speech_metrics: dict | None = None      # ElevenLabs Scribe numbers (voice only; audio is never stored)
         self.state = manager.initial_state(self.personality, self.mode, introduced=bool(profile.get("introduced_by")))
         self.lock = threading.Lock()
         self.add_event("session_started", speaker="system", text=f"{self.mode} / {self.personality} / {channel}")
@@ -82,7 +85,7 @@ class Session:
     def on_user_turn(self) -> dict:
         before = dict(self.state)
         new = manager.update(self.state, self.transcript, profile=self.profile, personality=self.personality,
-                             mode=self.mode, elapsed_s=self.elapsed())
+                             mode=self.mode, elapsed_s=self.elapsed(), channel=self.channel)
         self.state = new
         if new["current_topic"] != before["current_topic"]:
             self.add_event("conversation_topic_changed", text=new["current_topic"])
@@ -146,6 +149,7 @@ class Session:
         data = {
             "id": self.id, "mode": self.mode, "personality": self.personality, "channel": self.channel,
             "profile": self.profile, "started_at": self.started_at, "ended_at": self.ended_at,
+            "el_agent_id": self.el_agent_id, "el_conversation_id": self.el_conversation_id, "speech_metrics": self.speech_metrics,
             "transcript": self.transcript, "events": self.events, "state": self.state,
             "analytics": analytics(self),
         }
@@ -157,8 +161,8 @@ def analytics(s: Session) -> dict:
     ev = s.events
     users = [l for l in s.transcript if l["role"] == "user"]
     ais = [l for l in s.transcript if l["role"] == "ai"]
-    user_words = sum(len(l["text"].split()) for l in users)
-    ai_words = sum(len(l["text"].split()) for l in ais)
+    user_words = sum(len(character.strip_tags(l["text"]).split()) for l in users)
+    ai_words = sum(len(character.strip_tags(l["text"]).split()) for l in ais)
 
     def spans(start, end):
         total, open_t = 0, None
@@ -183,6 +187,10 @@ def analytics(s: Session) -> dict:
                 latencies.append(gap)
             last_ai_end = None
     has_audio_timing = s.channel == "voice" and ai_ms > 0
+    sm = s.speech_metrics or {}
+    notes = [] if has_audio_timing else ["Speaking-time and response-latency need voice mode; not measured in text mode."]
+    if sm.get("note"):
+        notes.append(sm["note"])
     return {
         "duration_s": round(s.elapsed(), 1),
         "user_turns": len(users),
@@ -196,7 +204,13 @@ def analytics(s: Session) -> dict:
         "user_speaking_s": round(user_ms / 1000, 1) if has_audio_timing and user_ms else None,
         "avg_response_latency_s": round(sum(latencies) / len(latencies) / 1000, 2) if latencies else None,
         "interest_trajectory": s.state.get("interest_history", []),
-        "notes": [] if has_audio_timing else ["Speaking-time and response-latency need voice mode; not measured in text mode."],
+        # ElevenLabs Scribe (None = not measured). Accent/pronunciation are never measured.
+        "speaking_pace_wpm": sm.get("speaking_pace_wpm"),
+        "filler_words": sm.get("filler_words"),
+        "filler_per_100_words": sm.get("filler_per_100_words"),
+        "hesitations": sm.get("hesitations"),
+        "audio_events": sm.get("audio_events"),
+        "notes": notes,
     }
 
 
@@ -205,9 +219,9 @@ def _mock_reply(s: Session) -> str:
     lines = [
         "Nice to meet you. So what brings you here today?",
         "Oh nice. And what got you interested in that?",
-        f"Ha, fair enough. For me, I'm at {s.profile.get('current_company') or 'my firm'} now, and honestly the pace took some getting used to.",
+        f"[laughs] Ha, fair enough. For me, I'm at {s.profile.get('current_company') or 'my firm'} now, and honestly the pace took some getting used to.",
         "That's actually something I haven't mentioned in my background, so I wouldn't want to give you the wrong information.",
-        "Hm, interesting. Have you had any experience in the industry so far?",
+        "[sighs] Hm, interesting. Have you had any experience in the industry so far?",
         "Well, it's been good chatting. Let's stay in touch.",
     ]
     return f"[offline demo] {lines[min(n - 1, len(lines) - 1)] if n else random.choice(lines)}"

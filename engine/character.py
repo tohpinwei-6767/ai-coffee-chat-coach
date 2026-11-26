@@ -5,6 +5,8 @@ scores the user: that is the separate Assessment Engine's job.
 """
 from __future__ import annotations
 
+import re
+
 PERSONALITIES: dict[str, dict] = {
     "friendly": {
         "label": "Friendly & approachable",
@@ -16,6 +18,7 @@ PERSONALITIES: dict[str, dict] = {
             "professional: you don't gush, you don't praise everything, and if they ramble you gently steer."
         ),
         "voice_hint": "warm",
+        "voice_tags": ["laughs", "excited", "whispers"],
     },
     "busy": {
         "label": "Busy & reserved",
@@ -28,6 +31,7 @@ PERSONALITIES: dict[str, dict] = {
             "talk or a long monologue makes you look for a polite exit."
         ),
         "voice_hint": "neutral",
+        "voice_tags": ["sighs"],
     },
     "curious": {
         "label": "Curious & engaged",
@@ -39,6 +43,7 @@ PERSONALITIES: dict[str, dict] = {
             "You share your own views and experiences, not only questions."
         ),
         "voice_hint": "bright",
+        "voice_tags": ["excited", "laughs", "whispers"],
     },
     "formal": {
         "label": "Formal & professional",
@@ -50,6 +55,7 @@ PERSONALITIES: dict[str, dict] = {
             "You warm up slowly and only with good reason."
         ),
         "voice_hint": "deep",
+        "voice_tags": ["slow"],
     },
     "difficult": {
         "label": "Hard to engage",
@@ -62,8 +68,20 @@ PERSONALITIES: dict[str, dict] = {
             "shows real preparation or a genuine shared interest, you become noticeably more engaged — but slowly."
         ),
         "voice_hint": "neutral",
+        "voice_tags": ["sighs", "slow"],
     },
 }
+
+# ElevenLabs expressive mode (Eleven v4 Turbo) performs these audio tags; each one colours the next ~4–5 words.
+# Only these are allowed, so we can strip them reliably (e.g. "[offline demo]" is never treated as a tag).
+EXPRESSIVE_TAGS = ("laughs", "sighs", "whispers", "slow", "excited")
+TAG_RE = re.compile(r"\[(?:" + "|".join(EXPRESSIVE_TAGS) + r")\]\s*", re.I)
+
+
+def strip_tags(text: str) -> str:
+    """The words without audio tags (used for word counts, quotes and the Assessment Engine)."""
+    return re.sub(r"\s{2,}", " ", TAG_RE.sub("", text or "")).strip()
+
 
 MODES: dict[str, dict] = {
     "elevator": {
@@ -190,7 +208,7 @@ def todays_news() -> str:
               "don't invent extra numbers, names or facts.")
 
 
-def build_system_prompt(profile: dict, personality: str, mode: str) -> str:
+def build_system_prompt(profile: dict, personality: str, mode: str, channel: str = "text") -> str:
     p = PERSONALITIES.get(personality, PERSONALITIES["friendly"])
     m = MODES.get(mode, MODES["coffee"])
     time_line = ""
@@ -233,7 +251,8 @@ PERSONALITY — {p['label']}:
 Your engagement can rise or fall during the conversation, but changes must be gradual and earned. You do not become an enthusiastic fan without a clear reason.
 
 HOW TO TALK (this is spoken audio):
-- Speak like a person, not a document: contractions, short sentences, occasional "hm", "right", "yeah". No lists, no bullet points, no headings, no emojis, no stage directions in brackets.
+- Speak like a person, not a document: contractions, short sentences, occasional "hm", "right", "yeah". No lists, no bullet points, no headings, no emojis.
+{_tag_rule(p, channel)}
 - {m['rules'].replace(chr(10), chr(10) + '  ')}
 - Remember everything the other person has told you (their name, school, interests, goals). Refer back to it; never ask for something they already told you.
 - Do not repeat questions. Do not constantly compliment them. Do not summarise what they just said back to them.
@@ -248,6 +267,15 @@ NEVER:
 - Never give feedback, scores or coaching on their networking performance. You are not evaluating them; you are just a person having a conversation.
 - Never say you are an AI unless they sincerely and directly ask whether this is an AI; then briefly confirm it is a practice simulation and continue in character.
 """
+
+
+def _tag_rule(p: dict, channel: str) -> str:
+    tags = p.get("voice_tags") or []
+    if channel != "voice" or not tags:
+        return "- No stage directions or anything else in brackets."
+    return ("- Your voice can perform these audio tags: " + " ".join(f"[{t}]" for t in tags) + ". Use at most one per reply, "
+            "only when it genuinely fits the moment (e.g. a real laugh at something funny), and put it right before the words it colours. "
+            "Never use any other bracketed text, and never describe actions in words like *smiles*.")
 
 
 def first_message(profile: dict, personality: str, mode: str) -> str:
