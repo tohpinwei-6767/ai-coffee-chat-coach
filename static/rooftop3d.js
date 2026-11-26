@@ -57,8 +57,8 @@ export function buildRooftop(kit) {
     box(0.06, 2.36, 0.14, "#9ca3af", X(lx - 0.63), 1.18, 9.34, g, st); box(0.06, 2.36, 0.14, "#9ca3af", X(lx + 0.63), 1.18, 9.34, g, st);
     box(1.32, 0.06, 0.14, "#9ca3af", X(lx), 2.33, 9.34, g, st);
     const doorMat = kit.metal ? kit.metal() : null;
-    const dl = box(0.6, 2.3, 0.05, "#b8c0c8", X(lx - 0.3), 1.15, 9.27, g, doorMat ? { material: doorMat } : { mat: { metalness: 0.7, roughness: 0.25 } });
-    const dr = box(0.6, 2.3, 0.05, "#b8c0c8", X(lx + 0.3), 1.15, 9.27, g, doorMat ? { material: doorMat } : { mat: { metalness: 0.7, roughness: 0.25 } });
+    const dl = box(0.6, 2.3, 0.05, "#b8c0c8", X(lx - 0.3), 1.15, 9.36, g, doorMat ? { material: doorMat } : { mat: { metalness: 0.7, roughness: 0.25 } });
+    const dr = box(0.6, 2.3, 0.05, "#b8c0c8", X(lx + 0.3), 1.15, 9.36, g, doorMat ? { material: doorMat } : { mat: { metalness: 0.7, roughness: 0.25 } });
     const disp = textPlane(0.5, 0.2, (c, w, h) => { c.fillStyle = "#0b0f19"; c.fillRect(0, 0, w, h); c.fillStyle = "#fbbf24"; c.font = `700 ${h * 0.7}px ui-monospace, Menlo, monospace`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("R", w / 2, h / 2 + 2); }, g, X(lx), 2.52, 9.29, Math.PI);
     return { cx: X(lx), doors: { l: dl, r: dr, cx: X(lx), open: 0, target: 0 }, display: disp };
   });
@@ -217,6 +217,7 @@ export function buildRooftop(kit) {
   const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.62, 2.4, 0.03), doorMat), doorR = doorL.clone();
   [doorL, doorR].forEach((d) => { d.position.set(0, 1.22, CZ0 + 0.04); g.add(d); const edge = new THREE.Mesh(new THREE.BoxGeometry(0.64, 2.42, 0.02), new THREE.MeshStandardMaterial({ color: "#1c1f24", wireframe: true })); d.add(edge); });
   const cafeDoor = { l: doorL, r: doorR, cx: X((DOOR.x0 + DOOR.x1) / 2), half: 0.3, open: 0, target: 0, z: CZ0, x0: X(DOOR.x0), x1: X(DOOR.x1) };
+  doorL.position.x = cafeDoor.cx - cafeDoor.half; doorR.position.x = cafeDoor.cx + cafeDoor.half;   // start closed, in place
   // a light glass canopy over the whole café
   const roofPane = new THREE.Mesh(new THREE.BoxGeometry(CX1 - CX0, 0.03, CZ1 - CZ0), paneMat); roofPane.position.set(X((CX0 + CX1) / 2), 2.78, (CZ0 + CZ1) / 2); g.add(roofPane);
   for (let x = CX0; x <= CX1 + 0.01; x += (CX1 - CX0) / 6) box(0.05, 0.06, CZ1 - CZ0, "#1c1f24", X(x), 2.79, (CZ0 + CZ1) / 2, g, frame);
