@@ -959,7 +959,7 @@ function nearReception() {
 }
 function askReceptionist() {
   receptionist.state.mood = "happy";
-  say(receptionist, "Welcome to Skyline Tower! The left lift is for elevator pitches, the right one takes you up to the rooftop networking party.", "female", 6500);
+  say(receptionist, "Welcome to Skyline Tower! Here's how it all works.", "female", 2500);
   document.exitPointerLock?.();
   $("helpPanel").classList.remove("hidden");
   $("helpClose").onclick = () => $("helpPanel").classList.add("hidden");
@@ -1243,7 +1243,7 @@ function applyLook(dx, dy) {
   }
 }
 
-function hint(text) { UI.hint.textContent = text; UI.hint.classList.toggle("hidden", !text || phone.open); }
+function hint(text) { UI.hint.textContent = text; UI.hint.classList.toggle("hidden", !text || phone.open || !$("helpPanel")?.classList.contains("hidden")); }
 const tips = (text) => (performance.now() - enterAt < 5000 && !document.pointerLockElement ? text : "");
 
 // ---------------- invites: "shall we sit by the fire?" ----------------
