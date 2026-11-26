@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="icon" href="data:," />
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Rapport — Networking Simulator</title>
@@ -175,7 +176,7 @@
       <div id="l3Hint" class="l3-hint">Click to look around · WASD to walk</div>
       <div class="hud">
         <span><b>Look:</b> two-finger swipe or drag (click = mouse-look, Esc frees it)</span>
-        <span><b>Walk:</b> WASD</span>
+        <span><b>Walk:</b> WASD (double-tap <kbd>W</kbd> to run)</span>
         <span><b>Use:</b> aim with the dot, press <kbd>E</kbd></span>
         <span><b>Phone:</b> <kbd>X</kbd></span>
       </div>
@@ -186,6 +187,17 @@
       <div id="say3d" class="bubble3d say3d"></div>
       <div id="act3d" class="act3d"></div>
       <div class="vignette3d"></div>
+      <div id="helpPanel" class="talk-panel help3d hidden">
+        <b>How it works</b>
+        <ul>
+          <li><b>Left lift: elevator pitch.</b> Someone is inside on their phone. You speak first, and you only have the ride.</li>
+          <li><b>Right lift: rooftop networking party.</b> Walk up to anyone, aim at them and press <kbd>E</kbd> to talk.</li>
+          <li><b>Turn on voice chat</b> when you start a conversation (choose Voice; it needs your microphone), or type in Text mode.</li>
+          <li>On the roof you can invite people to the fire or the bar, ask to meet for a coffee next week, or ask them to introduce you to someone they know.</li>
+          <li><kbd>X</kbd> opens your phone with today's guests and news. Double-tap <kbd>W</kbd> to run.</li>
+        </ul>
+        <button id="helpClose" class="primary">Got it</button>
+      </div>
       <div id="l3Choice" class="talk-panel l3-choice hidden">
         <b>They've headed into their office.</b>
         <p class="muted small">Your elevator pitch has been saved.</p>
@@ -294,17 +306,30 @@
   <div id="phone" class="phone" aria-hidden="true">
     <div class="phone-frame">
       <div class="phone-notch"></div>
-      <div class="phone-status"><span id="phoneTime">9:41</span><span>5G ▮▮▮ 82%</span></div>
+      <div class="phone-status"><span id="phoneTime">9:41</span>
+        <span class="ps-icons"><svg width="17" height="11" viewBox="0 0 17 11"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="15" height="8" rx="1.6"/><rect x="22.5" y="4" width="1.5" height="4" rx=".7" opacity=".45"/></svg></span></div>
       <div class="phone-app">
-        <div class="phone-head">
-          <span class="phone-app-icon">🏢</span>
-          <div><b>In the office today</b><span>Skyline Tower · Practice mode</span></div>
-        </div>
-        <div id="phoneList" class="phone-list"></div>
+        <section class="ph-view" id="phContacts">
+          <h3 class="ph-title">Contacts</h3>
+          <p class="ph-sub">Skyline Tower, today</p>
+          <label class="ph-search"><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><input id="phoneSearch" placeholder="Search" autocomplete="off" /></label>
+          <div id="phoneList" class="phone-list"></div>
+        </section>
+        <section class="ph-view hidden" id="phNews">
+          <h3 class="ph-title">News</h3>
+          <p class="ph-sub">Top stories this evening</p>
+          <div id="newsList" class="phone-list"></div>
+          <p class="ph-foot">Fictional headlines for practice. Everyone at the party has seen them, so they make good conversation starters.</p>
+        </section>
+        <nav class="ph-tabs">
+          <button data-tab="contacts" class="sel"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg>Contacts</button>
+          <button data-tab="news"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 4h13v15a1 1 0 0 0 1 1H6a2 2 0 0 1-2-2z" /><path d="M17 8h3v10a2 2 0 0 1-2 2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="6.5" y="7" width="8" height="1.8" fill="#fff"/><rect x="6.5" y="11" width="8" height="1.4" fill="#fff"/><rect x="6.5" y="14" width="5.5" height="1.4" fill="#fff"/></svg>News</button>
+        </nav>
       </div>
       <div class="phone-bar"></div>
     </div>
-    <div class="phone-hint">Scroll to browse · press <kbd>X</kbd> to put the phone away</div>
+    <div class="phone-hint">Scroll to browse. Press <kbd>X</kbd> to put the phone away.</div>
   </div>
 </body>
 </html>

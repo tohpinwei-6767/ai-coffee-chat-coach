@@ -1,0 +1,29 @@
+{
+  "_note": "Fictional in-game headlines for practice. Shown on the in-game phone (News tab) and known to every character, so the player can use them as conversation topics. Characters may give opinions on them but may only use these details. Keep sentences free of dashes.",
+  "items": [
+    {
+      "id": "markets",
+      "topic": "Finance",
+      "source": "The Harbour Ledger",
+      "time": "2h ago",
+      "headline": "Asian markets steady after a week of bank jitters",
+      "summary": "Regional shares recovered on Friday after two mid sized lenders reassured investors about their cash buffers. Analysts expect central banks to hold interest rates into the new year, although some warn that property loans are still a weak spot."
+    },
+    {
+      "id": "mangroves",
+      "topic": "Environment",
+      "source": "Green Island Daily",
+      "time": "5h ago",
+      "headline": "Otters and hornbills return to restored mangroves",
+      "summary": "A five year project to replant mangroves along the northern coast is paying off. Rangers have counted more otter families and the first nesting hornbills in the area in decades. Volunteers can join weekend planting days."
+    },
+    {
+      "id": "hawker",
+      "topic": "Food",
+      "source": "City Bites",
+      "time": "Yesterday",
+      "headline": "Hawker stall wins top prize with a durian cheesecake",
+      "summary": "A third generation hawker took the top prize at the annual street food awards with a durian cheesecake. The queue now stretches past the car park, and the owner says the recipe started as a family argument."
+    }
+  ]
+}
