@@ -197,6 +197,7 @@ window.Report = (() => {
     return `<section class="card homework"><h2>Homework check</h2>
       <p class="muted small">${hw ? `You brought up <b>${hw.used} of ${hw.total}</b> things from ${esc(firstC)}'s profile.` : ""} ${wrong.length ? `The review found <b>${wrong.length}</b> thing${wrong.length === 1 ? "" : "s"} you got wrong about them.` : r.status === "ok" ? "Nothing you said about them contradicted their profile." : ""}</p>
       <div class="facts">${facts}</div>
+      ${hw?.hooks_total ? `<p class="muted small" style="margin-top:12px">You asked <b>${hw.hooks_used.length} of ${hw.hooks_total}</b> questions from your prep card.${hw.hooks_used.length ? " " + hw.hooks_used.map((h) => `“${esc(h.question)}” ${turnBtn(h.turn)}`).join(" · ") : ""}</p>` : ""}
       ${wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}” ${turnBtn(w.turn)}</p><p class="muted">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("")}
       ${hw ? `<p class="honest">${esc(hw.note)}</p>` : ""}
     </section>`;

@@ -130,7 +130,21 @@ def _homework(profile: dict, user_lines: list[dict]) -> dict | None:
     if not out:
         return None
     used = [f for f in out if f["mentioned"]]
+    # prepared questions (from the prep card) the student actually asked, judged by shared content words
+    hooks_used, hooks_total = [], 0
+    for h in profile.get("hooks") or []:
+        q = h.get("question") if isinstance(h, dict) else str(h)
+        if not q:
+            continue
+        hooks_total += 1
+        hw = _content_words(q)
+        need = 2 if len(hw) <= 3 else 3 if len(hw) <= 6 else len(hw) // 2
+        for l in user_lines:
+            if hw and len(hw & _content_words(l["text"])) >= need:
+                hooks_used.append({"question": q, "turn": l["turn"]})
+                break
     return {"facts": out, "used": len(used), "total": len(out),
+            "hooks_used": hooks_used, "hooks_total": hooks_total,
             "note": "Matched by name against what you said; it cannot tell whether you used a fact well, only that you brought it up."}
 
 

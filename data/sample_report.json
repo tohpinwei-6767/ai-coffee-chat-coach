@@ -1,6 +1,6 @@
 {
   "session_id": "sample",
-  "generated_at": 1795711659.209964,
+  "generated_at": 1795721992.2173078,
   "is_sample": true,
   "rubric": {
     "name": "PLACEHOLDER rubric (not official)",
@@ -216,6 +216,8 @@
       ],
       "used": 4,
       "total": 6,
+      "hooks_used": [],
+      "hooks_total": 3,
       "note": "Matched by name against what you said; it cannot tell whether you used a fact well, only that you brought it up."
     },
     "moments": [

@@ -126,6 +126,7 @@ const lines = (s) => (s || "").split("\n").map((x) => x.trim()).filter(Boolean);
 function readProfile() {
   const split3 = (l) => l.split("|").map((x) => x.trim());
   return {
+    ...(window.ProfilePrep?.extras() || {}),   // fields the form doesn't show (About, skills, prep questions): profile_prep.js
     full_name: $("f_name").value.trim(), current_title: $("f_title").value.trim(), current_company: $("f_company").value.trim(),
     previous_roles: lines($("f_prev").value).map((l) => { const [title = "", company = "", dates = ""] = split3(l); return { title, company, dates }; }),
     education: lines($("f_edu").value).map((l) => { const [degree = "", institution = "", years = ""] = split3(l); return { degree, institution, years }; }),
@@ -137,7 +138,9 @@ function fillProfile(p) {
   $("f_prev").value = (p.previous_roles || []).map((r) => [r.title, r.company, r.dates].join(" | ")).join("\n");
   $("f_edu").value = (p.education || []).map((e) => [e.degree, e.institution, e.years].join(" | ")).join("\n");
   $("f_high").value = (p.highlights || []).join("\n");
+  window.ProfilePrep?.show(p);
 }
+document.head.appendChild(Object.assign(document.createElement("script"), { src: "/profile_prep.js" }));   // prep card (Germaine)
 function saveProfile(p) { try { localStorage.setItem("rapport.profile", JSON.stringify(p)); } catch {} }
 function restoreProfile() { try { const p = JSON.parse(localStorage.getItem("rapport.profile") || "null"); if (p) fillProfile(p); } catch {} }
 
