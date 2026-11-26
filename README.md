@@ -11,7 +11,39 @@ the conversation with quotes as evidence.
 > every prompt, known gaps, and the task split.
 > AI coding assistants: read [`AGENTS.md`](AGENTS.md) for the project rules.
 
-## Status (25 Nov 2026)
+## ▶ Play the latest demo (5 minutes, no API keys needed)
+
+First accept the GitHub invite for this repo (check your email or github.com/notifications), otherwise step 1 says
+"repository not found". Then, in Terminal:
+
+```bash
+# 1. download the project
+gh repo clone tohpinwei-6767/ai-coffee-chat-coach
+cd ai-coffee-chat-coach
+
+# 2. switch to the newest version of the game (until it's merged into main)
+git checkout pinwei/retro-rooftop-v2
+
+# 3. install (once)
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+# 4. start the game
+.venv/bin/python server.py
+```
+
+Open **http://localhost:8765** in **Chrome**.
+- Keep that Terminal window open while you play. To stop the game, click into it and press **Ctrl + C**.
+- Need to run another command meanwhile? Open a new Terminal window (⌘N); don't type into the running one.
+- **"Address already in use"?** Something else is using the port. Run `PORT=8766 .venv/bin/python server.py` and open
+  **http://localhost:8766** instead.
+- **Getting updates later:** in the `ai-coffee-chat-coach` folder run `git pull`, then start the game again (step 4).
+- Without keys it runs in **offline demo mode**: everything works, but people's replies are scripted placeholders.
+
+**Controls:** WASD to walk · two-finger swipe or drag to look · aim with the centre dot and press **E** to use things ·
+**X** for the phone. Left lift = elevator pitch, right lift = rooftop networking party. On the roof you can talk to
+people, ask for a coffee chat or an introduction to someone they know, get a drink or food, sit down, and recycle.
+
+## Status (26 Nov 2026)
 - Works end to end in **offline demo mode** (no keys): 3D lobby → elevator-pitch lift / rooftop party → conversation (text) → report.
 - The **real ElevenLabs voice** and **real Claude** code paths are written but **not yet tested with real keys**.
 - The review uses a **placeholder rubric** (`data/rubric.json`).
@@ -25,8 +57,8 @@ the conversation with quotes as evidence.
 
 ```bash
 # 1. get the code
-gh repo clone <owner>/<repo>
-cd <repo>
+gh repo clone tohpinwei-6767/ai-coffee-chat-coach
+cd ai-coffee-chat-coach
 
 # 2. install dependencies into a private virtual environment
 python3 -m venv .venv
@@ -66,7 +98,7 @@ Open **http://localhost:8765**. On macOS you can also double-click `start.comman
 The top bar shows **Claude connected / Offline demo** and **Voice ready / Voice not set up**.
 
 **Try it:**
-1. Click **Skyline Tower · 3D**. Walk with **WASD**, look by **two-finger swipe or drag**, use **E**, and press **X** for the phone.
+1. Click **Skyline Tower · 3D**. Walk with **WASD**, look by **two-finger swipe or drag**, aim and press **E**, and press **X** for the phone.
 2. **Left** lift button = elevator pitch; **right** lift button = rooftop networking party.
 3. **▶ Watch a 90-second demo** plays a scripted example with no setup.
 
