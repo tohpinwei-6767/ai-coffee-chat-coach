@@ -183,6 +183,16 @@
       <div id="title3d" class="title3d"></div>
       <div id="say3d" class="bubble3d say3d"></div>
       <div id="act3d" class="act3d"></div>
+      <div id="cafeMenu" class="talk-panel cafe-menu hidden">
+        <b>What can I get you?</b>
+        <div class="cafe-items">
+          <button data-drink="matcha"><span>1</span>Matcha latte<em>6.50</em></button>
+          <button data-drink="flatwhite"><span>2</span>Flat white<em>5.50</em></button>
+          <button data-drink="kopi"><span>3</span>Kopi C<em>3.20</em></button>
+          <button data-drink="lemontea"><span>4</span>Iced lemon tea<em>4.00</em></button>
+        </div>
+        <p class="muted small">Press 1 to 4, or Esc to cancel.</p>
+      </div>
       <div class="vignette3d"></div>
       <div id="l3Choice" class="talk-panel l3-choice hidden">
         <b>They've headed into their office.</b>
@@ -292,17 +302,30 @@
   <div id="phone" class="phone" aria-hidden="true">
     <div class="phone-frame">
       <div class="phone-notch"></div>
-      <div class="phone-status"><span id="phoneTime">9:41</span><span>5G ▮▮▮ 82%</span></div>
+      <div class="phone-status"><span id="phoneTime">9:41</span>
+        <span class="ps-icons"><svg width="17" height="11" viewBox="0 0 17 11"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="15" height="8" rx="1.6"/><rect x="22.5" y="4" width="1.5" height="4" rx=".7" opacity=".45"/></svg></span></div>
       <div class="phone-app">
-        <div class="phone-head">
-          <span class="phone-app-icon">🏢</span>
-          <div><b>In the office today</b><span>Skyline Tower · Practice mode</span></div>
-        </div>
-        <div id="phoneList" class="phone-list"></div>
+        <section class="ph-view" id="phContacts">
+          <h3 class="ph-title">Contacts</h3>
+          <p class="ph-sub">Skyline Tower, today</p>
+          <label class="ph-search"><svg width="14" height="14" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><input id="phoneSearch" placeholder="Search" autocomplete="off" /></label>
+          <div id="phoneList" class="phone-list"></div>
+        </section>
+        <section class="ph-view hidden" id="phNews">
+          <h3 class="ph-title">News</h3>
+          <p class="ph-sub">Top stories this evening</p>
+          <div id="newsList" class="phone-list"></div>
+          <p class="ph-foot">Fictional headlines for practice. Everyone at the party has seen them, so they make good conversation starters.</p>
+        </section>
+        <nav class="ph-tabs">
+          <button data-tab="contacts" class="sel"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg>Contacts</button>
+          <button data-tab="news"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 4h13v15a1 1 0 0 0 1 1H6a2 2 0 0 1-2-2z" /><path d="M17 8h3v10a2 2 0 0 1-2 2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="6.5" y="7" width="8" height="1.8" fill="#fff"/><rect x="6.5" y="11" width="8" height="1.4" fill="#fff"/><rect x="6.5" y="14" width="5.5" height="1.4" fill="#fff"/></svg>News</button>
+        </nav>
       </div>
       <div class="phone-bar"></div>
     </div>
-    <div class="phone-hint">Scroll to browse · press <kbd>X</kbd> to put the phone away</div>
+    <div class="phone-hint">Scroll to browse. Press <kbd>X</kbd> to put the phone away.</div>
   </div>
 </body>
 </html>

@@ -50,6 +50,13 @@ let enterAt = 0, hudTimer = null, lastPitchId = null, sayInfo = null, drinkMesh 
 let textSpeakUntil = 0, lastUserAt = 0, glanceUntil = 0, cafePending = 0, cafeDone = false, hovered = null;
 let seat = null, held = null, drinkAnim = null, putCups = [], roofCar = 0, fogAnim = null, liquid = null, actTimer = null;
 let plateMesh = null, food = null, composer = null, intro = null, running = false, lastWDown = 0;
+let cupMesh = null, cupLiquid = null, cafeMenuOpen = false;
+const DRINKS = {
+  matcha: { name: "matcha latte", colour: "#8db35e", line: "One matcha latte, whisked fresh!" },
+  flatwhite: { name: "flat white", colour: "#c8a27a", line: "Flat white, coming right up." },
+  kopi: { name: "kopi C", colour: "#5a3620", line: "Kopi C, nice and strong." },
+  lemontea: { name: "iced lemon tea", colour: "#d6923a", line: "Iced lemon tea, extra ice for you." },
+};
 let litter = [], cleaner = null, rover = null, foodSlices = [], machineMsgUntil = 0;
 const music = makeMusic();
 let musicOn = (() => { try { return localStorage.getItem("rapport.music") !== "off"; } catch { return true; } })();
@@ -190,7 +197,15 @@ function build() {
   food = new THREE.Group(); food.position.y = 0.008;
   [[-0.03, 0.02, 0.3], [0.01, -0.02, -0.2], [0.04, 0.03, 0.6]].forEach(([x, z, r]) => { const sl = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.012, 0.045), new THREE.MeshStandardMaterial({ color: "#d9a066" })); sl.position.set(x, 0.01, z); sl.rotation.y = r; food.add(sl); foodSlices.push(sl); });
   [[0.05, -0.04], [-0.05, -0.03], [0.0, 0.05]].forEach(([x, z]) => { const pt = new THREE.Mesh(new THREE.IcosahedronGeometry(0.018, 0), new THREE.MeshStandardMaterial({ color: "#e6b450" })); pt.position.set(x, 0.018, z); food.add(pt); });
-  plateMesh.add(plate, food); plateMesh.rotation.x = 0.35; plateMesh.position.set(0.16, -0.25, -0.42); plateMesh.visible = false; camera.add(plateMesh);
+  plateMesh.add(plate, food);
+  // café cup (ceramic, with a handle); the drink inside changes colour with what you ordered
+  cupMesh = new THREE.Group();
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.034, 0.09, 18, 1, true), new THREE.MeshStandardMaterial({ color: "#f4f1ea", roughness: 0.35, side: THREE.DoubleSide }));
+  const cupBase = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.006, 18), cup.material); cupBase.position.y = -0.044;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 6, 12, Math.PI), cup.material); handle.position.set(0.045, 0, 0); handle.rotation.z = -Math.PI / 2;
+  cupLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.033, 0.075, 18), new THREE.MeshStandardMaterial({ color: "#8db35e", roughness: 0.3 }));
+  cupLiquid.geometry.translate(0, 0.0375, 0); cupLiquid.position.y = -0.042;
+  cupMesh.add(cup, cupBase, handle, cupLiquid); cupMesh.visible = false; camera.add(cupMesh); plateMesh.rotation.x = 0.35; plateMesh.position.set(0.16, -0.25, -0.42); plateMesh.visible = false; camera.add(plateMesh);
   setArea("lobby");
   setupBloom();
 }
@@ -218,7 +233,7 @@ async function setupBloom() {
 
 function setArea(a) {
   area = a;
-  if (drinkMesh && a === "lobby") { drinkMesh.visible = false; plateMesh.visible = false; held = null; drinkAnim = null; }
+  if (drinkMesh && a === "lobby") { drinkMesh.visible = false; plateMesh.visible = false; cupMesh.visible = false; held = null; drinkAnim = null; }
   fogAnim = null; if (roof?.dome) { roof.dome.material.fog = false; roof.dome.material.needsUpdate = true; }
   if (a === "lobby") {   // evening: warm lights inside, dusk outside (same sky as the rooftop)
     scene.background = new THREE.Color(DUSK.bg); scene.fog = new THREE.Fog(DUSK.fog, 40, 240);
@@ -621,8 +636,10 @@ function nearBar() {
   if (dx > 0 || dx < -1.6 || player.z < -4.2 || player.z > 2.2) return false;
   return Math.cos(Math.atan2(-dx, 0) - player.yaw) > 0.5 || Math.cos(Math.PI / 2 - player.yaw) > 0.55;
 }
-const heldMesh = () => (held?.type === "plate" ? plateMesh : drinkMesh);
-const REST = { drink: [0.22, -0.2, -0.42, 0], plate: [0.16, -0.25, -0.42, 0.35] };
+const heldMesh = () => (held?.type === "plate" ? plateMesh : held?.type === "cup" ? cupMesh : drinkMesh);
+const REST = { drink: [0.22, -0.2, -0.42, 0], plate: [0.16, -0.25, -0.42, 0.35], cup: [0.2, -0.21, -0.4, 0] };
+const heldName = () => (held?.type === "plate" ? "plate" : held?.type === "cup" ? "cup" : "glass");
+const content = () => (held?.type === "plate" ? food : held?.type === "cup" ? cupLiquid : liquid);
 function giveItem(type, fromHuman, lines, gender) {
   fromHuman.turnToward(Math.atan2(player.x - fromHuman.root.position.x, player.z - fromHuman.root.position.z), 1);
   say(fromHuman, lines[Math.floor(Math.random() * lines.length)], gender, 3000);
@@ -631,7 +648,7 @@ function giveItem(type, fromHuman, lines, gender) {
     if (!held) return; held.pending = false;
     const hm = heldMesh(), r = REST[type];
     hm.position.set(r[0], r[1], r[2]); hm.rotation.set(r[3], 0, 0); hm.visible = true;
-    if (type === "drink") liquid.scale.y = 1; else food.scale.setScalar(1);
+    if (type === "plate") food.scale.setScalar(1); else content().scale.y = 1;
     actTip(type === "plate" ? "E · Eat" : "E · Drink");
   }, 1100);
 }
@@ -645,6 +662,31 @@ function getFood(kind) {
 function nearFood() {
   if (area !== "roof" || held) return null;
   return roof.foodStations.find((f) => { const dx = player.x - f.x, dz = player.z - f.z; return Math.abs(dx) < f.half + 0.3 && dz > 0.4 && dz < 1.9 && Math.cos(player.yaw) > 0.45; }) || null;
+}
+function nearBarista() {
+  if (area !== "roof" || held) return false;
+  const b = roof.baristaSpot, dx = player.x - b.x, dz = player.z - b.z;
+  return dx > -0.4 && dx < 1.2 && Math.abs(dz) < b.half && Math.cos(player.yaw - Math.PI / 2) > 0.45;   // in front of the counter, facing it
+}
+function openCafeMenu() {
+  cafeMenuOpen = true; $("cafeMenu").classList.remove("hidden"); document.exitPointerLock?.();
+  roof.barista.turnToward(Math.atan2(player.x - roof.barista.root.position.x, player.z - roof.barista.root.position.z), 1);
+  document.querySelectorAll("#cafeMenu button").forEach((b) => (b.onclick = () => orderDrink(b.dataset.drink)));
+}
+function closeCafeMenu() { cafeMenuOpen = false; $("cafeMenu")?.classList.add("hidden"); }
+function orderDrink(kind) {
+  const d = DRINKS[kind]; if (!d || held) return closeCafeMenu();
+  closeCafeMenu();
+  const b = roof.barista;
+  b.state.whisk = true; say(b, d.line, "female", 3000);
+  held = { type: "cup", kind, level: 1, drank: false, pending: true };
+  setTimeout(() => {
+    b.state.whisk = false;
+    if (!held || held.type !== "cup") return;
+    held.pending = false; cupLiquid.material.color.set(d.colour); cupLiquid.scale.y = 1;
+    const r = REST.cup; cupMesh.position.set(r[0], r[1], r[2]); cupMesh.rotation.set(0, 0, 0); cupMesh.visible = true;
+    actTip(`Your ${d.name}. E · Drink`);
+  }, 2600);
 }
 function nearWaitress() {
   if (area !== "roof" || held || !waitress) return false;
@@ -698,7 +740,7 @@ function shatter(c) {
   spill.rotation.x = -Math.PI / 2; spill.position.y = 0.003; spill.scale.set(1, 0.7, 1); g.add(spill);
   crash();
   const now = performance.now();
-  [...roofPeople.map((x) => x.h), waitress, rover, roof.bartender, roof.chef, roof.hamChef, ...loungeGuests].forEach((h) => {
+  [...roofPeople.map((x) => x.h), waitress, rover, roof.bartender, roof.chef, roof.hamChef, roof.barista, ...loungeGuests].forEach((h) => {
     if (h && Math.hypot(h.root.position.x - p.x, h.root.position.z - p.z) < 6) h.state.surpriseUntil = now + 1600 + Math.random() * 600;
   });
   litter.push({ obj: g, x: p.x, z: p.z, floor: true, readyAt: now + 1200 });
@@ -718,10 +760,10 @@ function updateDrink(dt) {
   if (plate) { hm.position.set(r[0] - 0.12 * e, r[1] + 0.1 * e, r[2] + 0.12 * e); hm.rotation.x = r[3] + 0.35 * e; }
   else { hm.position.set(r[0] - 0.2 * e, r[1] + 0.13 * e, r[2] + 0.2 * e); hm.rotation.x = 1.15 * e; }
   if (a.t > 0.3 && a.t < 0.7) held.level = a.from + (a.to - a.from) * ((a.t - 0.3) / 0.4);
-  if (plate) food.scale.setScalar(0.35 + 0.65 * held.level); else liquid.scale.y = held.level;
+  if (plate) food.scale.setScalar(0.35 + 0.65 * held.level); else content().scale.y = held.level;
   if (a.t >= 1) {
     drinkAnim = null; held.level = a.to; held.drank = true;
-    actTip(`E · Put the ${plate ? "plate" : "glass"} down` + (seat ? " · walk to stand up" : ""));
+    actTip(`E · Put the ${heldName()} down` + (seat ? " · walk to stand up" : ""));
   }
 }
 /** Put it down: on the nearest table, counter or bar if you're beside one, otherwise it drops to the floor. */
@@ -741,7 +783,7 @@ function putDown() {
     if (d > r) { tx = best.x + (dx / d) * r; tz = best.z + (dz / d) * r; }
     ty = best.y + h;
   }
-  const pc = { cup, vy: 0, tx, ty, tz, tip, done: false, floor: !best, plate };
+  const pc = { cup, vy: 0, tx, ty, tz, tip, done: false, floor: !best, plate: plate || held.type === "cup" };
   putCups.push(pc);
   if (best) litter.push({ obj: cup, x: tx, z: tz, floor: false, readyAt: performance.now() + 20000 });   // left on a table: cleared away later
   if (putCups.length > 14) { const old = putCups.shift(); old.cup.removeFromParent(); litter = litter.filter((l) => l.obj !== old.cup); }
@@ -782,6 +824,8 @@ function collides(x, z) {
     }
     if (x < ROOF.minX + PLAYER_R || x > ROOF.maxX - PLAYER_R || z < ROOF.minZ + PLAYER_R) return true;
     for (const p of roofPeople) if (Math.hypot(x - p.h.root.position.x, z - p.h.root.position.z) < 0.5) return true;
+    const cd = roof.cafeDoor;
+    if (Math.abs(z - cd.z) < PLAYER_R + 0.05 && x > cd.x0 - 0.05 && x < cd.x1 + 0.05 && cd.open < 0.75) return true;
     for (const c of colliders) {
       if (!c.id.startsWith("roof:")) continue;
       if (x > c.minX - PLAYER_R && x < c.maxX + PLAYER_R && z > c.minZ - PLAYER_R && z < c.maxZ + PLAYER_R) return true;
@@ -854,6 +898,7 @@ function interact() {
     if (held && !held.pending) return held.drank ? putDown() : drink();
     if (held) return;
     if (nearWaitress()) return takeFromTray();
+    if (state === "roam" && nearBarista()) return openCafeMenu();
     if (nearBar() && (state === "roam" || seat?.kind === "stool")) return getDrink();   // works from a bar stool too
     if (state === "seated") return standUp();
     const st = aimedStool(); if (st) return sitOn(st);
@@ -1227,7 +1272,7 @@ function tick() {
     } else if (state === "roofOpen") {
       openT += dt;
       const L = roof.lifts[roofCar];
-      if (player.z > 9.95 && Math.abs(player.x - L.cx) < CAR.w / 2) { L.doors.target = 0; state = "ridingDown"; rideT = 0; hint(""); held = null; drinkMesh.visible = false; plateMesh.visible = false; }
+      if (player.z > 9.95 && Math.abs(player.x - L.cx) < CAR.w / 2) { L.doors.target = 0; state = "ridingDown"; rideT = 0; hint(""); held = null; drinkMesh.visible = false; plateMesh.visible = false; cupMesh.visible = false; }
       else if (openT > 10 && player.z < ROOF.maxZ - 1.2) { L.doors.target = 0; state = "roam"; }
     } else if (state === "ridingDown") {
       rideT += dt;
@@ -1244,15 +1289,16 @@ function tick() {
       const g = hovered ? null : nearestGuest();
       const busy = !!(hovered || g);
       const glass = !busy && held && !held.pending && !drinkAnim;
-      const thing = held?.type === "plate" ? "plate" : "glass";
+      const thing = heldName();
       const tray = !busy && !held && nearWaitress();
+      const baristaHere = !busy && !held && state === "roam" && nearBarista();
       const bar = !busy && !held && !tray && nearBar() && (state === "roam" || seat?.kind === "stool");
-      const stool = !busy && !glass && !bar && !tray && aimedStool();
+      const stool = !busy && !glass && !bar && !tray && !baristaHere && aimedStool();
       const carvery = !busy && !held && !stool && !tray && nearFood();
       const machine = !busy && state === "roam" && nearMachine();
       if (machineMsgUntil && performance.now() > machineMsgUntil) setMachineScreen(null);
       hint(hovered ? "E  ·  Back to the lobby" : g ? `E  ·  Talk to ${firstName(g.c)}` : machine && glass ? `E  ·  Recycle the ${thing}` : glass ? (held.drank ? `E  ·  Put the ${thing} down` : thing === "plate" ? "E  ·  Eat" : "E  ·  Drink")
-        : tray ? "E  ·  Take a drink from the tray" : bar ? "E  ·  Get a drink" : stool ? (stool.kind === "stool" ? "E  ·  Sit at the bar" : "E  ·  Sit down") : carvery ? `E  ·  Get some ${carvery.kind}`
+        : tray ? "E  ·  Take a drink from the tray" : baristaHere ? "E  ·  Order from the barista" : bar ? "E  ·  Get a drink" : stool ? (stool.kind === "stool" ? "E  ·  Sit at the bar" : "E  ·  Sit down") : carvery ? `E  ·  Get some ${carvery.kind}`
         : machine ? "♻  Bottle return machine" : state === "seated" ? "E  ·  Stand up" : tips("Walk up to someone to talk · swipe or drag to look"));
     } else if (state === "talking" && S.screen === "live" && !S.ended) {
       const el = Math.floor((Date.now() - S.startedAt) / 1000);
@@ -1263,7 +1309,13 @@ function tick() {
     }
     if (state === "introWalk" && intro?.A) updateIntro(dt);
     crowd?.update(dt, { talkingTo: (state === "talking" || state === "roofReady") ? roofPeople.find((p) => p.h === focus) : null, hidden: S.screen !== "lift3d" });
-    roof.bartender.update(dt, t); roof.chef.update(dt, t); roof.hamChef.update(dt, t);
+    roof.bartender.update(dt, t); roof.chef.update(dt, t); roof.hamChef.update(dt, t); roof.barista.update(dt, t);
+    // the café's sliding door opens when you (or someone) walks up to it
+    const cd = roof.cafeDoor;
+    const nearDoor = (x, z) => Math.abs(x - cd.cx) < 1.6 && Math.abs(z - cd.z) < 2.0;
+    cd.target = nearDoor(player.x, player.z) || roofPeople.some((p) => nearDoor(p.h.root.position.x, p.h.root.position.z)) || (cleaner && nearDoor(cleaner.root.position.x, cleaner.root.position.z)) ? 1 : 0;
+    cd.open += Math.sign(cd.target - cd.open) * Math.min(Math.abs(cd.target - cd.open), dt * 1.8);
+    cd.l.position.x = cd.cx - cd.half - cd.open * 0.58; cd.r.position.x = cd.cx + cd.half + cd.open * 0.58;
     for (const p of roofPeople) {
       if (p.returning && p.h.walkToward(p.home.x, p.home.z, dt, 1.0)) {   // back to where they were after an introduction
         p.returning = false; p.away = false; p.h.root.position.y = p.home.y || 0; p.h.root.rotation.y = p.home.yaw; p.h.state.sitting = !!p.home.sitting;
@@ -1376,7 +1428,7 @@ function reset() {
   look.yaw = look.pitch = 0; focus = null; focusChar = null; outcome = null;
   UI.panel.classList.add("hidden"); UI.floor.classList.add("hidden"); UI.choice.classList.add("hidden"); UI.toast.classList.add("hidden");
   roof.lifts.forEach((l) => { l.doors.open = l.doors.target = 0; });
-  seat = null; held = null; drinkAnim = null; intro = null; if (drinkMesh) { drinkMesh.visible = false; plateMesh.visible = false; }
+  seat = null; held = null; drinkAnim = null; intro = null; if (drinkMesh) { drinkMesh.visible = false; plateMesh.visible = false; cupMesh.visible = false; } closeCafeMenu();
   putCups.forEach((c) => c.cup.removeFromParent()); putCups = [];
   litter.forEach((l) => l.obj.removeFromParent()); litter = [];
   if (cleaner) { cleaner.mode = "home"; cleaner.task = null; cleaner.state.sweep = false; }
@@ -1405,6 +1457,11 @@ function onKey(e, down) {
   if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
   if (down) keys.add(e.code); else keys.delete(e.code);
   if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+  if (cafeMenuOpen && down) {
+    const k = { Digit1: "matcha", Digit2: "flatwhite", Digit3: "kopi", Digit4: "lemontea" }[e.code];
+    if (k) { orderDrink(k); return; }
+    if (e.code === "Escape" || e.code === "KeyE") { closeCafeMenu(); return; }
+  }
   if (down && e.code === "KeyE") interact();
   // double-tap W to run; let go of W and you're back to walking
   if (e.code === "KeyW" || e.code === "ArrowUp") {
@@ -1438,21 +1495,36 @@ function renderPortraits() {
   r.dispose(); r.forceContextLoss?.();
 }
 
+const TOPIC_COLOURS = { Finance: "linear-gradient(135deg,#0f2b4a,#1f6f8b)", Environment: "linear-gradient(135deg,#14532d,#4d7c0f)", Food: "linear-gradient(135deg,#7c2d12,#d97706)" };
 function buildPhoneList() {
-  $("phoneList").innerHTML = (S.characters || []).map((c) => {
-    const p = c.profile, edu = (p.education || [])[0];
+  const q = ($("phoneSearch")?.value || "").trim().toLowerCase();
+  const people = (S.characters || []).filter((c) => !q || JSON.stringify(c.profile).toLowerCase().includes(q));
+  $("phoneList").innerHTML = people.map((c) => {
+    const p = c.profile, edu = (p.education || [])[0], prev = (p.previous_roles || [])[0];
     const face = phone.faces[c.id]
-      ? `<img class="pcard-face" src="${phone.faces[c.id]}" alt="${esc(p.full_name)}" />`
-      : `<div class="pcard-face">${esc(initials(p.full_name))}</div>`;
-    return `<div class="pcard">
-      <div class="pcard-top">${face}
-        <div><div class="pcard-name">${esc(p.full_name)}</div><div class="pcard-role">${esc(p.current_title)}<br>${esc(p.current_company)}</div></div>
-        <span class="pcard-here">● In today</span>
-      </div>
-      <div class="pcard-row"><span class="ic">🎓</span><span>${edu ? esc([edu.degree, edu.institution].filter(Boolean).join(", ")) : "Not listed"}</span></div>
-      <div class="pcard-row"><span class="ic">🎯</span><div class="pcard-tags">${(p.hobbies || []).map((h) => `<span class="pcard-tag">${esc(h)}</span>`).join("") || "Not listed"}</div></div>
+      ? `<img class="ph-face" src="${phone.faces[c.id]}" alt="${esc(p.full_name)}" />`
+      : `<div class="ph-face">${esc(initials(p.full_name))}</div>`;
+    const field = (label, value) => value ? `<div class="ph-field"><div class="ph-label">${label}</div><div class="ph-value">${value}</div></div>` : "";
+    return `<div class="ph-card">
+      <div class="ph-person">${face}<div><div class="ph-name">${esc(p.full_name)}</div><div class="ph-role">${esc(p.current_title)}, ${esc(p.current_company)}</div></div></div>
+      ${field("Studied", edu ? esc([edu.degree, edu.institution].filter(Boolean).join(" at ")) : "")}
+      ${field("Before this", prev ? esc(`${prev.title} at ${prev.company}`) : "")}
+      ${field("Outside work", (p.hobbies || []).map((h) => esc(h)).join("<br>"))}
     </div>`;
-  }).join("");
+  }).join("") || `<div class="ph-empty">No one matches that.</div>`;
+}
+async function buildNews() {
+  if (!phone.news) { try { phone.news = (await (await fetch("/api/news")).json()).items || []; } catch { phone.news = []; } }
+  $("newsList").innerHTML = phone.news.map((n) => `<article class="ph-news">
+      <div class="thumb" style="background:${TOPIC_COLOURS[n.topic] || "linear-gradient(135deg,#334155,#64748b)"}">${esc(n.topic)}</div>
+      <div class="body"><div class="meta">${esc(n.source)}, ${esc(n.time)}</div><div class="head">${esc(n.headline)}</div><div class="sum">${esc(n.summary)}</div></div>
+    </article>`).join("") || `<div class="ph-empty">News isn't loading right now.</div>`;
+}
+function phoneTab(tab) {
+  document.querySelectorAll(".ph-tabs button").forEach((b) => b.classList.toggle("sel", b.dataset.tab === tab));
+  $("phContacts").classList.toggle("hidden", tab !== "contacts");
+  $("phNews").classList.toggle("hidden", tab !== "news");
+  if (tab === "news") buildNews();
 }
 
 function togglePhone(force) {
@@ -1460,10 +1532,15 @@ function togglePhone(force) {
   if (want === phone.open || (want && !visible())) return;
   phone.open = want;
   if (want) {
-    if (!phone.built) { try { renderPortraits(); } catch (e) { console.warn("portraits:", e); } buildPhoneList(); phone.built = true; }
+    if (!phone.built) {
+      try { renderPortraits(); } catch (e) { console.warn("portraits:", e); }
+      buildPhoneList(); phone.built = true;
+      $("phoneSearch").oninput = buildPhoneList;
+      document.querySelectorAll(".ph-tabs button").forEach((b) => (b.onclick = () => phoneTab(b.dataset.tab)));
+    }
     if (document.pointerLockElement) document.exitPointerLock();
     $("phoneTime").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    $("phoneList").scrollTop = 0;
+    $("phoneList").scrollTop = 0; $("newsList").scrollTop = 0;
   }
   $("phone").classList.toggle("open", want);
   $("phone").setAttribute("aria-hidden", String(!want));

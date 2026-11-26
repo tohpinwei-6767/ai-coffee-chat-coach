@@ -27,10 +27,10 @@ function load(url, srgb) {
  * id: Poly Haven asset id (e.g. "wood_floor_deck"); rx/ry: how many times it repeats across the surface.
  * tint: multiplies the photo colour (default white = as photographed). normal: strength of the surface relief.
  */
-export function photo(mat, id, rx = 1, ry = 1, { tint = "#ffffff", normal = 0.8, roughness = null, rotate = 0 } = {}) {
+export function photo(mat, id, rx = 1, ry = 1, { tint = "#ffffff", normal = 0.8, roughness = null, rotate = 0, diffuse = true } = {}) {
   if (!mat) return mat;
   const set = (t, key) => { const c = t.clone(); c.repeat.set(rx, ry); c.rotation = rotate; c.needsUpdate = true; mat[key] = c; mat.needsUpdate = true; };
-  load(`${BASE}${id}/${id}_diff_1k.jpg`, true).then((t) => { set(t, "map"); mat.color.set(tint); }).catch(() => {});
+  if (diffuse) load(`${BASE}${id}/${id}_diff_1k.jpg`, true).then((t) => { set(t, "map"); mat.color.set(tint); }).catch(() => {});
   if (normal) load(`${BASE}${id}/${id}_nor_gl_1k.jpg`, false).then((t) => { set(t, "normalMap"); mat.normalScale = new THREE.Vector2(normal, normal); }).catch(() => {});
   if (roughness !== null) mat.roughness = roughness;
   mat.flatShading = false;

@@ -333,3 +333,45 @@ canvas.real3d { filter: contrast(1.04) saturate(1.06); }
 .act3d.show { opacity: 1; transform: translate(-50%, 0); }
 #lift3d .l3-hint, #lift3d .hud, #lift3d .l3-back, #lift3d .crosshair { z-index: 2; }
 #lift3d .l3-music { right: 130px; }
+
+/* ================= phone v2: looks like a real phone app ================= */
+.phone-frame { width: 310px; background: #0a0a0c; border-radius: 46px; padding: 11px; box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 0 0 2px #2c2c31, inset 0 0 0 5px #111; }
+.phone-notch { width: 96px; height: 26px; top: 19px; border-radius: 14px; }
+.phone-status { color: #111; font: 600 13px -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; padding: 13px 26px 4px; }
+.phone-status .ps-icons { display: flex; gap: 6px; align-items: center; fill: #111; color: #111; }
+.phone-app { background: #f2f2f7; border-radius: 36px; margin-top: -34px; padding-top: 40px; font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; color: #111; position: relative; }
+.ph-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.ph-view.hidden { display: none; }
+.ph-title { margin: 6px 18px 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.ph-sub { margin: 0 18px 8px; font-size: 13px; color: #8a8a8e; }
+.ph-foot { margin: 6px 18px 10px; font-size: 11px; color: #8a8a8e; line-height: 1.4; }
+.ph-search { margin: 0 14px 8px; display: flex; align-items: center; gap: 6px; background: #e3e3e8; color: #8a8a8e; border-radius: 10px; padding: 7px 9px; }
+.ph-search input { border: 0; background: transparent; outline: none; font: 15px inherit; font-family: inherit; color: #111; width: 100%; padding: 0; margin: 0; }
+.phone-list { padding: 0 12px 10px; gap: 10px; }
+.ph-card { background: #fff; border-radius: 14px; padding: 12px 14px; }
+.ph-person { display: flex; gap: 12px; align-items: center; }
+.ph-face { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; background: #d1d1d6; flex-shrink: 0; display: grid; place-items: center; font-weight: 600; color: #555; }
+.ph-name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.ph-role { font-size: 13px; color: #6c6c70; line-height: 1.3; }
+.ph-field { border-top: 1px solid #e5e5ea; margin-top: 10px; padding-top: 8px; }
+.ph-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #8a8a8e; margin-bottom: 2px; }
+.ph-value { font-size: 14px; line-height: 1.4; color: #1c1c1e; }
+.ph-news { background: #fff; border-radius: 14px; overflow: hidden; }
+.ph-news .thumb { height: 92px; display: flex; align-items: flex-end; padding: 8px 12px; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.ph-news .body { padding: 10px 12px 12px; }
+.ph-news .meta { font-size: 11px; color: #8a8a8e; margin-bottom: 3px; }
+.ph-news .head { font-size: 16px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; margin-bottom: 4px; }
+.ph-news .sum { font-size: 13px; color: #3a3a3c; line-height: 1.4; }
+.ph-tabs { display: flex; justify-content: space-around; border-top: 1px solid #d8d8dc; background: rgba(249,249,251,.96); padding: 6px 0 14px; border-radius: 0 0 36px 36px; }
+.ph-tabs button { background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 600 10px -apple-system, "Helvetica Neue", Arial, sans-serif; color: #8a8a8e; fill: #8a8a8e; padding: 2px 18px; cursor: pointer; }
+.ph-tabs button.sel { color: #0a7aff; fill: #0a7aff; }
+.ph-empty { text-align: center; color: #8a8a8e; font-size: 14px; padding: 20px; }
+
+/* café menu */
+.cafe-menu { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); width: min(320px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; font-family: Georgia, "Times New Roman", serif; background: #1b1d1f; color: #f3e2c3; border: 1px solid #3a3a3a; }
+.cafe-items { display: flex; flex-direction: column; gap: 6px; }
+.cafe-items button { display: flex; align-items: center; gap: 10px; background: #26292c; color: #f3e2c3; border: 1px solid #3a3d41; border-radius: 6px; padding: 9px 12px; font: 15px Georgia, serif; text-align: left; cursor: pointer; }
+.cafe-items button:hover { border-color: #c8a46a; }
+.cafe-items span { width: 20px; height: 20px; border-radius: 4px; background: #3a3d41; display: grid; place-items: center; font: 600 12px -apple-system, Arial, sans-serif; }
+.cafe-items em { margin-left: auto; font-style: normal; color: #b9a27f; }
+.phone-list > * { flex-shrink: 0; }   /* cards keep their height; the list scrolls */

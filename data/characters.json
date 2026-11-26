@@ -48,7 +48,7 @@
           "Mentors interns on the bank's summer analyst programme"
         ],
         "hobbies": [
-          "Long-distance running — training for her first marathon",
+          "Long-distance running, training for her first marathon",
           "Collects vinyl records"
         ]
       },
@@ -64,14 +64,14 @@
         "shoes": "#111111"
       },
       "ambient_lines": [
-        "Year-end deal season is brutal — I've barely had time to run.",
+        "Year-end deal season is brutal, I've barely had time to run.",
         "I've got a long run planned for Saturday, rain or shine.",
         "Half my team is already on leave for Christmas."
       ],
       "connections": [
         {
           "id": "meiling",
-          "relation": "Fellow Lakeside University alumni — they catch up at alumni events."
+          "relation": "Fellow Lakeside University alumni, they catch up at alumni events."
         },
         {
           "id": "priya",
@@ -92,7 +92,7 @@
         "gender": "male",
         "style": "warm, upbeat, conversational"
       },
-      "ambient": "Ha — that's exactly what our users said!",
+      "ambient": "Ha, that's exactly what our users said!",
       "profile": {
         "full_name": "Marcus Tan",
         "current_title": "Senior Product Manager",
@@ -123,7 +123,7 @@
         ],
         "hobbies": [
           "Bouldering",
-          "Home barista — obsessed with pour-over coffee"
+          "Home barista, obsessed with pour-over coffee"
         ]
       },
       "look": {
@@ -373,7 +373,7 @@
       "connections": [
         {
           "id": "sarah",
-          "relation": "Fellow Lakeside University alumni — they catch up at alumni events."
+          "relation": "Fellow Lakeside University alumni, they catch up at alumni events."
         },
         {
           "id": "daniel",

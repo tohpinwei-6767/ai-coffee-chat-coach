@@ -58,6 +58,8 @@ def route(method: str, path: str, body: dict) -> dict:
         return profile.extract(body.get("text", ""))
     if method == "GET" and path == "/api/voices":
         return {"voices": voice.list_voices()}
+    if method == "GET" and path == "/api/news":
+        return json.loads((config.DATA_DIR / "news.json").read_text())
     if method == "GET" and path == "/api/characters":
         return json.loads((config.DATA_DIR / "characters.json").read_text())
     if method == "POST" and path == "/api/profile/upload":

@@ -173,6 +173,22 @@ def first_name(profile: dict) -> str:
     return name.split()[0] if name else "there"
 
 
+def todays_news() -> str:
+    """The three fixed in-game headlines (data/news.json) every character has seen today."""
+    try:
+        import json
+        from . import config
+        items = json.loads((config.DATA_DIR / "news.json").read_text()).get("items", [])
+    except Exception:
+        return ""
+    if not items:
+        return ""
+    return ("\nTODAY'S NEWS (you saw these headlines today, like everyone here; they are fictional for this practice):\n"
+            + "\n".join(f"  - {n['headline']} ({n['source']}): {n['summary']}" for n in items)
+            + "\nIf the topic comes up, chat about them like a normal person and share your opinion. Only use the details above; "
+              "don't invent extra numbers, names or facts.")
+
+
 def build_system_prompt(profile: dict, personality: str, mode: str) -> str:
     p = PERSONALITIES.get(personality, PERSONALITIES["friendly"])
     m = MODES.get(mode, MODES["coffee"])
@@ -201,7 +217,7 @@ def build_system_prompt(profile: dict, personality: str, mode: str) -> str:
     name = profile.get("full_name") or "the professional"
     return f"""You are role-playing {name} in a realistic, spoken networking conversation. This is a practice simulator: the person talking to you is practising their networking skills. Stay fully in character as a real human professional — never as an assistant, coach, interviewer or chatbot.
 
-{m['scene']}{time_line}{said_tonight}{people}
+{m['scene']}{time_line}{said_tonight}{people}{todays_news()}
 
 WHO YOU ARE (the ONLY facts you know about your own background):
 {profile_facts(profile)}
