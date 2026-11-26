@@ -333,3 +333,6 @@ canvas.retro3d { image-rendering: pixelated; image-rendering: crisp-edges; filte
 .act3d.show { opacity: 1; transform: translate(-50%, 0); }
 #lift3d .l3-hint, #lift3d .hud, #lift3d .l3-back, #lift3d .crosshair { z-index: 2; }
 #lift3d .l3-music { right: 130px; }
+
+/* ElevenLabs expressive audio tags shown inside captions, e.g. [laughs] */
+.etag { font-style: normal; font-size: 0.82em; color: #7c3aed; background: #ede9fe; border-radius: 6px; padding: 0 5px; margin-right: 2px; white-space: nowrap; }

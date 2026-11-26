@@ -19,6 +19,10 @@ const api = async (path, body) => {
   return data;
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// ElevenLabs expressive audio tags (must match character.EXPRESSIVE_TAGS): performed by the voice, shown as labels in captions.
+const TAG_RE = /\[(laughs|sighs|whispers|slow|excited)\]\s*/gi;
+const stripTags = (s) => String(s ?? "").replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
+const tagHtml = (s) => esc(s).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
 const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 const S = {
@@ -341,7 +345,7 @@ function browserVoice(gender) {
 }
 function speakReply(text) {
   if (!window.speechSynthesis || !$("readAloud")?.checked || S.ended) return;
-  const clean = text.replace(/^\[offline demo\]\s*/i, "");
+  const clean = stripTags(text.replace(/^\[offline demo\]\s*/i, ""));
   const u = new SpeechSynthesisUtterance(clean);
   u.voice = browserVoice(S.npcGender); u.rate = 1.03;
   READ.utter = u; READ.text = clean; READ.chars = 0;
@@ -453,7 +457,7 @@ function setStatus(s) { $("statusLine").textContent = s; }
 function setOrb(state) { $("orb").dataset.state = state; }
 function firstName() { return $("whoName").dataset.first || "They"; }
 function captionHtml(role, text, cut, turn) {
-  return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${esc(text)}</span></div>`;
+  return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${role === "user" ? esc(text) : tagHtml(text)}</span></div>`;
 }
 function addCaption(role, text) {
   if (S.view === "3d") window.Lift3D?.onCaption(role, text);

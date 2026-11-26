@@ -33,7 +33,7 @@ class Session:
         self.channel = channel  # "voice" or "text"
         self.started_at = time.time()
         self.ended_at: float | None = None
-        self.system_prompt = character.build_system_prompt(profile, self.personality, self.mode)
+        self.system_prompt = character.build_system_prompt(profile, self.personality, self.mode, channel)
         self.first_message = character.first_message(profile, self.personality, self.mode)
         self.transcript: list[dict] = []
         self.events: list[dict] = []
@@ -82,7 +82,7 @@ class Session:
     def on_user_turn(self) -> dict:
         before = dict(self.state)
         new = manager.update(self.state, self.transcript, profile=self.profile, personality=self.personality,
-                             mode=self.mode, elapsed_s=self.elapsed())
+                             mode=self.mode, elapsed_s=self.elapsed(), channel=self.channel)
         self.state = new
         if new["current_topic"] != before["current_topic"]:
             self.add_event("conversation_topic_changed", text=new["current_topic"])
@@ -157,8 +157,8 @@ def analytics(s: Session) -> dict:
     ev = s.events
     users = [l for l in s.transcript if l["role"] == "user"]
     ais = [l for l in s.transcript if l["role"] == "ai"]
-    user_words = sum(len(l["text"].split()) for l in users)
-    ai_words = sum(len(l["text"].split()) for l in ais)
+    user_words = sum(len(character.strip_tags(l["text"]).split()) for l in users)
+    ai_words = sum(len(character.strip_tags(l["text"]).split()) for l in ais)
 
     def spans(start, end):
         total, open_t = 0, None
@@ -205,9 +205,9 @@ def _mock_reply(s: Session) -> str:
     lines = [
         "Nice to meet you. So what brings you here today?",
         "Oh nice. And what got you interested in that?",
-        f"Ha, fair enough. For me, I'm at {s.profile.get('current_company') or 'my firm'} now, and honestly the pace took some getting used to.",
+        f"[laughs] Ha, fair enough. For me, I'm at {s.profile.get('current_company') or 'my firm'} now, and honestly the pace took some getting used to.",
         "That's actually something I haven't mentioned in my background, so I wouldn't want to give you the wrong information.",
-        "Hm, interesting. Have you had any experience in the industry so far?",
+        "[sighs] Hm, interesting. Have you had any experience in the industry so far?",
         "Well, it's been good chatting. Let's stay in touch.",
     ]
     return f"[offline demo] {lines[min(n - 1, len(lines) - 1)] if n else random.choice(lines)}"

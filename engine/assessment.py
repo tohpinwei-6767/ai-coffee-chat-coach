@@ -16,7 +16,7 @@ import json
 import re
 import time
 
-from . import config, llm
+from . import character, config, llm
 
 RUBRIC_FILE = config.DATA_DIR / "rubric.json"
 REPORTS_DIR = config.DATA_DIR / "reports"
@@ -109,7 +109,7 @@ def _transcript_text(transcript: list[dict], char_name: str) -> str:
     for l in transcript:
         who = "STUDENT" if l["role"] == "user" else char_name.upper()
         cut = " [was interrupted here]" if l.get("interrupted") else ""
-        rows.append(f"[turn {l['turn']}] {who} ({l['t_ms'] // 1000}s): {l['text']}{cut}")
+        rows.append(f"[turn {l['turn']}] {who} ({l['t_ms'] // 1000}s): {character.strip_tags(l['text'])}{cut}")
     return "\n".join(rows)
 
 
@@ -118,7 +118,7 @@ def _norm(s: str) -> str:
 
 
 def _quote_ok(quote: str, line_text: str) -> bool:
-    q, t = _norm(quote.strip(" .…\"'")), _norm(line_text)
+    q, t = _norm(character.strip_tags(quote).strip(" .…\"'")), _norm(character.strip_tags(line_text))
     return bool(q) and q in t
 
 
