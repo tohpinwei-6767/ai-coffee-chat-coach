@@ -1,0 +1,207 @@
+/* Realistic people from the Microsoft Rocketbox Avatar Library (MIT licence, see avatars/LICENSE-Rocketbox.txt).
+ *
+ * makeAvatar(id) returns the same interface as makeHuman() in humans3d.js — { root, state, update, walkToward,
+ * turnToward, head } — so the rest of the game doesn't care which kind of person it is. The model loads in the
+ * background (FBX, textures resized to 1024 px); until it arrives the person is simply not drawn.
+ *
+ * Body: skeletal animation clips (idle, talking gestures, walking, sitting) cross-faded from the same state flags
+ * the code-built people use. Face: the avatar's ARKit-style blendshapes drive moods (smile, frown, brows), blinking,
+ * a surprised look, and mouth movement while speaking. Head: turns toward whoever they're looking at.
+ */
+import * as THREE from "three";
+
+const CDN = "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/FBXLoader.js";
+let loaderPromise = null;
+function fbxLoader() {
+  if (!loaderPromise) loaderPromise = import(CDN).then(({ FBXLoader }) => {
+    const mgr = new THREE.LoadingManager();
+    mgr.setURLModifier((u) => (/\.tga$/i.test(u) ? "data:image/gif;base64,R0lGODlhAQABAAAAACw=" : u));   // skip the FBX's own (huge) TGA textures; we use our resized JPGs
+    return new FBXLoader(mgr);
+  });
+  return loaderPromise;
+}
+
+const texLoader = new THREE.TextureLoader();
+const texCache = new Map();
+function tex(url, srgb) {
+  if (!texCache.has(url)) { const t = texLoader.load(url); t.flipY = true; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache.set(url, t); }
+  return texCache.get(url);
+}
+
+// which clip plays for which state; files live in avatars/<id>/anims/
+export const AVATARS = {
+  business_male_01: { prefix: "m005", clips: { idle: "m_idle_neutral_01", talk: "m_gestic_talk_neutral_01", walk: "m_walk_neutral_01", sit: "m_sit_chair_idle_neutral_01" } },
+};
+const assetCache = new Map();   // id -> Promise<{ model (template), clips }>
+
+function loadAvatar(id) {
+  if (!assetCache.has(id)) {
+    const cfg = AVATARS[id], base = `/avatars/${id}/`;
+    assetCache.set(id, (async () => {
+      const L = await fbxLoader();
+      const model = await L.loadAsync(base + "model.fbx");
+      const clips = {};
+      await Promise.all(Object.entries(cfg.clips).map(async ([k, file]) => {
+        const a = await L.loadAsync(`${base}anims/${file}.fbx`);
+        const clip = a.animations[0]; clip.name = k;
+        if (k === "walk") stripRootDrift(clip);      // we move people ourselves; keep the bob, drop the forward travel
+        clips[k] = clip;
+      }));
+      return { model, clips };
+    })());
+  }
+  return assetCache.get(id);
+}
+
+/** Remove the root bone's steady travel (root motion) but keep its bob and sway. */
+function stripRootDrift(clip) {
+  const tr = clip.tracks.find((t) => t.name === "Bip01.position");
+  if (!tr) return;
+  const v = tr.values, n = tr.times.length, T = tr.times[n - 1] || 1;
+  for (let ax = 0; ax < 3; ax++) {
+    const d = v[(n - 1) * 3 + ax] - v[ax];
+    if (Math.abs(d) < 5) continue;                       // only axes that really travel (units are cm)
+    for (let i = 0; i < n; i++) v[i * 3 + ax] -= d * (tr.times[i] / T);
+  }
+}
+
+const lerp = (a, b, k) => a + (b - a) * k;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// mood -> blendshape weights (names are matched by their suffix)
+const MOODS = {
+  happy: { MouthSmileLeft: 0.75, MouthSmileRight: 0.75, CheekSquintLeft: 0.35, CheekSquintRight: 0.35, BrowInnerUp: 0.1 },
+  pleasant: { MouthSmileLeft: 0.38, MouthSmileRight: 0.38, CheekSquintLeft: 0.12, CheekSquintRight: 0.12 },
+  neutral: {},
+  bored: { EyeBlinkLeft: 0.35, EyeBlinkRight: 0.35, MouthFrownLeft: 0.2, MouthFrownRight: 0.2, BrowInnerUp: 0.25 },
+  annoyed: { BrowDownLeft: 0.7, BrowDownRight: 0.7, MouthFrownLeft: 0.45, MouthFrownRight: 0.45, MouthPressLeft: 0.3, MouthPressRight: 0.3 },
+  surprised: { BrowInnerUp: 0.8, BrowOuterUpLeft: 0.7, BrowOuterUpRight: 0.7, EyeWideLeft: 0.7, EyeWideRight: 0.7, JawOpen: 0.25 },
+};
+
+export function makeAvatar(id) {
+  const cfg = AVATARS[id];
+  const root = new THREE.Group();
+  const head = new THREE.Object3D(); head.position.y = 1.62; root.add(head);   // stand-in until the head bone exists
+  const st = {
+    walking: false, walkSpeed: 1.3, speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false,
+    carve: false, sweep: false, whisk: false, mood: "neutral", surpriseUntil: 0, lookAt: null,
+  };
+  let mixer = null, actions = {}, current = null, headBone = null, neck = null, faces = [], ready = false;
+  let blinkAt = 2 + Math.random() * 3, headYaw = 0, headPitch = 0;
+  const api = { root, state: st, head, update, walkToward, turnToward, isAvatar: true };
+
+  loadAvatar(id).then(({ model: tpl, clips }) => {
+    const model = cloneSkinned(tpl);
+    model.scale.setScalar(0.01);                                   // centimetres -> metres
+    const t = (n, srgb) => tex(`/avatars/${id}/${n}`, srgb);
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((mt) => {
+        const n = (mt.name || "").toLowerCase();
+        if (n.includes("opacity")) return new THREE.MeshStandardMaterial({ map: t("opacity.png", true), transparent: true, alphaTest: 0.35, roughness: 0.6, side: THREE.DoubleSide });
+        const part = n.includes("head") ? "head" : "body";
+        return new THREE.MeshStandardMaterial({ map: t(`${part}_color.jpg`, true), normalMap: t(`${part}_normal.jpg`, false), roughness: part === "head" ? 0.55 : 0.8, metalness: 0 });
+      });
+      o.material = Array.isArray(o.material) ? mats : mats[0];
+      if (o.morphTargetDictionary) faces.push(o);
+    });
+    model.traverse((o) => { if (o.isBone && o.name === "Bip01_Head") headBone = o; if (o.isBone && o.name === "Bip01_Neck") neck = o; });
+    root.add(model);
+    mixer = new THREE.AnimationMixer(model);
+    for (const [k, clip] of Object.entries(clips)) actions[k] = mixer.clipAction(clip);
+    actions.idle.play(); current = "idle";
+    if (headBone) { root.remove(head); }
+    ready = true;
+  }).catch((e) => console.warn("avatar failed to load:", id, e));
+
+  // the game reads `head` for speech bubbles and gaze: point it at the real head bone once loaded
+  Object.defineProperty(api, "head", { get: () => headBone || head });
+
+  function play(name) {
+    if (!actions[name] || current === name) return;
+    const next = actions[name], prev = actions[current];
+    next.reset().play(); if (prev) next.crossFadeFrom(prev, 0.35, false);
+    current = name;
+  }
+
+  function setMorph(name, w) {
+    for (const f of faces) {
+      const d = f.morphTargetDictionary;
+      const key = f._keys?.[name] ?? (f._keys = f._keys || {}, f._keys[name] = Object.keys(d).find((k) => k.endsWith("_" + name)) ?? null);
+      if (key != null) { const i = d[key]; f.morphTargetInfluences[i] = lerp(f.morphTargetInfluences[i], w, 0.25); }
+    }
+  }
+
+  const tmp = new THREE.Vector3(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  function update(dt, time) {
+    if (!ready) return;
+    // body: pick the clip from the state flags
+    play(st.sitting ? "sit" : st.walking ? "walk" : st.speaking ? "talk" : "idle");
+    if (actions.walk) actions.walk.timeScale = st.walking ? clamp(st.walkSpeed / 1.2, 0.6, 1.8) : 1;
+    mixer.update(dt);
+
+    // head turns toward the point of interest (applied on top of the animation, like a real neck)
+    let wantYaw = 0, wantPitch = 0;
+    if (st.lookAt && headBone) {
+      headBone.getWorldPosition(tmp);
+      const dx = st.lookAt.x - tmp.x, dz = st.lookAt.z - tmp.z;
+      let yaw = Math.atan2(dx, dz) - root.rotation.y; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      wantYaw = clamp(yaw, -1.0, 1.0);
+      wantPitch = clamp(-Math.atan2(st.lookAt.y - tmp.y, Math.hypot(dx, dz)), -0.35, 0.4);
+    }
+    const k = 1 - Math.pow(0.002, dt);
+    headYaw = lerp(headYaw, wantYaw, k); headPitch = lerp(headPitch, wantPitch, k);
+    if (headBone && (Math.abs(headYaw) > 0.01 || Math.abs(headPitch) > 0.01)) {
+      const parentQ = headBone.parent.getWorldQuaternion(new THREE.Quaternion());
+      const worldQ = headBone.getWorldQuaternion(new THREE.Quaternion());
+      const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(up, root.rotation.y);
+      q.setFromAxisAngle(up, headYaw * 0.8).multiply(new THREE.Quaternion().setFromAxisAngle(right, headPitch * 0.7));
+      headBone.quaternion.copy(parentQ.invert().multiply(q.multiply(worldQ)));
+    }
+
+    // face: mood, blinking, surprise, and the mouth moving while they talk
+    const mood = MOODS[performance.now() < st.surpriseUntil ? "surprised" : st.mood] || MOODS.neutral;
+    for (const name of ["MouthSmileLeft", "MouthSmileRight", "CheekSquintLeft", "CheekSquintRight", "BrowInnerUp", "BrowDownLeft", "BrowDownRight",
+      "BrowOuterUpLeft", "BrowOuterUpRight", "MouthFrownLeft", "MouthFrownRight", "MouthPressLeft", "MouthPressRight", "EyeWideLeft", "EyeWideRight"]) setMorph(name, mood[name] || 0);
+    blinkAt -= dt;
+    const blink = blinkAt < 0 ? 1 : (mood.EyeBlinkLeft || 0);
+    if (blinkAt < -0.14) blinkAt = 2.5 + Math.random() * 3.5;
+    setMorph("EyeBlinkLeft", blink); setMorph("EyeBlinkRight", blink);
+    const t = time * 1;
+    const talk = st.speaking ? clamp(0.25 + 0.3 * Math.sin(t * 13) + 0.2 * Math.sin(t * 21 + 1), 0, 0.7) : 0;
+    setMorph("JawOpen", Math.max(talk, mood.JawOpen || 0));
+    setMorph("MouthFunnel", st.speaking ? clamp(0.2 * Math.sin(t * 9 + 2), 0, 0.3) : 0);
+  }
+
+  function walkToward(x, z, dt, speed = 1.3) {
+    const dx = x - root.position.x, dz = z - root.position.z, d = Math.hypot(dx, dz);
+    if (d < 0.05) { st.walking = false; return true; }
+    st.walking = true; st.walkSpeed = speed;
+    const step = Math.min(d, speed * dt);
+    root.position.x += (dx / d) * step; root.position.z += (dz / d) * step;
+    const want = Math.atan2(dx, dz);
+    root.rotation.y += Math.atan2(Math.sin(want - root.rotation.y), Math.cos(want - root.rotation.y)) * Math.min(1, dt * 8);
+    return false;
+  }
+  function turnToward(yaw, dt) {
+    root.rotation.y += Math.atan2(Math.sin(yaw - root.rotation.y), Math.cos(yaw - root.rotation.y)) * Math.min(1, dt * 4);
+  }
+  return api;
+}
+
+/** Clone a skinned model so several people can share one download (like SkeletonUtils.clone). */
+function cloneSkinned(source) {
+  const sourceLookup = new Map(), cloneLookup = new Map();
+  const clone = source.clone(true);
+  (function walk(a, b) { sourceLookup.set(b, a); cloneLookup.set(a, b); for (let i = 0; i < a.children.length; i++) walk(a.children[i], b.children[i]); })(source, clone);
+  clone.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    const src = sourceLookup.get(node), srcSkel = src.skeleton;
+    node.skeleton = srcSkel.clone();
+    node.bindMatrix.copy(src.bindMatrix);
+    node.skeleton.bones = srcSkel.bones.map((b) => cloneLookup.get(b));
+    node.bind(node.skeleton, node.bindMatrix);
+  });
+  return clone;
+}

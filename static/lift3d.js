@@ -12,6 +12,8 @@
  */
 import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
+import { makeAvatar } from "./avatar3d.js";
+const personFor = (c) => (c?.avatar ? makeAvatar(c.avatar) : makeHuman(c?.look || {}));   // realistic avatar if the character has one
 import { christmasTree, wreath, garland, hangingBauble, updateDecor, duskSky, addSway } from "./decor3d.js";
 import { makeMusic } from "./music3d.js";
 import { photo, setAnisotropy } from "./textures3d.js";
@@ -480,7 +482,7 @@ function chooseNpc() {
   const chars = S.characters || [];
   npcChar = chars[Math.floor(Math.random() * chars.length)];
   if (npc) npc.root.removeFromParent();
-  npc = makeHuman(npcChar?.look || {}); npc.routeI = 0;
+  npc = personFor(npcChar); npc.routeI = 0;
   npc.root.position.set(LIFT_A + 0.5, 0, LOBBY.minZ - 0.3 - CAR.d / 2 - 0.35);
   npc.root.rotation.y = -0.35;
   npc.state.phoneOut = true;
@@ -497,7 +499,7 @@ function setupRoofPeople(withLiftPerson = false) {
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const take = (c) => { pool = pool.filter((x) => x !== c); return c; };
   const place = (c, spot, group) => {
-    const h = makeHuman(c.look || {});
+    const h = personFor(c);
     h.root.position.set(spot.x, spot.y || 0, spot.z); h.root.rotation.y = spot.yaw; h.state.sitting = !!spot.sitting;
     roof.group.add(h.root);
     return { c, h, home: spot, group };
