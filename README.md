@@ -48,6 +48,19 @@ people, ask for a coffee chat or an introduction to someone they know, get a dri
 - The **real ElevenLabs voice** and **real Claude** code paths are written but **not yet tested with real keys**.
 - The review uses a **placeholder rubric** (`data/rubric.json`).
 
+## ElevenLabs features (branch `marcus/elevenlabs-showcase`, NOT LIVE-TESTED unless noted)
+| Feature | What it does | Turn it on |
+|---|---|---|
+| **LLM switch** | `LLM_PROVIDER=anthropic` (default) or `openai` runs the Conversation Manager, text replies and review. With only an ElevenLabs key you get **voice live, manager offline** (banner shown). | `.env` |
+| **Expressive tags** | Eleven v4 Turbo performs `[laughs]`, `[sighs]`, `[whispers]`, `[slow]` and `[excited]`. Each personality has its own set (`character.py`), stage directions hint at one by interest, and captions show them as labels. | on in voice mode |
+| **Turn-taking per personality** | One agent per personality: busy and difficult are *eager*, friendly is *patient*, plus short fillers ("Mm."). Calls can last up to 20 minutes. | `setup_agents.py` |
+| **Spoken report card** | A coach voice (ElevenLabs TTS) reads the top takeaways and one fix, built in code from the evidence-checked report. No voice cloning. | Play button on the report |
+| **ElevenLabs second opinion** | ElevenLabs' post-call analysis (criteria in `data/elevenlabs_analysis.json`), shown separately and **never used for the score**. | automatic for voice calls |
+| **How you sounded** | ElevenLabs Scribe on your mic only: pace, filler words, hesitations. The audio isn't stored, and accent is never judged. | automatic for voice calls |
+| **Sound effects** | Lift chime, doors and ambience loops, generated once into `static/sfx/`. The app stays silent without them. | `tools/generate_sfx.py` (uses credits) |
+
+Setup order with an ElevenLabs key: `setup_agents.py` (or `setup_agent.py` for a single shared agent), then optionally `tools/generate_sfx.py --dry-run` followed by a real run. Re-run the agent setup with `--force` after changing `engine/voice.py` turn profiles or `data/elevenlabs_analysis.json`.
+
 ## Requirements
 - **Python 3.10+** (check with `python3 --version`)
 - A modern browser (**Chrome** recommended) and an internet connection (3D and voice libraries load from a CDN)
@@ -108,7 +121,7 @@ To stop the server, press **Ctrl + C** in the terminal.
 There are no automated tests yet. Before pushing:
 
 ```bash
-.venv/bin/python -m py_compile server.py setup_agent.py engine/*.py tools/*.py
+.venv/bin/python -m py_compile server.py setup_agent.py setup_agents.py engine/*.py tools/*.py
 ```
 
 Then start the server, click through what you changed, and keep the browser console open (no red errors).

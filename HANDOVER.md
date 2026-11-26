@@ -529,7 +529,7 @@ Rules:
 - **Branches:** `main` is always runnable. Feature branches are named `<name>/<topic>`, e.g. `marcus/voice-barge-in`, `germaine/review-homework-check`, `jovan/judge-demo`. Use small PRs, with one person reviewing.
 - **Checks:** there are no automated tests and no linter. Before pushing:
   ```bash
-  .venv/bin/python -m py_compile server.py setup_agent.py engine/*.py tools/*.py
+  .venv/bin/python -m py_compile server.py setup_agent.py setup_agents.py engine/*.py tools/*.py
   ```
   Then start the server and click through the screens you touched with the browser console open (no red errors). If you change the rubric or validator, run `.venv/bin/python tools/make_sample_report.py`.
 - **Code style:**
@@ -596,7 +596,7 @@ Rules you must follow:
 - Real ElevenLabs and Claude paths are written but were UNTESTED as of 25 Nov 2026; verify before relying on them.
 - Respect file ownership from HANDOVER.md section 11; keep shared files (static/app.js, static/index.html,
   server.py) to minimal hooks and put new features in new files.
-- Check your work: `python -m py_compile server.py setup_agent.py engine/*.py tools/*.py`, then run
+- Check your work: `python -m py_compile server.py setup_agent.py setup_agents.py engine/*.py tools/*.py`, then run
   `python server.py`, open http://localhost:8765 and watch the browser console for errors.
 Read HANDOVER.md fully before making changes.
 ```
