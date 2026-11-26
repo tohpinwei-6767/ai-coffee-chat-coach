@@ -15,7 +15,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import assessment, character, coach_voice, config, documents, llm, manager, profile, session, voice
+from engine import assessment, character, coach_voice, config, documents, el_analysis, llm, manager, profile, session, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rapport.server")
@@ -73,6 +73,12 @@ def route(method: str, path: str, body: dict) -> dict:
         return {"sessions": assessment.list_sessions()}
     if method == "GET" and path == "/api/rubric":
         return assessment.load_rubric()
+    m = re.fullmatch(r"/api/report/([\w-]+)/elevenlabs", path)
+    if m and method == "POST":   # ElevenLabs post-call analysis: a labelled second opinion, never part of the score
+        try:
+            return el_analysis.for_session(m.group(1))
+        except FileNotFoundError as e:
+            raise ApiError(404, "No saved session with that id.") from e
     m = re.fullmatch(r"/api/report/([\w-]+)/coach", path)
     if m and method == "POST":   # spoken report card (ElevenLabs TTS); audio only when speak=true
         try:
@@ -132,6 +138,12 @@ def route(method: str, path: str, body: dict) -> dict:
                 st = s.on_user_turn()
                 return {"stage_direction": st.get("stage_direction", ""), "state": _public_state(st)}
             return {"ok": True}
+        if method == "POST" and action == "meta":   # the browser reports the ElevenLabs conversation ID once connected
+            cid = str(body.get("el_conversation_id") or "")
+            if el_analysis.CONV_ID_RE.fullmatch(cid):
+                s.el_conversation_id = cid
+                s.save()
+            return {"ok": bool(s.el_conversation_id)}
         if method == "POST" and action == "correct":
             s.correct_last_ai_line(body.get("text", ""))
             s.add_event("ai_response_truncated", speaker="ai", text=body.get("text", ""))

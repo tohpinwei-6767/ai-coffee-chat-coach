@@ -94,6 +94,11 @@ def _turn_config(personality: str | None) -> dict:
     return turn
 
 
+def _analysis_settings() -> dict:
+    from . import el_analysis   # local import: el_analysis imports this module
+    return el_analysis.platform_settings()
+
+
 def agent_config(voice_id: str | None = None, personality: str | None = None) -> dict:
     """An agent we create once. Per-session prompt/voice are sent as overrides; turn-taking is per agent."""
     tts = {"model_id": "eleven_v4_turbo"}   # Eleven v4 Turbo = expressive mode on (audio tags like [laughs] are performed)
@@ -115,6 +120,7 @@ def agent_config(voice_id: str | None = None, personality: str | None = None) ->
             "conversation": {"max_duration_seconds": MAX_DURATION_S},
         },
         "platform_settings": {
+            **_analysis_settings(),   # ElevenLabs post-call analysis criteria (data/elevenlabs_analysis.json)
             "overrides": {
                 "conversation_config_override": {
                     "agent": {"first_message": True, "language": True, "prompt": {"prompt": True}},

@@ -38,6 +38,7 @@ class Session:
         self.transcript: list[dict] = []
         self.events: list[dict] = []
         self.el_agent_id: str | None = None          # which ElevenLabs agent served this call (voice only)
+        self.el_conversation_id: str | None = None   # ElevenLabs conversation ID (for post-call analysis)
         self.state = manager.initial_state(self.personality, self.mode, introduced=bool(profile.get("introduced_by")))
         self.lock = threading.Lock()
         self.add_event("session_started", speaker="system", text=f"{self.mode} / {self.personality} / {channel}")
@@ -147,7 +148,7 @@ class Session:
         data = {
             "id": self.id, "mode": self.mode, "personality": self.personality, "channel": self.channel,
             "profile": self.profile, "started_at": self.started_at, "ended_at": self.ended_at,
-            "el_agent_id": self.el_agent_id,
+            "el_agent_id": self.el_agent_id, "el_conversation_id": self.el_conversation_id,
             "transcript": self.transcript, "events": self.events, "state": self.state,
             "analytics": analytics(self),
         }

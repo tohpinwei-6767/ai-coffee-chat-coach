@@ -237,7 +237,7 @@ async function startVoice(res) {
   S.conv = await window.ElevenLabsClient.Conversation.startSession({
     ...res.voice,                       // conversationToken + connectionType (or signedUrl)
     overrides: res.overrides,           // this character's prompt, first line and voice
-    onConnect: () => { setStatus(res.first_message ? "Connected — say hello when you're ready." : "Connected — they're on their phone. Your move: say something."); setOrb("listening"); },
+    onConnect: (info) => { saveConversationId(0, info?.conversationId); setStatus(res.first_message ? "Connected — say hello when you're ready." : "Connected — they're on their phone. Your move: say something."); setOrb("listening"); },
     onDisconnect: (d) => { if (!S.ended) { logEvent("connection_error", "system", d?.message || d?.reason || "disconnected"); finish(d?.reason === "agent" ? "agent_ended" : "disconnected"); } },
     onError: (msg) => { setStatus("Voice error: " + msg); logEvent("connection_error", "system", String(msg)); },
     onModeChange: ({ mode }) => {
@@ -264,6 +264,15 @@ async function startVoice(res) {
     },
     onMessage: (m) => onMessage(m),
   });
+}
+
+/** Tells our server the ElevenLabs conversation ID, so the report can fetch ElevenLabs' post-call analysis. */
+function saveConversationId(tries = 0, fromEvent = null) {
+  let cid = fromEvent;
+  try { cid = cid || S.conv?.getId?.(); } catch {}
+  if (!cid) { if (tries < 10 && !S.ended) setTimeout(() => saveConversationId(tries + 1), 500); return; }
+  S.elConversationId = cid;
+  api(`/api/session/${S.session.session_id}/meta`, { el_conversation_id: cid }).catch(() => {});
 }
 
 function flashInterrupt() {

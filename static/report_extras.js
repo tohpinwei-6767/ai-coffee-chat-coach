@@ -1,5 +1,6 @@
 /* Report extras powered by ElevenLabs (kept out of report.js so the core report stays simple).
  *  - Spoken report card: a coach voice reads the top takeaways + the one fix (script built from the verified report).
+ *  - ElevenLabs second opinion: ElevenLabs' own post-call analysis. Shown separately and never used for the score.
  * Everything degrades to a labelled, silent version without an ElevenLabs key. NOT LIVE-TESTED.
  */
 window.ReportExtras = (() => {
@@ -39,10 +40,42 @@ window.ReportExtras = (() => {
     };
   }
 
+  // ---------- ElevenLabs second opinion ----------
+  const RESULT = { success: ["✓", "ok"], failure: ["✗", "bad"], unknown: ["?", "na"] };
+  function secondOpinionHtml() {
+    return `<section class="card el-opinion" id="elOpinion">
+      <h2>🔎 ElevenLabs second opinion</h2>
+      <p class="muted small">ElevenLabs' own post-call analysis of this voice call (success evaluation + data collection). It is <b>not</b> used for your score and its judgements are <b>not quote-checked</b>. The Assessment Engine above is the only scorer.</p>
+      <div id="elBody" class="muted small">Checking…</div>
+    </section>`;
+  }
+  function opinionBody(d) {
+    if (d.status === "unavailable") return `<p class="muted small">Not available: ${esc(d.reason)}</p>`;
+    if (d.status === "processing") return `<p class="muted small">${esc(d.reason)}</p><button class="ghost" id="elRetry">Check again</button>`;
+    const crit = (d.criteria || []).map((c) => { const [icon, cls] = RESULT[c.result] || RESULT.unknown;
+      return `<li class="el-crit ${cls}"><b>${icon} ${esc(c.name)}</b>${c.rationale ? `<span class="muted small"> · ${esc(c.rationale)}</span>` : ""}</li>`; }).join("");
+    const data = (d.data || []).map((x) => `<li><b>${esc(x.id.replace(/_/g, " "))}:</b> ${esc(x.value == null ? "—" : String(x.value))}</li>`).join("");
+    const sentiment = d.sentiment == null ? "Not measured (turn on Sentiment analysis in the agent's Analysis tab)"
+      : typeof d.sentiment === "object" ? JSON.stringify(d.sentiment).slice(0, 200) : String(d.sentiment);
+    return `${d.summary ? `<p>${esc(d.summary)}</p>` : ""}
+      ${crit ? `<h3>Success criteria</h3><ul class="el-list">${crit}</ul>` : ""}
+      ${data ? `<h3>What ElevenLabs picked up</h3><ul class="el-list">${data}</ul>` : ""}
+      <p class="muted small"><b>Sentiment:</b> ${esc(sentiment)}${d.conversation_id ? ` · conversation ${esc(d.conversation_id)}` : ""}</p>`;
+  }
+  async function mountOpinion(r, tries = 0) {
+    let d;
+    try { d = await api(`/api/report/${id(r)}/elevenlabs`, {}); }
+    catch (e) { d = { status: "unavailable", reason: e.message }; }
+    $("elBody").innerHTML = opinionBody(d);
+    $("elRetry")?.addEventListener("click", () => { $("elBody").textContent = "Checking…"; mountOpinion(r, 0); });
+    if (d.status === "processing" && tries < 6) setTimeout(() => $("elOpinion") && mountOpinion(r, tries + 1), 5000);
+  }
+
   function mount(r, el) {
     if (!el) return;
-    el.innerHTML = coachHtml();
+    el.innerHTML = coachHtml() + (r.channel === "voice" || r.is_sample ? secondOpinionHtml() : "");
     mountCoach(r);
+    if ($("elOpinion")) mountOpinion(r);
   }
 
   return { mount };
