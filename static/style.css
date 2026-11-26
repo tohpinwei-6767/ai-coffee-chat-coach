@@ -336,3 +336,6 @@ canvas.retro3d { image-rendering: pixelated; image-rendering: crisp-edges; filte
 
 /* ElevenLabs expressive audio tags shown inside captions, e.g. [laughs] */
 .etag { font-style: normal; font-size: 0.82em; color: #7c3aed; background: #ede9fe; border-radius: 6px; padding: 0 5px; margin-right: 2px; white-space: nowrap; }
+/* spoken coach card (ElevenLabs TTS) */
+.coach-script { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 8px; font-size: 14px; line-height: 1.5; }
+.coach-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

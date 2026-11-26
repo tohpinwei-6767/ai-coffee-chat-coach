@@ -15,7 +15,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import assessment, character, config, documents, llm, manager, profile, session, voice
+from engine import assessment, character, coach_voice, config, documents, llm, manager, profile, session, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rapport.server")
@@ -73,6 +73,12 @@ def route(method: str, path: str, body: dict) -> dict:
         return {"sessions": assessment.list_sessions()}
     if method == "GET" and path == "/api/rubric":
         return assessment.load_rubric()
+    m = re.fullmatch(r"/api/report/([\w-]+)/coach", path)
+    if m and method == "POST":   # spoken report card (ElevenLabs TTS); audio only when speak=true
+        try:
+            return coach_voice.coach_card(m.group(1), speak=bool(body.get("speak")), short=bool(body.get("short")))
+        except FileNotFoundError as e:
+            raise ApiError(404, "No saved session with that id.") from e
     m = re.fullmatch(r"/api/report/([\w-]+)", path)
     if m and method == "POST":
         if m.group(1) == "sample":

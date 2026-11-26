@@ -127,6 +127,8 @@ window.Report = (() => {
           <div class="b-sugg"><span class="muted small">Try instead</span><p>“${esc(b.suggested)}”</p></div>
           <p class="b-why"><b>Why it works:</b> ${esc(b.why)}</p></div>`).join("")}</section>` : ""}
 
+      <div id="reportExtras"></div>
+
       ${r.recommendations?.length ? `<section class="card"><h2>For your next conversation</h2><ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></section>` : ""}
 
       <section class="card"><h2>Transcript</h2><p class="muted small">Highlighted lines are used as evidence above.</p>
@@ -136,6 +138,7 @@ window.Report = (() => {
     // the transcript speaker label should be the character's first name
     $("reportTranscript").querySelectorAll(".line.ai .meta").forEach((m) => (m.textContent = m.textContent.replace(/^[^·]+/, firstC + " ")));
 
+    window.ReportExtras?.mount(r, $("reportExtras"));   // ElevenLabs extras: spoken coach card, second opinion
     $("reportBack").onclick = () => go(backTo === "report" ? "reports" : backTo);
     $("seeSample")?.addEventListener("click", () => openReport("sample", { backTo }));
     $("reportBody").querySelectorAll("[data-turn]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); jumpTo(b.dataset.turn); }));
