@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
 import { makeAvatar } from "./avatar3d.js";
 import { swapIn, place } from "./models3d.js";
-import { christmasTree, garland, skylineRing, duskSky, presents, wreath, marinaBay, pottedPalm } from "./decor3d.js";
+import { christmasTree, garland, skylineRing, duskSky, presents, wreath, marinaBay, pottedPalm, flames } from "./decor3d.js";
 
 export const RX = 400;                                  // where the rooftop lives in the scene
 export const ROOF = { minX: RX - 12, maxX: RX + 12, minZ: -9, maxZ: 9 };
@@ -83,8 +83,11 @@ export function buildRooftop(kit) {
   box(0.4, 2.2, 6.4, "#27272a", X(-11.9), 1.1, -1, g, col("barback"));
   for (let i = 0; i < 18; i++) {
     const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.3, 6), m(["#16a34a", "#b45309", "#1d4ed8", "#be123c", "#e5e7eb"][i % 5], { metalness: 0.2, roughness: 0.2 }));
-    bt.position.set(X(-11.6), 1.4 + (i % 2) * 0.45, -3.8 + (i / 18) * 5.8); g.add(bt);
+    bt.position.set(X(-11.6), 1.4 + (i % 2) * 0.45, -3.8 + (i / 18) * 5.8); g.add(bt); bt.visible = false;   // replaced by real bottles below
   }
+  // shelves of real wine bottles behind the bar
+  box(0.3, 0.03, 6.2, "#3a2a20", X(-11.6), 1.24, -1, g); box(0.3, 0.03, 6.2, "#3a2a20", X(-11.6), 1.7, -1, g);
+  [-3.6, -2.2, -0.8, 0.6, 1.8].forEach((lz, i) => { place(g, "wine_bottles_01", { x: X(-11.6), y: 1.255, z: lz, width: 0.55, rotY: Math.PI / 2 }); if (i % 2 === 0) place(g, "wine_bottles_01", { x: X(-11.6), y: 1.715, z: lz + 0.6, width: 0.55, rotY: Math.PI / 2 }); });
   const stools = [];
   for (let i = 0; i < 4; i++) {
     const z = -3.4 + i * 1.15;
@@ -106,9 +109,9 @@ export function buildRooftop(kit) {
   kit.photo(box(3.0, 0.92, 0.8, "#5a3a24", FX, 0.46, FZ, g, col("food")).material, "wood_table_001", 2, 1, { tint: "#8a6a55", normal: 0.5, roughness: 0.5 });
   box(3.2, 0.06, 0.95, "#e7e2d8", FX, 0.95, FZ, g);
   textPlane(1.8, 0.32, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.55}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("CARVERY", w / 2, h / 2); }, g, FX, 0.6, FZ + 0.41, 0);
-  box(0.9, 0.04, 0.5, "#8b5a2b", FX, 1.0, FZ, g);                                                  // carving board
+  swapIn(g, box(0.9, 0.04, 0.5, "#8b5a2b", FX, 1.0, FZ, g), "wooden_cutting_board", { fit: "width" });   // carving board
   const turkey = new THREE.Group(); turkey.position.set(FX, 1.1, FZ); g.add(turkey);
-  const bird = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), m("#a0522d", { roughness: 0.45 })); bird.scale.set(1.25, 0.7, 0.95); turkey.add(bird);
+  const bird = new THREE.Mesh(new THREE.SphereGeometry(0.2, 40, 28), new THREE.MeshPhysicalMaterial({ color: "#8a4a22", roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.35 }));   // glossy roast skin bird.scale.set(1.25, 0.7, 0.95); turkey.add(bird);
   [-1, 1].forEach((sd) => {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.035, 0.18, 8), m("#8b4513", { roughness: 0.45 })); leg.position.set(0.2, 0.02, sd * 0.09); leg.rotation.z = -1.1; turkey.add(leg);
     const bone = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), m("#f5f5dc")); bone.position.set(0.29, 0.07, sd * 0.09); turkey.add(bone);
@@ -128,7 +131,7 @@ export function buildRooftop(kit) {
   kit.photo(box(1.7, 0.92, 0.8, "#5a3a24", HX, 0.46, FZ, g, col("food")).material, "wood_table_001", 1.2, 1, { tint: "#8a6a55", normal: 0.5, roughness: 0.5 });
   box(1.85, 0.06, 0.95, "#e7e2d8", HX, 0.95, FZ, g);
   textPlane(1.5, 0.3, (c, w, h) => { c.fillStyle = "#fde68a"; c.font = `700 ${h * 0.5}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("GLAZED HAM", w / 2, h / 2); }, g, HX, 0.6, FZ + 0.41, 0);
-  box(0.8, 0.04, 0.5, "#8b5a2b", HX, 1.0, FZ, g);
+  swapIn(g, box(0.8, 0.04, 0.5, "#8b5a2b", HX, 1.0, FZ, g), "wooden_cutting_board", { fit: "width" });
   const hamTex = canvasTex(128, 128, (c, w) => {   // honey glaze with a criss-cross score and cloves
     c.fillStyle = "#b5532e"; c.fillRect(0, 0, w, w);
     c.strokeStyle = "#7a2e16"; c.lineWidth = 3;
@@ -176,9 +179,13 @@ export function buildRooftop(kit) {
 
   // recycling corner (east): a bin and a bottle-return machine, like the ones around Singapore
   const BX = X(11.4);
-  const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.85, 14), m("#1f5f3a", { roughness: 0.5 })); bin.position.set(BX, 0.425, 1.3); g.add(bin);
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 14), m("#174a2d")); lid.position.set(BX, 0.87, 1.3); g.add(lid);
-  swapIn(g, [bin, lid], "metal_trash_can", { fit: "height" });
+  // a clean, professional stainless-steel bin with a black lid and a swing flap
+  const steel = new THREE.MeshStandardMaterial({ color: "#d3d6db", metalness: 0.9, roughness: 0.22 });
+  const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.82, 40), steel); bin.position.set(BX, 0.41, 1.3); bin.castShadow = true; g.add(bin);
+  const binBase = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.04, 40), m("#1d1f22", { roughness: 0.6 })); binBase.position.set(BX, 0.02, 1.3); g.add(binBase);
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.02), m("#111315", { roughness: 0.5 })); flap.position.set(BX - 0.2, 0.92, 1.3); flap.rotation.y = Math.PI / 2; flap.rotation.x = -0.6; g.add(flap);
+  const binSign = new THREE.Mesh(new THREE.CircleGeometry(0.06, 24), new THREE.MeshBasicMaterial({ color: "#16a34a" })); binSign.position.set(BX - 0.243, 0.62, 1.3); binSign.rotation.y = -Math.PI / 2; g.add(binSign);
+  const lid = new THREE.Mesh(new THREE.SphereGeometry(0.245, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), m("#1d1f22", { roughness: 0.45, metalness: 0.3 })); lid.scale.y = 0.45; lid.position.set(BX, 0.82, 1.3); g.add(lid);
   kit.colliders.push({ minX: BX - 0.3, maxX: BX + 0.3, minZ: 1.0, maxZ: 1.6, id: "roof:bin" });
   box(0.75, 1.85, 0.8, "#e8efe9", BX, 0.925, -0.3, g, col("rvm"));
   box(0.77, 0.32, 0.82, "#0f7a4a", BX, 1.7, -0.3, g);
@@ -234,9 +241,11 @@ export function buildRooftop(kit) {
   const so4 = box(0.25, 0.5, 2.6, "#1e293b", X(10.95), 0.7, 5.6, g);
   swapIn(g, [so1, so2], "sofa_03", { rotY: Math.PI }); swapIn(g, [so3, so4], "sofa_03", { rotY: -Math.PI / 2 });
   const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.4, 12), m("#57534e")); pit.position.set(X(7.5), 0.2, 5.6); g.add(pit);
+  swapIn(g, pit, "stone_fire_pit");
   kit.colliders.push({ minX: X(7.5) - 0.75, maxX: X(7.5) + 0.75, minZ: 5.6 - 0.75, maxZ: 5.6 + 0.75, id: "roof:pit" });
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.6, 7), new THREE.MeshStandardMaterial({ color: "#fb923c", emissive: "#f97316", emissiveIntensity: 2, transparent: true, opacity: 0.9 }));
-  flame.position.set(X(7.5), 0.65, 5.6); g.add(flame);
+  flame.position.set(X(7.5), 0.65, 5.6); g.add(flame); flame.visible = false;   // replaced by real-looking flames
+  const fire = flames(g, X(7.5), 0.3, 5.6, { radius: 0.38 });
   const fireLight = new THREE.PointLight("#ff8a3d", 5, 7, 2); fireLight.position.set(X(7.5), 1.1, 5.6); g.add(fireLight);
   // two more armchairs on the open side of the fire (a bigger lounge you can be invited to)
   // the fire lounge: four full sofas around the fire pit (south and east were already there; west and north added)
@@ -260,7 +269,8 @@ export function buildRooftop(kit) {
   const eastSeat = { x: X(10.42), z: 4.75, yaw: Math.PI / 2, hit: eastHit, eye: 1.12, kind: "sofa", stand: { x: X(9.6), z: 4.75 } };   // the free end of the east sofa
 
   // Christmas tree (north-east) + extra presents
-  christmasTree(kit, g, X(9.2), -6.4, 1.15);
+  const xtree = christmasTree(kit, g, X(9.2), -6.4, 1.15);
+  swapIn(g, xtree.userData.cones, "fir_sapling_medium", { fit: "height", scale: 1.05 });
   kit.colliders.push({ minX: X(9.2) - 1.0, maxX: X(9.2) + 1.0, minZ: -6.4 - 1.0, maxZ: -6.4 + 1.0, id: "roof:tree" });
   presents(kit, g, X(7.6), -7.6);
 
@@ -277,9 +287,10 @@ export function buildRooftop(kit) {
 
   // patio heaters
   [[-1.2, 3.4], [6.2, -5.4], [-7.5, -6.8]].forEach(([lx, lz]) => {
-    box(0.08, 2.2, 0.08, "#52525b", X(lx), 1.1, lz, g);
+    const hp = box(0.08, 2.2, 0.08, "#52525b", X(lx), 1.1, lz, g);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.25, 10), m("#71717a", { metalness: 0.6 })); cap.position.set(X(lx), 2.3, lz); g.add(cap);
     const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.35, 8), new THREE.MeshStandardMaterial({ color: "#fdba74", emissive: "#f97316", emissiveIntensity: 1.6 })); glow.position.set(X(lx), 2.0, lz); g.add(glow);
+    swapIn(g, [hp, cap], "street_lamp_01", { fit: "height", scale: 1.25 });
     kit.colliders.push({ minX: X(lx) - 0.2, maxX: X(lx) + 0.2, minZ: lz - 0.2, maxZ: lz + 0.2, id: "roof:heater" });
   });
 
@@ -299,7 +310,8 @@ export function buildRooftop(kit) {
 
   // a few potted palms swaying in the warm breeze
   [[-11.2, 2.4], [11.3, -8.3], [-11.3, -6.0], [5.6, 8.6]].forEach(([lx, lz]) => {
-    pottedPalm(kit, g, X(lx), lz, 2.2 + Math.abs(lx) % 0.6);
+    const palm = pottedPalm(kit, g, X(lx), lz, 2.2 + Math.abs(lx) % 0.6);
+    swapIn(g, palm, "island_tree_01", { fit: "height", scale: 1.15 });
     kit.colliders.push({ minX: X(lx) - 0.35, maxX: X(lx) + 0.35, minZ: lz - 0.35, maxZ: lz + 0.35, id: "roof:palm" });
   });
 
@@ -342,7 +354,7 @@ export function buildRooftop(kit) {
     update(dt, t) {
       skyline.update(t); bay.update(t);
       fireLight.intensity = 4.2 + Math.sin(t * 9) * 0.6 + Math.sin(t * 23) * 0.3;
-      flame.scale.y = 1 + Math.sin(t * 11) * 0.08;
+      fire.update(dt, t);
     },
   };
 }

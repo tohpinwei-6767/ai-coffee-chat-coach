@@ -35,7 +35,7 @@ export const AVATARS = {
   female_adult_03: { full: 1, opacity: 1 }, business_female_04: { full: 1, opacity: 1 }, female_adult_11: { full: 1, opacity: 1 },
   business_male_06: {}, business_male_04: {}, chef_female_01: {}, male_adult_20: {},
   female_adult_12: { opacity: 1 }, female_adult_09: { opacity: 1 }, male_adult_07: { opacity: 1 }, female_adult_15: { opacity: 1 },
-  business_female_03: { opacity: 1 }, business_male_03: { opacity: 1 }, female_adult_07: { opacity: 1 },
+  business_female_03: { opacity: 1 }, business_male_03: { opacity: 1 }, female_adult_07: { opacity: 1 }, medical_female_01: { opacity: 1 },
 };
 // shared animation clips in avatars/anims/ (m_ for men, f_ for women); which clip plays for which state
 const CLIPS = { idle: "idle_neutral_01", talk: "gestic_talk_neutral_01", walk: "walk_neutral_01", sit: "sit_chair_idle_neutral_01", phone: "cell_phone_textmessage" };

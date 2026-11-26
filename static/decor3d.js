@@ -69,6 +69,7 @@ export function christmasTree(kit, parent, x, z, scale = 1) {
   const green = kit.m("#1f6f43");
   [[0.9, 1.0, 0.95], [0.72, 0.9, 1.6], [0.52, 0.8, 2.2], [0.3, 0.6, 2.7]].forEach(([r, h, y]) => {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), green); cone.position.y = y; cone.castShadow = true; g.add(cone);
+    (g.userData.cones ||= []).push(cone);   // the foliage, so a real fir can replace it (lights and baubles stay)
   });
   // baubles + lights spiralling round the tree
   for (let i = 0; i < 46; i++) {
@@ -335,4 +336,34 @@ export function duskSky(kit, parent, cx, cz) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false }));
   dome.position.set(cx, -20, cz); parent.add(dome);
   return dome;
+}
+
+/** A realistic-looking fire: soft additive flame sprites that rise, flicker and fade, plus embers. Returns { update(dt, t) }. */
+export function flames(parent, x, y, z, { radius = 0.35, count = 46 } = {}) {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d"), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,230,160,1)"); gr.addColorStop(0.3, "rgba(255,150,40,0.8)"); gr.addColorStop(0.65, "rgba(230,70,10,0.35)"); gr.addColorStop(1, "rgba(200,40,0,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    const ember = i >= count - 8;
+    const mt = new THREE.SpriteMaterial({ map: tex, color: ember ? "#ffb060" : "#ffffff", blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    const sp = new THREE.Sprite(mt); parent.add(sp);
+    parts.push({ sp, ember, life: Math.random(), speed: ember ? 0.9 + Math.random() * 0.6 : 0.6 + Math.random() * 0.5, ox: (Math.random() - 0.5) * radius * 1.6, oz: (Math.random() - 0.5) * radius * 1.6, seed: Math.random() * 10 });
+  }
+  return {
+    update(dt, t) {
+      for (const p of parts) {
+        p.life += dt * p.speed * (p.ember ? 0.5 : 1);
+        if (p.life > 1) { p.life -= 1; p.ox = (Math.random() - 0.5) * radius * 1.6; p.oz = (Math.random() - 0.5) * radius * 1.6; }
+        const k = p.life, h = p.ember ? k * 2.2 : k * 0.95;
+        const sway = Math.sin(t * 3 + p.seed) * 0.05 * k;
+        p.sp.position.set(x + p.ox * (1 - k * 0.7) + sway, y + h, z + p.oz * (1 - k * 0.7));
+        const size = p.ember ? 0.035 : (0.3 * (1 - k) + 0.07) * (0.85 + 0.3 * Math.sin(t * 17 + p.seed));
+        p.sp.scale.set(size, size * (p.ember ? 1 : 1.5), 1);
+        p.sp.material.opacity = p.ember ? (1 - k) * 0.9 : Math.sin(Math.PI * Math.min(1, k * 1.2)) * 0.38;
+      }
+    },
+  };
 }

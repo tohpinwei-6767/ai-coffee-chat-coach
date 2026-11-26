@@ -318,7 +318,8 @@ function buildLobby(g) {
   runner(5.2, 1.5, 0, LOBBY.minZ + 0.85);                                                       // across both lift doors
 
   // ---- Christmas decorations ----
-  christmasTree(K, g, 7.4, -5.2, 1.0);
+  const ltree = christmasTree(K, g, 7.4, -5.2, 1.0);
+  swapIn(g, ltree.userData.cones, "fir_sapling_medium", { fit: "height", scale: 1.05 });
   colliders.push({ minX: 6.5, maxX: 8.3, minZ: -6.1, maxZ: -4.3, id: "tree" });
   wreath(K, g, LOBBY.minX + 0.02, 2.5, -2.5, Math.PI / 2);
   wreath(K, g, LOBBY.minX + 0.02, 2.5, 3.8, Math.PI / 2);
@@ -574,7 +575,11 @@ function buildRoofExtras() {
   rover.i = 0; rover.pause = 0; rover.state.mood = "pleasant";
   rover.root.position.set(RX + 2.5, 0, 1.5); roof.group.add(rover.root);
   // the cleaner: picks up anything you drop or leave on a table, and takes it to the bin
-  cleaner = makeAvatar("female_adult_09");
+  cleaner = makeAvatar("medical_female_01");   // a plain white work uniform: housekeeping staff
+  // her kit: a wet-floor sign and a dustpan she sets down while she cleans up
+  cleaner.props = { sign: new THREE.Group(), pan: new THREE.Group() };
+  Object.values(cleaner.props).forEach((p) => { p.visible = false; roof.group.add(p); });
+  place(cleaner.props.sign, "WetFloorSign_01", { height: 0.62 }); place(cleaner.props.pan, "dustpan", { width: 0.32 });
   cleaner.mode = "home"; cleaner.task = null; cleaner.t = 0;
   cleaner.root.position.set(roof.cleanerHome.x, 0, roof.cleanerHome.z); cleaner.root.rotation.y = -Math.PI / 2; roof.group.add(cleaner.root);
 }
@@ -590,11 +595,18 @@ function updateCleaner(dt, t) {
       c.goal = { x: c.task.x + (dx / d) * 0.55, z: c.task.z + (dz / d) * 0.55 };
     } else if (c.mode === "home" && goTo(c, roof.cleanerHome.x, roof.cleanerHome.z, dt, 1.0)) { c.mode = "idle"; c.state.walking = false; }
   } else if (c.mode === "go") {
-    if (goTo(c, c.goal.x, c.goal.z, dt, 1.25)) { c.mode = "clean"; c.t = 0; c.turnToward(Math.atan2(c.task.x - pos.x, c.task.z - pos.z), 1); }
+    if (goTo(c, c.goal.x, c.goal.z, dt, 1.25)) {
+      c.mode = "clean"; c.t = 0; c.turnToward(Math.atan2(c.task.x - pos.x, c.task.z - pos.z), 1);
+      if (c.task.floor) {   // sign next to the mess, dustpan beside it
+        const dx = c.task.x - pos.x, dz = c.task.z - pos.z, d = Math.hypot(dx, dz) || 1;
+        c.props.sign.position.set(c.task.x + (dz / d) * 0.7, 0, c.task.z - (dx / d) * 0.7); c.props.sign.rotation.y = Math.atan2(dx, dz); c.props.sign.visible = true;
+        c.props.pan.position.set(c.task.x - (dx / d) * 0.25, 0, c.task.z - (dz / d) * 0.25); c.props.pan.rotation.y = Math.atan2(dx, dz); c.props.pan.visible = true;
+      }
+    }
   } else if (c.mode === "clean") {
     c.t += dt; c.state.sweep = true;
     if (c.task.floor) c.task.obj.scale.multiplyScalar(1 - Math.min(0.5, dt * 0.6));   // swept up bit by bit
-    if (c.t > 2.2) { c.state.sweep = false; c.task.obj.removeFromParent(); litter = litter.filter((l) => l !== c.task); putCups = putCups.filter((p) => p.cup !== c.task.obj); c.mode = "bin"; }
+    if (c.t > 2.2) { c.state.sweep = false; c.props.sign.visible = false; c.props.pan.visible = false; c.task.obj.removeFromParent(); litter = litter.filter((l) => l !== c.task); putCups = putCups.filter((p) => p.cup !== c.task.obj); c.mode = "bin"; }
   } else if (c.mode === "bin") {
     if (goTo(c, roof.bin.x, roof.bin.z, dt, 1.2)) { c.mode = "dump"; c.t = 0; }
   } else if (c.mode === "dump") {
