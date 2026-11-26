@@ -191,7 +191,7 @@ async function startConversation({ profile, personality, mode, channel, voice_id
   const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id });
   Object.assign(S, {
     session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
-    ended: false, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
+    ended: false, lastCoffee: null, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
     aiSpeaking: false, userSpeaking: false, muted: false,
   });
   enterLive(profile);
@@ -463,7 +463,9 @@ function setInterest(n) {
 function updateDirector(st, direction) {
   if (st) {
     if (st.interest != null) S.interest = st.interest;
-    if (st.coffee === "accepted" && S.view === "3d") window.Lift3D?.onCoffeeAccepted?.();
+    if (st.coffee === "accepted" && S.view === "3d" && S.lastCoffee !== "accepted") window.Lift3D?.onCoffeeAccepted?.();
+    S.lastCoffee = st.coffee;
+    if (st.invite?.status === "accepted" && S.view === "3d") window.Lift3D?.onInviteAccepted?.(st.invite.place);
     if (st.intro?.status === "accepted" && S.view === "3d") window.Lift3D?.onIntroAccepted?.(st.intro.to);
     $("dPhase").textContent = (st.phase || "").replace("_", " ");
     $("dTopic").textContent = st.current_topic || "—";

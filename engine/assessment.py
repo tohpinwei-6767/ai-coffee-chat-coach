@@ -239,13 +239,17 @@ def assess(session_data: dict) -> dict:
 def _coffee_note(session_data: dict) -> str:
     st = session_data.get("state") or {}
     c, turn = st.get("coffee"), st.get("coffee_turn")
-    base = ("NETWORKING EVENT: nobody tells the student how long the person can talk or whether to ask for a coffee chat; "
-            "reading the person's cues (e.g. being busy) and asking for a coffee chat at the right moment are part of the skill. ")
+    base = ("NETWORKING EVENT: nobody tells the student how long the person can talk, whether to invite them somewhere (to sit, "
+            "the bar, the food) or whether to ask for a follow-up coffee; reading the person's cues (e.g. being busy) and asking at "
+            "the right moment are part of the skill. ")
+    inv = st.get("invite") or {}
+    if inv.get("status"):
+        base += f"The student invited the person to go somewhere together ({inv.get('place')}) and the person {'AGREED' if inv['status'] == 'accepted' else 'DECLINED'}. "
     if c == "accepted":
-        return base + f"The student asked for a coffee chat (their turn {turn}) and the person ACCEPTED; the conversation continued as a coffee chat."
+        return base + f"The student asked to meet for a coffee another day (their turn {turn}) and the person ACCEPTED: a follow-up was secured."
     if c == "declined":
-        return base + f"The student asked for a coffee chat (their turn {turn}) and the person DECLINED (too early, too busy, or not interested enough)."
-    return base + "The student did not ask for a coffee chat."
+        return base + f"The student asked to meet for a coffee another day (their turn {turn}) and the person DECLINED (too early, too busy, or not interested enough)."
+    return base + "The student did not ask for a follow-up coffee."
 
 
 def report_for(session_id: str) -> dict:

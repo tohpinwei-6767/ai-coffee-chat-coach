@@ -158,7 +158,7 @@ export function buildRooftop(kit) {
   const cl = new THREE.PointLight("#ffcf8a", 1.4, 3, 2); cl.position.set(LX, 0.7, LZ); g.add(cl);
 
   // empty standing bar tables dotted around
-  const barTables = [[0.5, -2.2], [-6.4, 2.0], [7.6, -2.6], [2.2, 5.4]];
+  const barTables = [[0.5, -2.2], [2.2, 5.4]];
   barTables.forEach(([lx, lz], i) => {
     box(0.06, 1.05, 0.06, "#71717a", X(lx), 0.52, lz, g);
     box(0.4, 0.03, 0.4, "#52525b", X(lx), 0.015, lz, g, { cast: false });
@@ -192,83 +192,30 @@ export function buildRooftop(kit) {
   const rvmFace = textPlane(0.7, 1.4, rvm, g, BX - 0.405, 1.05, -0.3, -Math.PI / 2);
   const rvmLight = new THREE.PointLight("#86efac", 0.8, 2, 2); rvmLight.position.set(BX - 0.7, 1.4, -0.3); g.add(rvmLight);
 
-  // ---- the café (south-west): a glass pavilion with a sliding door, a barista counter and three tables ----
-  // Footprint x -12.6..-3.7, z 3.3..9.6 (the roof's railings close it on the west and south). The coffee chat happens at table 1.
-  const CX0 = -12.55, CX1 = -3.7, CZ0 = 3.3, CZ1 = 9.55, DOOR = { x0: -5.5, x1: -4.3 };
-  const floorMat = kit.photo(m("#cbb8a0", { roughness: 0.6 }), "laminate_floor_02", 4, 3, { normal: 0.5, roughness: 0.55 });
-  const cafeFloor = new THREE.Mesh(new THREE.PlaneGeometry(CX1 - CX0, CZ1 - CZ0), floorMat); cafeFloor.rotation.x = -Math.PI / 2;
-  cafeFloor.position.set(X((CX0 + CX1) / 2), 0.012, (CZ0 + CZ1) / 2); cafeFloor.receiveShadow = true; g.add(cafeFloor);
-  const paneMat = new THREE.MeshStandardMaterial({ color: "#cfe6f2", transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.1, depthWrite: false });
-  const frame = { mat: { color: "#1c1f24", metalness: 0.6, roughness: 0.4 } };
-  const glassWall = (ax, az, bx, bz) => {   // a glass wall between two points with black mullions, a collider along it
-    const len = Math.hypot(bx - ax, bz - az), alongX = Math.abs(bx - ax) > Math.abs(bz - az);
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(alongX ? len : 0.03, 2.7, alongX ? 0.03 : len), paneMat);
-    pane.position.set(X((ax + bx) / 2), 1.37, (az + bz) / 2); g.add(pane);
-    const n = Math.max(1, Math.round(len / 1.4));
-    for (let i = 0; i <= n; i++) { const t = i / n; box(0.05, 2.75, 0.05, "#1c1f24", X(ax + (bx - ax) * t), 1.375, az + (bz - az) * t, g, frame); }
-    box(alongX ? len : 0.06, 0.06, alongX ? 0.06 : len, "#1c1f24", X((ax + bx) / 2), 2.73, (az + bz) / 2, g, frame);
-    box(alongX ? len : 0.06, 0.08, alongX ? 0.06 : len, "#1c1f24", X((ax + bx) / 2), 0.04, (az + bz) / 2, g, frame);
-    kit.colliders.push({ minX: X(Math.min(ax, bx)) - 0.04, maxX: X(Math.max(ax, bx)) + 0.04, minZ: Math.min(az, bz) - 0.04, maxZ: Math.max(az, bz) + 0.04, id: "roof:cafewall" });
+  // ---- quiet corner (south-west): two armchairs across a little table, a rug, a lamp. Somewhere to sit and talk properly ----
+  const armchair = (lx, lz, faceYaw, tint) => {   // faceYaw: the way someone sitting in it faces (human convention)
+    const a = new THREE.Group(); a.position.set(X(lx), 0, lz); a.rotation.y = faceYaw; g.add(a);
+    const velvet = kit.photo(m(tint, { roughness: 0.95 }), "velour_velvet", 1, 1, { tint, normal: 0.7, roughness: 0.95 });
+    const part = (w, h, d, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), velvet); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; a.add(b); };
+    part(0.78, 0.42, 0.72, 0, 0.21, 0); part(0.78, 0.55, 0.16, 0, 0.62, -0.3); part(0.14, 0.24, 0.72, -0.39, 0.5, 0); part(0.14, 0.24, 0.72, 0.39, 0.5, 0);
+    kit.colliders.push({ minX: X(lx) - 0.42, maxX: X(lx) + 0.42, minZ: lz - 0.42, maxZ: lz + 0.42, id: "roof:armchair" });
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(lx), 0.45, lz); g.add(hit);
+    return { x: X(lx), z: lz, yaw: faceYaw + Math.PI, hit, eye: 1.12, kind: "chair", stand: { x: X(lx) + Math.sin(faceYaw) * 0.85, z: lz + Math.cos(faceYaw) * 0.85 } };
   };
-  glassWall(CX0, CZ0, DOOR.x0, CZ0); glassWall(DOOR.x1, CZ0, CX1, CZ0); glassWall(CX1, CZ0, CX1, CZ1);
-  box(DOOR.x1 - DOOR.x0 + 0.1, 0.32, 0.08, "#1c1f24", X((DOOR.x0 + DOOR.x1) / 2), 2.6, CZ0, g, frame);    // door header
-  // sliding glass door (opens when you walk up to it — handled in lift3d.js)
-  const doorMat = new THREE.MeshStandardMaterial({ color: "#d6ecf5", transparent: true, opacity: 0.22, roughness: 0.05, depthWrite: false });
-  const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.62, 2.4, 0.03), doorMat), doorR = doorL.clone();
-  [doorL, doorR].forEach((d) => { d.position.set(0, 1.22, CZ0 + 0.04); g.add(d); const edge = new THREE.Mesh(new THREE.BoxGeometry(0.64, 2.42, 0.02), new THREE.MeshStandardMaterial({ color: "#1c1f24", wireframe: true })); d.add(edge); });
-  const cafeDoor = { l: doorL, r: doorR, cx: X((DOOR.x0 + DOOR.x1) / 2), half: 0.3, open: 0, target: 0, z: CZ0, x0: X(DOOR.x0), x1: X(DOOR.x1) };
-  doorL.position.x = cafeDoor.cx - cafeDoor.half; doorR.position.x = cafeDoor.cx + cafeDoor.half;   // start closed, in place
-  // a light glass canopy over the whole café
-  const roofPane = new THREE.Mesh(new THREE.BoxGeometry(CX1 - CX0, 0.03, CZ1 - CZ0), paneMat); roofPane.position.set(X((CX0 + CX1) / 2), 2.78, (CZ0 + CZ1) / 2); g.add(roofPane);
-  for (let x = CX0; x <= CX1 + 0.01; x += (CX1 - CX0) / 6) box(0.05, 0.06, CZ1 - CZ0, "#1c1f24", X(x), 2.79, (CZ0 + CZ1) / 2, g, frame);
-  // café sign above the door
-  textPlane(1.8, 0.34, (c, w, h) => { c.fillStyle = "#14171c"; c.fillRect(0, 0, w, h); c.fillStyle = "#f3e2c3"; c.font = `600 ${h * 0.5}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Rooftop Café", w / 2, h / 2); }, g, X((DOOR.x0 + DOOR.x1) / 2 - 0.6), 3.0, CZ0 - 0.02, Math.PI);
-  // warm pendant lights inside
-  [[-10.5, 5.2], [-7.5, 5.2], [-5.3, 7.4], [-9.6, 7.6]].forEach(([lx, lz]) => {
-    box(0.01, 0.6, 0.01, "#111", X(lx), 2.45, lz, g, { cast: false });
-    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.2, 14, 1, true), m("#2a2a2a", { side: THREE.DoubleSide })); shade.position.set(X(lx), 2.1, lz); g.add(shade);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshStandardMaterial({ color: "#fff3d6", emissive: "#ffd89a", emissiveIntensity: 2 })); bulb.position.set(X(lx), 2.03, lz); g.add(bulb);
-  });
-  const cafeLight = new THREE.PointLight("#ffd9a3", 4, 9, 1.6); cafeLight.position.set(X(-8), 2.4, 6.2); g.add(cafeLight);
+  const rugQ = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), kit.photo(m("#4a3a32", { roughness: 1 }), "velour_velvet", 2, 2, { tint: "#8a6a58", normal: 0.4 }));
+  rugQ.rotation.x = -Math.PI / 2; rugQ.position.set(X(-8.4), 0.012, 6.3); g.add(rugQ);
+  const quietA = armchair(-9.45, 6.3, Math.PI / 2, "#4f6b4a"), quietB = armchair(-7.35, 6.3, -Math.PI / 2, "#4f6b4a");
+  const qt = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 20), kit.photo(m("#3a2a20"), "wood_table_001", 1, 1, { normal: 0.4, roughness: 0.4 })); qt.position.set(X(-8.4), 0.52, 6.3); g.add(qt);
+  box(0.05, 0.5, 0.05, "#2a2a2a", X(-8.4), 0.25, 6.3, g);
+  kit.colliders.push({ minX: X(-8.4) - 0.32, maxX: X(-8.4) + 0.32, minZ: 6.3 - 0.32, maxZ: 6.3 + 0.32, id: "roof:qtable" });
+  box(0.04, 1.6, 0.04, "#2a2a2a", X(-10.3), 0.8, 7.4, g);   // floor lamp
+  const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.26, 16, 1, true), new THREE.MeshStandardMaterial({ color: "#f3e2c3", emissive: "#ffcf8a", emissiveIntensity: 0.9, side: THREE.DoubleSide })); lampShade.position.set(X(-10.3), 1.65, 7.4); g.add(lampShade);
+  const qLight = new THREE.PointLight("#ffd49a", 2.2, 5, 1.8); qLight.position.set(X(-10.3), 1.6, 7.4); g.add(qLight);
 
-  // barista counter along the west side, with an espresso machine, matcha bowls and cups
-  const BCX = -11.2, BCZ = 5.3;
-  kit.photo(box(0.75, 1.0, 2.6, "#3a2a20", X(BCX), 0.5, BCZ, g, col("cafecounter")).material, "wood_table_001", 1, 2, { tint: "#8a6a55", normal: 0.5, roughness: 0.5 });
-  kit.photo(box(0.9, 0.05, 2.75, "#e7e2d8", X(BCX), 1.02, BCZ, g).material, "marble_01", 0.5, 1.5, { normal: 0.2, roughness: 0.2 });
-  box(0.45, 0.42, 0.55, "#b9bfc6", X(BCX - 0.12), 1.26, BCZ - 0.7, g, { mat: { metalness: 0.8, roughness: 0.25 } });            // espresso machine
-  box(0.46, 0.05, 0.56, "#2b2b2b", X(BCX - 0.12), 1.49, BCZ - 0.7, g, { mat: { metalness: 0.5 } });
-  const led = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 4), new THREE.MeshBasicMaterial({ color: "#ff3b3b" })); led.position.set(X(BCX + 0.11), 1.36, BCZ - 0.55); g.add(led);
-  [[0.1, -0.05], [0.05, 0.25], [0.12, 0.55]].forEach(([dx, dz], i) => {   // matcha bowls and cups
-    const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), m(i ? "#efe9dd" : "#6b8f4e", { side: THREE.DoubleSide })); bowl.rotation.x = Math.PI; bowl.position.set(X(BCX + dx), 1.11, BCZ + dz); g.add(bowl);
-  });
-  const menu = textPlane(1.4, 0.9, (c, w, h) => {
-    c.fillStyle = "#1b1d1f"; c.fillRect(0, 0, w, h); c.fillStyle = "#f3e2c3"; c.textAlign = "left";
-    c.font = `600 ${h * 0.12}px Georgia, serif`; c.fillText("Menu", w * 0.08, h * 0.18);
-    c.font = `${h * 0.085}px Georgia, serif`;
-    [["Matcha latte", "6.50"], ["Flat white", "5.50"], ["Kopi C", "3.20"], ["Iced lemon tea", "4.00"]].forEach(([n, p], i) => { c.fillText(n, w * 0.08, h * (0.36 + i * 0.15)); c.textAlign = "right"; c.fillText(p, w * 0.92, h * (0.36 + i * 0.15)); c.textAlign = "left"; });
-  }, g, X(-12.5), 1.9, BCZ, Math.PI / 2);
-  void menu;
-  const barista = makeHuman({ body: "female", skin: "#e8b98f", hair: "#2b1d16", hair_style: "bob", suit: "#24362a", trousers: "#1f2937", shirt: "#f5f5f4", tie: null, shoes: "#111" });
-  barista.root.position.set(X(BCX - 0.7), 0, BCZ + 0.2); barista.root.rotation.y = Math.PI / 2; barista.state.mood = "pleasant"; g.add(barista.root);
-  const cafeTable = (lx, lz) => {
-    box(0.08, 0.72, 0.08, "#3f3f46", X(lx), 0.36, lz, g);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 14), m("#fef3c7")); top.position.set(X(lx), 0.74, lz); g.add(top);
-    kit.colliders.push({ minX: X(lx) - 0.45, maxX: X(lx) + 0.45, minZ: lz - 0.45, maxZ: lz + 0.45, id: "roof:table" });
-    [-0.85, 0.85].forEach((dx) => {
-      box(0.42, 0.06, 0.42, "#78350f", X(lx + dx), 0.45, lz, g);
-      box(0.05, 0.5, 0.42, "#78350f", X(lx + dx + Math.sign(dx) * 0.2), 0.7, lz, g);
-      [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(([a, b]) => box(0.03, 0.45, 0.03, "#451a03", X(lx + dx + a), 0.22, lz + b, g, { cast: false }));
-    });
-    [[-0.16, 0.05], [0.16, -0.05]].forEach(([a, b]) => {
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.09, 10), m("#f8fafc")); cup.position.set(X(lx + a), 0.81, lz + b); g.add(cup);
-    });
-  };
-  cafeTable(-7.5, 5.2); cafeTable(-5.3, 7.4); cafeTable(-9.6, 7.6);
-  const cafeSeats = [[-10.45, -Math.PI / 2, -11.0], [-8.75, Math.PI / 2, -8.2]].map(([lx, yaw, sx]) => {
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.5), new THREE.MeshBasicMaterial({ visible: false })); hit.position.set(X(lx), 0.45, 7.6); g.add(hit);
-    return { x: X(lx), z: 7.6, yaw, hit, eye: 1.15, kind: "chair", stand: { x: X(sx), z: 7.6 + 0.6 } };
-  });
-
+  // a standing table by the food, to eat and chat
+  box(0.06, 1.05, 0.06, "#71717a", X(3.6), 0.52, -5.6, g);
+  const ft = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 16), m("#e5e7eb")); ft.position.set(X(3.6), 1.06, -5.6); g.add(ft);
+  kit.colliders.push({ minX: X(3.6) - 0.3, maxX: X(3.6) + 0.3, minZ: -5.9, maxZ: -5.3, id: "roof:ptable" });
 
   // lounge (south-east) with a fire pit
   kit.photo(box(3.2, 0.45, 0.9, "#334155", X(7.5), 0.225, 7.9, g, col("sofa")).material, "velour_velvet", 3, 1, { tint: "#6f84a8", normal: 0.7, roughness: 0.95 });
@@ -280,6 +227,8 @@ export function buildRooftop(kit) {
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.6, 7), new THREE.MeshStandardMaterial({ color: "#fb923c", emissive: "#f97316", emissiveIntensity: 2, transparent: true, opacity: 0.9 }));
   flame.position.set(X(7.5), 0.65, 5.6); g.add(flame);
   const fireLight = new THREE.PointLight("#ff8a3d", 5, 7, 2); fireLight.position.set(X(7.5), 1.1, 5.6); g.add(fireLight);
+  // two more armchairs on the open side of the fire (a bigger lounge you can be invited to)
+  const fireA = armchair(5.75, 4.75, Math.atan2(1.75, 0.85), "#7a4a36"), fireB = armchair(5.75, 6.45, Math.atan2(1.75, -0.85), "#7a4a36");
 
   // Christmas tree (north-east) + extra presents
   christmasTree(kit, g, X(9.2), -6.4, 1.15);
@@ -331,19 +280,19 @@ export function buildRooftop(kit) {
 
 
   return {
-    group: g, bartender, chef, hamChef, barista, cafeDoor, baristaSpot: { x: X(BCX + 0.85), z: BCZ, half: 1.3 }, fireLight, flame,
+    group: g, bartender, chef, hamChef, fireLight, flame,
     spawn: { x: RX, z: 7.9, yaw: 0 },
     carZ: 10.48,                       // centre of the rooftop lift cars (opening faces -z)
-    lifts, stools, seats: [...stools, ...seats, ...cafeSeats],
+    lifts, stools, seats: [...stools, ...seats, quietA, quietB, fireA, fireB],
+    loungeSeats: seats,                // the bar-side sofas (two background guests sit on one of them)
     foodStations: [{ x: FX, z: FZ, half: 1.5, kind: "turkey" }, { x: HX, z: FZ, half: 0.9, kind: "ham" }],
     bin: { x: BX - 0.45, z: 1.3 }, machine: { x: BX - 0.8, z: -0.3, face: rvmFace, draw: rvm }, cleanerHome: { x: X(10.3), z: 2.4 },
-    // where people put drinks down (top surfaces): bar counter, standing tables, café tables
+    // where people put drinks down (top surfaces): bar counter, food counters, low and standing tables
     surfaces: [
       ...[-3.6, -2.4, -1.2, 0, 1.2].map((z) => ({ x: X(-9.95), z, y: 1.15, r: 0.7 })),
       { x: X(1.6), z: -7.2, y: 0.98, r: 1.1 }, { x: X(4.7), z: -7.2, y: 0.98, r: 0.6 }, { x: X(-5.5), z: -4.6, y: 0.38, r: 0.45 },
-      ...[[0.5, -2.2], [-6.4, 2.0], [7.6, -2.6], [2.2, 5.4]].map(([lx, lz]) => ({ x: X(lx), z: lz, y: 1.08, r: 0.3 })),
-      { x: X(-3), z: -3.5, y: 1.08, r: 0.5 }, { x: X(4), z: -1, y: 1.08, r: 0.5 },
-      { x: X(-11.2), z: 5.3, y: 1.05, r: 0.5 }, { x: X(-7.5), z: 5.2, y: 0.765, r: 0.6 }, { x: X(-5.3), z: 7.4, y: 0.765, r: 0.6 }, { x: X(-9.6), z: 7.6, y: 0.765, r: 0.6 },
+      ...[[0.5, -2.2], [2.2, 5.4], [3.6, -5.6]].map(([lx, lz]) => ({ x: X(lx), z: lz, y: 1.08, r: 0.3 })),
+      { x: X(-3), z: -3.5, y: 1.08, r: 0.5 }, { x: X(4), z: -1, y: 1.08, r: 0.5 }, { x: X(-8.4), z: 6.3, y: 0.54, r: 0.3 },
     ],
     // guest groups: one person alone at the bar, a pair at a standing table, three on the lounge sofas
     slots: {
@@ -352,7 +301,14 @@ export function buildRooftop(kit) {
       trio: [{ x: X(6.75), z: 7.72, yaw: Math.PI - 0.35, sitting: true }, { x: X(8.15), z: 7.72, yaw: Math.PI + 0.35, sitting: true },
              { x: X(10.42), z: 5.9, yaw: -Math.PI / 2 - 0.2, sitting: true }],
     },
-    cafe: { npc: { x: X(-8.35), z: 5.2, yaw: Math.PI / 2 }, player: { x: X(-6.65), z: 5.2, yaw: Math.PI / 2 } },
+    // places you can invite the person you're talking to ("shall we sit by the fire?"). npc = where they go (human yaw,
+    // sitting, y); player = where you end up (your yaw, eye height). Seats used here are marked taken while you're there.
+    spots: {
+      fire: { label: "the fire", npc: { x: fireA.x, z: fireA.z, yaw: Math.atan2(1.75, 0.85), sitting: true }, player: { x: fireB.x, z: fireB.z, yaw: fireB.yaw, eye: 1.12 }, seats: [fireA, fireB] },
+      quiet: { label: "the quiet corner", npc: { x: quietB.x, z: quietB.z, yaw: -Math.PI / 2, sitting: true }, player: { x: quietA.x, z: quietA.z, yaw: quietA.yaw, eye: 1.12 }, seats: [quietA, quietB] },
+      bar: { label: "the bar", npc: { x: X(-9.35), z: -2.25, y: 0.3, yaw: -Math.PI / 2 - 0.5, sitting: true }, player: { x: X(-9.35), z: -3.4, yaw: Math.PI / 2 - 0.3, eye: 1.48 }, seats: [stools[0], stools[1]] },
+      food: { label: "the food", npc: { x: X(4.15), z: -5.6, yaw: -Math.PI / 2 }, player: { x: X(3.0), z: -5.6, yaw: -Math.PI / 2, eye: 1.62 }, seats: [] },
+    },
     update(dt, t) {
       skyline.update(t); bay.update(t);
       fireLight.intensity = 4.2 + Math.sin(t * 9) * 0.6 + Math.sin(t * 23) * 0.3;

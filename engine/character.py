@@ -113,8 +113,9 @@ MODES: dict[str, dict] = {
             "- It's a party: replies are usually 1–3 sentences. You can share, react, ask, and move topics naturally.\n"
             "- How long you stay is up to you — your personality and how interesting this person is. When you need to go, say so naturally "
             "(e.g. you need to catch someone, grab a drink, or head off).\n"
-            "- Never suggest a coffee chat yourself. If they ask for one, a stage direction will tell you whether you accept; follow it.\n"
-            "- If you agree to a coffee chat, it happens right now at the rooftop café corner, and the conversation can go deeper."
+            "- Never suggest a coffee chat or moving somewhere yourself. If they ask to meet for coffee another day, or invite you to sit "
+            "down, go to the bar, the food or the fire with them, a stage direction will tell you whether you accept; follow it.\n"
+            "- A coffee chat means meeting up another day (e.g. next week), not now. If you go somewhere with them now, you keep talking there."
         ),
         "first_message": "",
     },

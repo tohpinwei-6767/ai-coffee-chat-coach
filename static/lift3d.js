@@ -47,16 +47,10 @@ let focus = null, focusChar = null;            // who you're talking to (lift pe
 let roofPeople = [], crowd = null;
 let callT = 0, boardT = 0, arriveT = 0, rideT = 0, openT = 0, curFloor = 12, targetFloor = 32;
 let enterAt = 0, hudTimer = null, lastPitchId = null, sayInfo = null, drinkMesh = null, waitress = null, loungeGuests = [], outcome = null;
-let textSpeakUntil = 0, lastUserAt = 0, glanceUntil = 0, cafePending = 0, cafeDone = false, hovered = null;
+let textSpeakUntil = 0, lastUserAt = 0, glanceUntil = 0, invite = null, hovered = null;
 let seat = null, held = null, drinkAnim = null, putCups = [], roofCar = 0, fogAnim = null, liquid = null, actTimer = null;
 let plateMesh = null, food = null, composer = null, intro = null, running = false, lastWDown = 0;
-let cupMesh = null, cupLiquid = null, cafeMenuOpen = false;
-const DRINKS = {
-  matcha: { name: "matcha latte", colour: "#8db35e", line: "One matcha latte, whisked fresh!" },
-  flatwhite: { name: "flat white", colour: "#c8a27a", line: "Flat white, coming right up." },
-  kopi: { name: "kopi C", colour: "#5a3620", line: "Kopi C, nice and strong." },
-  lemontea: { name: "iced lemon tea", colour: "#d6923a", line: "Iced lemon tea, extra ice for you." },
-};
+let cupMesh = null, cupLiquid = null;
 let litter = [], cleaner = null, rover = null, foodSlices = [], machineMsgUntil = 0;
 const music = makeMusic();
 let musicOn = (() => { try { return localStorage.getItem("rapport.music") !== "off"; } catch { return true; } })();
@@ -537,10 +531,11 @@ function buildRoofExtras() {
     { body: "male", skin: "#a8714a", hair: "#120c0a", suit: "#7f1d1d", trousers: "#1f2937", shirt: "#f5f5f4", tie: null },
     { body: "female", skin: "#efc9a4", hair: "#6b3f1d", hair_style: "long", suit: "#0f766e", trousers: "#134e4a", shirt: "#fefce8", tie: null },
   ];
-  // two other guests (not part of the game) chatting quietly at a café table
+  // two other guests (not part of the game) chatting quietly on the sofa by the bar
   loungeGuests = looks.map((lk, i) => {
     const h = makeHuman(lk); h.state.sitting = true;
-    h.root.position.set(RX - 6.15 + i * 1.7, 0, 7.4); h.root.rotation.y = i ? -Math.PI / 2 : Math.PI / 2;
+    const st = roof.loungeSeats[i]; st.taken = true;   // on the bar-side sofa, facing the low table
+    h.root.position.set(st.x, 0, st.z); h.root.rotation.y = 0;
     roof.group.add(h.root); return h;
   });
   loungeGuests.next = 0;
@@ -725,31 +720,6 @@ function nearFood() {
   if (area !== "roof" || held) return null;
   return roof.foodStations.find((f) => { const dx = player.x - f.x, dz = player.z - f.z; return Math.abs(dx) < f.half + 0.3 && dz > 0.4 && dz < 1.9 && Math.cos(player.yaw) > 0.45; }) || null;
 }
-function nearBarista() {
-  if (area !== "roof" || held) return false;
-  const b = roof.baristaSpot, dx = player.x - b.x, dz = player.z - b.z;
-  return dx > -0.4 && dx < 1.2 && Math.abs(dz) < b.half && Math.cos(player.yaw - Math.PI / 2) > 0.45;   // in front of the counter, facing it
-}
-function openCafeMenu() {
-  cafeMenuOpen = true; $("cafeMenu").classList.remove("hidden"); document.exitPointerLock?.();
-  roof.barista.turnToward(Math.atan2(player.x - roof.barista.root.position.x, player.z - roof.barista.root.position.z), 1);
-  document.querySelectorAll("#cafeMenu button").forEach((b) => (b.onclick = () => orderDrink(b.dataset.drink)));
-}
-function closeCafeMenu() { cafeMenuOpen = false; $("cafeMenu")?.classList.add("hidden"); }
-function orderDrink(kind) {
-  const d = DRINKS[kind]; if (!d || held) return closeCafeMenu();
-  closeCafeMenu();
-  const b = roof.barista;
-  b.state.whisk = true; say(b, d.line, "female", 3000);
-  held = { type: "cup", kind, level: 1, drank: false, pending: true };
-  setTimeout(() => {
-    b.state.whisk = false;
-    if (!held || held.type !== "cup") return;
-    held.pending = false; cupLiquid.material.color.set(d.colour); cupLiquid.scale.y = 1;
-    const r = REST.cup; cupMesh.position.set(r[0], r[1], r[2]); cupMesh.rotation.set(0, 0, 0); cupMesh.visible = true;
-    actTip(`Your ${d.name}. E · Drink`);
-  }, 2600);
-}
 function nearWaitress() {
   if (area !== "roof" || held || !waitress) return false;
   const dx = waitress.root.position.x - player.x, dz = waitress.root.position.z - player.z, d = Math.hypot(dx, dz);
@@ -802,7 +772,7 @@ function shatter(c) {
   spill.rotation.x = -Math.PI / 2; spill.position.y = 0.003; spill.scale.set(1, 0.7, 1); g.add(spill);
   crash();
   const now = performance.now();
-  [...roofPeople.map((x) => x.h), waitress, rover, roof.bartender, roof.chef, roof.hamChef, roof.barista, ...loungeGuests].forEach((h) => {
+  [...roofPeople.map((x) => x.h), waitress, rover, roof.bartender, roof.chef, roof.hamChef, ...loungeGuests].forEach((h) => {
     if (h && Math.hypot(h.root.position.x - p.x, h.root.position.z - p.z) < 6) h.state.surpriseUntil = now + 1600 + Math.random() * 600;
   });
   litter.push({ obj: g, x: p.x, z: p.z, floor: true, readyAt: now + 1200 });
@@ -886,8 +856,6 @@ function collides(x, z) {
     }
     if (x < ROOF.minX + PLAYER_R || x > ROOF.maxX - PLAYER_R || z < ROOF.minZ + PLAYER_R) return true;
     for (const p of roofPeople) if (Math.hypot(x - p.h.root.position.x, z - p.h.root.position.z) < 0.5) return true;
-    const cd = roof.cafeDoor;
-    if (Math.abs(z - cd.z) < PLAYER_R + 0.05 && x > cd.x0 - 0.05 && x < cd.x1 + 0.05 && cd.open < 0.75) return true;
     for (const c of colliders) {
       if (!c.id.startsWith("roof:")) continue;
       if (x > c.minX - PLAYER_R && x < c.maxX + PLAYER_R && z > c.minZ - PLAYER_R && z < c.maxZ + PLAYER_R) return true;
@@ -960,7 +928,6 @@ function interact() {
     if (held && !held.pending) return held.drank ? putDown() : drink();
     if (held) return;
     if (nearWaitress()) return takeFromTray();
-    if (state === "roam" && nearBarista()) return openCafeMenu();
     if (nearBar() && (state === "roam" || seat?.kind === "stool")) return getDrink();   // works from a bar stool too
     if (state === "seated") return standUp();
     const st = aimedStool(); if (st) return sitOn(st);
@@ -1143,7 +1110,7 @@ function peopleHere(c) {
 
 function openRoofPanel(guest, introBy = null) {
   state = "roofReady";
-  focus = guest.h; focusChar = guest.c; cafeDone = false; cafePending = 0;
+  focus = guest.h; focusChar = guest.c; invite = null;
   document.exitPointerLock?.();
   const vibe = introBy ? `${introBy.first} has just introduced you, and ${firstName(guest.c)} turns to you. It's your move.`
     : "They stop mid-conversation and turn to you. Nobody will tell you how long they have — read the room.";
@@ -1220,15 +1187,32 @@ function applyLook(dx, dy) {
 function hint(text) { UI.hint.textContent = text; UI.hint.classList.toggle("hidden", !text || phone.open); }
 const tips = (text) => (performance.now() - enterAt < 5000 && !document.pointerLockElement ? text : "");
 
-// ---------------- coffee chat: move to the café corner ----------------
-function goToCafe() {
-  cafeDone = true; seat = null;
-  fade("You head to the café corner together ☕", () => {
-    const c = roof.cafe;
-    focus.root.position.set(c.npc.x, 0, c.npc.z); focus.root.rotation.y = c.npc.yaw;
-    focus.state.sitting = true; focus.state.phoneOut = false; focus.state.walking = false;
-    Object.assign(player, { x: c.player.x, z: c.player.z, yaw: c.player.yaw, pitch: 0, eye: SEATED_EYE });
-  }, 2200);
+// ---------------- invites: "shall we sit by the fire?" ----------------
+// Whether they say yes is decided in code on the server (manager._invite_decision). On a yes you walk there together
+// (route-finding), sit or stand at that spot, and the conversation carries on. Afterwards you stay put; they go back.
+function startInviteWalk() {
+  const sp = roof.spots[invite.place]; if (!sp || !focus) { invite = null; return; }
+  sp.seats.forEach((st) => (st.taken = true));
+  if (seat) { seat = null; }
+  player.eye = EYE;
+  const f = focus; f.state.sitting = false; f.root.position.y = 0; f.state.phoneOut = false;
+  invite.stage = "walk"; invite.sp = sp; invite.ppath = navPath(player.x, player.z, sp.player.x, sp.player.z); invite.pi = 0;
+  actTip(`Heading to ${sp.label} together`);
+}
+function updateInviteWalk(dt) {
+  const sp = invite.sp, f = focus;
+  const fDone = goTo(f, sp.npc.x, sp.npc.z, dt, 1.1);
+  let pDone = invite.pi >= invite.ppath.length;
+  if (!pDone) {   // you walk alongside
+    const [px, pz] = invite.ppath[invite.pi], dx = px - player.x, dz = pz - player.z, d = Math.hypot(dx, dz);
+    if (d < 0.05) invite.pi++; else { const stp = Math.min(d, 1.15 * dt); player.x += (dx / d) * stp; player.z += (dz / d) * stp; player.bob += dt * 9; }
+  }
+  if (fDone && pDone) {
+    f.root.position.set(sp.npc.x, sp.npc.y || 0, sp.npc.z); f.root.rotation.y = sp.npc.yaw; f.state.sitting = !!sp.npc.sitting; f.state.walking = false;
+    Object.assign(player, { x: sp.player.x, z: sp.player.z, yaw: sp.player.yaw, eye: sp.player.eye, pitch: 0 });
+    seat = sp.seats.find((st) => Math.hypot(st.x - sp.player.x, st.z - sp.player.z) < 0.3) || null;
+    invite.stage = "there";
+  }
 }
 
 // ---------------- per-frame update ----------------
@@ -1353,31 +1337,25 @@ function tick() {
       const glass = !busy && held && !held.pending && !drinkAnim;
       const thing = heldName();
       const tray = !busy && !held && nearWaitress();
-      const baristaHere = !busy && !held && state === "roam" && nearBarista();
       const bar = !busy && !held && !tray && nearBar() && (state === "roam" || seat?.kind === "stool");
-      const stool = !busy && !glass && !bar && !tray && !baristaHere && aimedStool();
+      const stool = !busy && !glass && !bar && !tray && aimedStool();
       const carvery = !busy && !held && !stool && !tray && nearFood();
       const machine = !busy && state === "roam" && nearMachine();
       if (machineMsgUntil && performance.now() > machineMsgUntil) setMachineScreen(null);
       hint(hovered ? "E  ·  Back to the lobby" : g ? `E  ·  Talk to ${firstName(g.c)}` : machine && glass ? `E  ·  Recycle the ${thing}` : glass ? (held.drank ? `E  ·  Put the ${thing} down` : thing === "plate" ? "E  ·  Eat" : "E  ·  Drink")
-        : tray ? "E  ·  Take a drink from the tray" : baristaHere ? "E  ·  Order from the barista" : bar ? "E  ·  Get a drink" : stool ? (stool.kind === "stool" ? "E  ·  Sit at the bar" : "E  ·  Sit down") : carvery ? `E  ·  Get some ${carvery.kind}`
+        : tray ? "E  ·  Take a drink from the tray" : bar ? "E  ·  Get a drink" : stool ? (stool.kind === "stool" ? "E  ·  Sit at the bar" : "E  ·  Sit down") : carvery ? `E  ·  Get some ${carvery.kind}`
         : machine ? "♻  Bottle return machine" : state === "seated" ? "E  ·  Stand up" : tips("Walk up to someone to talk · swipe or drag to look"));
     } else if (state === "talking" && S.screen === "live" && !S.ended) {
       const el = Math.floor((Date.now() - S.startedAt) / 1000);
       UI.floor.textContent = `⏱ ${String(Math.floor(el / 60)).padStart(2, "0")}:${String(el % 60).padStart(2, "0")}`;
       UI.floor.classList.remove("hidden");
-      if (cafePending && !cafeDone && now - cafePending > 1400 && !S.aiSpeaking && !window.speechSynthesis?.speaking) goToCafe();
+      if (invite?.stage === "pending" && now - invite.at > 1400 && !S.aiSpeaking && !window.speechSynthesis?.speaking) startInviteWalk();
+      if (invite?.stage === "walk") updateInviteWalk(dt);
       if (intro?.stage === "pending" && now - intro.at > 1400 && !S.aiSpeaking && !window.speechSynthesis?.speaking) startIntroWalk();
     }
     if (state === "introWalk" && intro?.A) updateIntro(dt);
     crowd?.update(dt, { talkingTo: (state === "talking" || state === "roofReady") ? roofPeople.find((p) => p.h === focus) : null, hidden: S.screen !== "lift3d" });
-    roof.bartender.update(dt, t); roof.chef.update(dt, t); roof.hamChef.update(dt, t); roof.barista.update(dt, t);
-    // the café's sliding door opens when you (or someone) walks up to it
-    const cd = roof.cafeDoor;
-    const nearDoor = (x, z) => Math.abs(x - cd.cx) < 1.6 && Math.abs(z - cd.z) < 2.0;
-    cd.target = nearDoor(player.x, player.z) || roofPeople.some((p) => nearDoor(p.h.root.position.x, p.h.root.position.z)) || (cleaner && nearDoor(cleaner.root.position.x, cleaner.root.position.z)) ? 1 : 0;
-    cd.open += Math.sign(cd.target - cd.open) * Math.min(Math.abs(cd.target - cd.open), dt * 1.8);
-    cd.l.position.x = cd.cx - cd.half - cd.open * 0.58; cd.r.position.x = cd.cx + cd.half + cd.open * 0.58;
+    roof.bartender.update(dt, t); roof.chef.update(dt, t); roof.hamChef.update(dt, t);
     for (const p of roofPeople) {
       if (p.returning && goTo(p.h, p.home.x, p.home.z, dt, 1.0)) {   // back to where they were after an introduction
         p.returning = false; p.away = false; p.h.root.position.y = p.home.y || 0; p.h.root.rotation.y = p.home.yaw; p.h.state.sitting = !!p.home.sitting;
@@ -1410,6 +1388,8 @@ function tick() {
       f.state.phoneOut = !engaged && (bored || !talking) && now > glanceUntil;
       f.state.lookAt = (engaged || now < glanceUntil || !f.state.phoneOut) ? eye : null;
       if (talking && engaged) f.turnToward(Math.atan2(player.x - f.root.position.x, player.z - f.root.position.z) * 0.6 + -0.35 * 0.4, dt);
+    } else if (invite?.stage === "walk") {
+      f.state.speaking = speaking; f.state.lookAt = null;   // walking over together (route-finding moves them)
     } else if (f.leaving) {
       f.state.sitting = false; f.state.speaking = false; f.state.lookAt = null; f.state.phoneOut = true; f.root.position.y = 0;
       goTo(f, RX - 8.6, -4.6, dt, 1.2);  // heads off to the bar
@@ -1490,7 +1470,7 @@ function reset() {
   look.yaw = look.pitch = 0; focus = null; focusChar = null; outcome = null;
   UI.panel.classList.add("hidden"); UI.floor.classList.add("hidden"); UI.choice.classList.add("hidden"); UI.toast.classList.add("hidden");
   roof.lifts.forEach((l) => { l.doors.open = l.doors.target = 0; });
-  seat = null; held = null; drinkAnim = null; intro = null; if (drinkMesh) { drinkMesh.visible = false; plateMesh.visible = false; cupMesh.visible = false; } closeCafeMenu();
+  seat = null; held = null; drinkAnim = null; intro = null; if (drinkMesh) { drinkMesh.visible = false; plateMesh.visible = false; cupMesh.visible = false; }
   putCups.forEach((c) => c.cup.removeFromParent()); putCups = [];
   litter.forEach((l) => l.obj.removeFromParent()); litter = [];
   if (cleaner) { cleaner.mode = "home"; cleaner.task = null; cleaner.state.sweep = false; }
@@ -1507,9 +1487,10 @@ function backToRoof() {
     focus.state.sitting = !!p?.home.sitting;
     if (p) { focus.root.position.set(p.home.x, p.home.y || 0, p.home.z); focus.root.rotation.y = p.home.yaw; }
   }
+  if (invite?.sp) invite.sp.seats.forEach((st) => { if (st !== seat) st.taken = false; });   // they head back; their seat frees up
   if (seat) Object.assign(player, { x: seat.x, z: seat.z, eye: seat.eye || 1.48 });
-  else if (player.eye < EYE) { player.eye = EYE; player.x = roof.cafe.player.x + 0.6; }
-  focus = null; focusChar = null; cafeDone = false; cafePending = 0;
+  else player.eye = EYE;
+  focus = null; focusChar = null; invite = null;
   state = seat ? "seated" : "roam"; UI.panel.classList.add("hidden"); UI.floor.classList.add("hidden");
 }
 
@@ -1519,11 +1500,6 @@ function onKey(e, down) {
   if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
   if (down) keys.add(e.code); else keys.delete(e.code);
   if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
-  if (cafeMenuOpen && down) {
-    const k = { Digit1: "matcha", Digit2: "flatwhite", Digit3: "kopi", Digit4: "lemontea" }[e.code];
-    if (k) { orderDrink(k); return; }
-    if (e.code === "Escape" || e.code === "KeyE") { closeCafeMenu(); return; }
-  }
   if (down && e.code === "KeyE") interact();
   // double-tap W to run; let go of W and you're back to walking
   if (e.code === "KeyW" || e.code === "ArrowUp") {
@@ -1687,7 +1663,8 @@ window.Lift3D = {
     else if (S.channel === "text" && !document.getElementById("readAloud")?.checked) textSpeakUntil = performance.now() + Math.min(9000, 700 + text.split(/\s+/).length * 330);
   },
   onUserSpeech() { lastUserAt = performance.now(); },
-  onCoffeeAccepted() { if (area === "roof" && !cafeDone && !cafePending) cafePending = performance.now(); },
+  onCoffeeAccepted() { actTip("☕ Coffee next week: they said yes!", 4000); },
+  onInviteAccepted(place) { if (area === "roof" && state === "talking" && !invite && roof.spots[place]) invite = { place, at: performance.now(), stage: "pending" }; },
   onIntroAccepted(to) { if (area === "roof" && !intro && state === "talking") intro = { to, at: performance.now(), stage: "pending" }; },
   onLeave() { if (area === "roof" && focus) focus.leaving = true; },
   // test helpers (used for automated checks; harmless in normal use)

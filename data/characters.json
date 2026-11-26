@@ -1,5 +1,5 @@
 {
-  "_note": "Fictional demo characters. People and companies are invented. Edit freely: profile = the ONLY facts the AI may state. personality = friendly | busy | curious | formal | difficult. spot = position in the event world (pixels). voice_hint is used to pick an ElevenLabs voice on the day. look = 3D appearance (body: male|female, hair_style: short|bob|bun|long, colours as hex; tie optional). profile.hobbies = interests outside work (shown on the in-game phone; the AI may talk about them). ambient_lines = things they say to other guests at the rooftop party (overheard by the player; the AI knows it said them). connections = other guests this person knows (id + how they know each other); used for introductions at the rooftop party, and the only facts the AI may state about them.",
+  "_note": "Fictional demo characters. People and companies are invented. Edit freely: profile = the ONLY facts the AI may state. personality = friendly | busy | curious | formal | difficult. spot = position in the event world (pixels). voice_hint is used to pick an ElevenLabs voice on the day. look = 3D appearance (body: male|female, bottom: trousers|skirt (optional), hair_style: short|bob|bun|long, colours as hex; tie optional). profile.hobbies = interests outside work (shown on the in-game phone; the AI may talk about them). ambient_lines = things they say to other guests at the rooftop party (overheard by the player; the AI knows it said them). connections = other guests this person knows (id + how they know each other); used for introductions at the rooftop party, and the only facts the AI may state about them.",
   "event": {
     "name": "Skyline Networking Night",
     "tagline": "Finance, tech & climate professionals — rooftop reception"
@@ -214,7 +214,9 @@
         "trousers": "#111827",
         "shirt": "#fde2e4",
         "tie": null,
-        "shoes": "#111111"
+        "shoes": "#111111",
+        "bottom": "skirt",
+        "legs": "#a8714a"
       },
       "ambient_lines": [
         "Every client wants their strategy deck before the twenty-fifth.",
@@ -363,7 +365,9 @@
         "trousers": "#1e1b4b",
         "shirt": "#f5f5f4",
         "tie": null,
-        "shoes": "#1e1b4b"
+        "shoes": "#1e1b4b",
+        "bottom": "skirt",
+        "legs": "#efc9a4"
       },
       "ambient_lines": [
         "The new disclosure rules are all anyone in my team talks about.",

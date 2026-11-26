@@ -46,9 +46,13 @@ export function makeHuman(lookIn = {}) {
   // Smooth, rounded shapes (capsules, a lathed torso) and softer materials so people match the realistic setting.
   const darker = (c, k = 0.75) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
   const cap = (r, len) => new THREE.CapsuleGeometry(r, Math.max(0.001, len), 6, 16);
+  const limb = (r0, r1, len) => new THREE.CylinderGeometry(r0, r1, len, 18);   // tapered, like a real arm or leg
+  const skirt = look.bottom === "skirt";
   fabric(look.suit); fabric(look.trousers);
   const hips = new THREE.Group(); hips.position.y = 0.98; root.add(hips);
-  const pelvis = mesh(cap(0.1, female ? 0.13 : 0.15), look.trousers, hips, { y: -0.01, sz: 0.72 }); pelvis.rotation.z = Math.PI / 2;
+  mesh(new THREE.CylinderGeometry(female ? 0.14 : 0.15, female ? 0.165 : 0.155, 0.2, 24), look.trousers, hips, { y: -0.02, sz: 0.66 });   // pelvis
+  mesh(new THREE.CylinderGeometry(female ? 0.142 : 0.152, female ? 0.142 : 0.152, 0.03, 24), darker(look.shoes, 1), hips, { y: 0.075, sz: 0.67 });   // belt
+  if (skirt) mesh(new THREE.CylinderGeometry(0.15, 0.215, 0.5, 26, 1, true), look.trousers, hips, { y: -0.2, sz: 0.72, opts: { side: THREE.DoubleSide } });
 
   const torso = new THREE.Group(); torso.position.y = 0.07; hips.add(torso);
   // jacket: a lathed profile (waist, chest, shoulders) squashed front-to-back
@@ -100,26 +104,41 @@ export function makeHuman(lookIn = {}) {
 
   const arm = (side) => {
     const shoulder = new THREE.Group(); shoulder.position.set(0.205 * side * (female ? 0.92 : 1), 0.43, 0); torso.add(shoulder);
-    mesh(new THREE.SphereGeometry(0.062, 18, 14), look.suit, shoulder, { y: -0.01, sx: 1.05, sz: 0.95 });   // rounded shoulder
-    mesh(cap(0.05, 0.2), look.suit, shoulder, { y: -0.15 });
+    mesh(new THREE.SphereGeometry(0.056, 18, 14), look.suit, shoulder, { y: -0.005, sx: 1.05, sz: 0.92 });   // shoulder (inside the sleeve)
+    mesh(limb(0.053, 0.044, 0.3), look.suit, shoulder, { y: -0.15 });
     const elbow = new THREE.Group(); elbow.position.y = -0.3; shoulder.add(elbow);
-    mesh(cap(0.044, 0.18), look.suit, elbow, { y: -0.13 });
-    mesh(new THREE.CylinderGeometry(0.039, 0.039, 0.025, 16), look.shirt, elbow, { y: -0.262 });
+    mesh(new THREE.SphereGeometry(0.044, 14, 10), look.suit, elbow);
+    mesh(limb(0.044, 0.037, 0.26), look.suit, elbow, { y: -0.13 });
+    mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.022, 16), look.shirt, elbow, { y: -0.262 });   // shirt cuff
     const hand = new THREE.Group(); hand.position.y = -0.3; elbow.add(hand);
-    mesh(cap(0.03, 0.045), look.skin, hand, { y: -0.012, sx: 1.25, sz: 0.62 });
-    mesh(cap(0.011, 0.025), look.skin, hand, { x: -side * 0.03, y: 0.0, z: 0.012 }).rotation.z = side * 0.6;   // thumb
+    mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.03, 12), look.skin, hand, { y: 0.02 });      // wrist
+    mesh(new THREE.BoxGeometry(0.068, 0.075, 0.026), look.skin, hand, { y: -0.025 });            // palm
+    for (let k = 0; k < 4; k++) mesh(new THREE.CylinderGeometry(0.0085, 0.0075, 0.065 - Math.abs(k - 1.5) * 0.008, 8), look.skin, hand, { x: -0.024 + k * 0.016, y: -0.094, z: 0.002 });   // fingers
+    const thumb = mesh(new THREE.CylinderGeometry(0.009, 0.008, 0.05, 8), look.skin, hand, { x: side * -0.038, y: -0.025, z: 0.012 }); thumb.rotation.z = side * -0.55;
     return { shoulder, elbow, hand };
   };
   const L = arm(1), R = arm(-1);
 
   const leg = (side) => {
     const hip = new THREE.Group(); hip.position.set(0.088 * side, -0.05, 0); hips.add(hip);
-    mesh(cap(0.074, 0.31), look.trousers, hip, { y: -0.23 });
+    const legCol = skirt ? (look.legs || look.skin) : look.trousers;   // bare legs / tights under a skirt
+    mesh(limb(0.074, 0.058, 0.46), legCol, hip, { y: -0.23 });
     const knee = new THREE.Group(); knee.position.y = -0.46; hip.add(knee);
-    mesh(cap(0.057, 0.32), look.trousers, knee, { y: -0.21 });
-    const shoe = mesh(cap(0.046, 0.15), look.shoes, knee, { y: -0.448, z: 0.05, sx: 1.05, sy: 1, sz: 0.62, opts: { roughness: 0.35, metalness: 0.1 } });
-    shoe.rotation.x = Math.PI / 2;
-    mesh(new THREE.BoxGeometry(0.09, 0.012, 0.25), darker(look.shoes, 0.6), knee, { y: -0.475, z: 0.05 });
+    mesh(new THREE.SphereGeometry(0.058, 14, 10), legCol, knee);
+    mesh(limb(0.058, skirt ? 0.036 : 0.05, 0.42), legCol, knee, { y: -0.21 });
+    if (!skirt) mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.03, 16), darker(look.trousers, 0.9), knee, { y: -0.41 });   // trouser hem
+    // a proper shoe: upper, rounded toe, heel and sole (a slim heeled shoe with a skirt)
+    const shoe = new THREE.Group(); shoe.position.set(0, -0.43, 0.035); knee.add(shoe);
+    const sm = { opts: { roughness: 0.35, metalness: 0.05 } };
+    if (skirt) {
+      mesh(new THREE.BoxGeometry(0.07, 0.04, 0.17), look.shoes, shoe, { y: -0.005, z: 0.03, ...sm });
+      mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.04, 14, 1, false, 0, Math.PI), look.shoes, shoe, { y: -0.005, z: 0.115, ...sm }).rotation.set(0, -Math.PI / 2, 0);
+      mesh(new THREE.BoxGeometry(0.022, 0.05, 0.022), look.shoes, shoe, { y: -0.025, z: -0.04, ...sm });   // heel
+    } else {
+      mesh(new THREE.BoxGeometry(0.09, 0.06, 0.2), look.shoes, shoe, { y: 0, z: 0.025, ...sm });
+      const toe = mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 16, 1, false, 0, Math.PI), look.shoes, shoe, { y: 0, z: 0.125, ...sm }); toe.rotation.set(Math.PI / 2, Math.PI / 2, 0); toe.scale.set(1, 1, 0.66);
+      mesh(new THREE.BoxGeometry(0.092, 0.012, 0.27), darker(look.shoes, 0.55), shoe, { y: -0.034, z: 0.04 });   // sole
+    }
     return { hip, knee };
   };
   const LL = leg(1), RL = leg(-1);
