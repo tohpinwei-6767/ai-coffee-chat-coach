@@ -95,7 +95,10 @@ def route(method: str, path: str, body: dict) -> dict:
             "minutes": character.MODES[s.mode]["minutes"], "first_message": s.first_message,
         }
         if channel == "voice":
-            out["voice"] = voice.conversation_token()
+            agent_id = config.agent_for(s.personality)
+            out["voice"] = voice.conversation_token(agent_id)
+            out["voice_agent"] = "personality" if config.ELEVENLABS_AGENT_IDS.get(s.personality) else "shared"
+            s.el_agent_id = agent_id
             # An empty firstMessage makes the ElevenLabs agent wait for the user to speak first (used by the lift).
             overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "firstMessage": s.first_message, "language": "en"}}
             if body.get("voice_id"):

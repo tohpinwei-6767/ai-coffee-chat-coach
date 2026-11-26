@@ -39,9 +39,12 @@ def _request(method: str, path: str, body: dict | None = None, timeout: int = 20
         raise VoiceError(f"Could not reach ElevenLabs: {e.reason}") from e
 
 
-def conversation_token() -> dict:
+def conversation_token(agent_id: str | None = None) -> dict:
     """Short-lived token for a WebRTC session (preferred: best audio + echo handling)."""
-    q = urllib.parse.urlencode({"agent_id": config.ELEVENLABS_AGENT_ID})
+    agent_id = agent_id or config.agent_for("friendly")
+    if not agent_id:
+        raise VoiceError("No ElevenLabs agent yet. Run setup_agent.py or setup_agents.py first.")
+    q = urllib.parse.urlencode({"agent_id": agent_id})
     try:
         token = _request("GET", f"/v1/convai/conversation/token?{q}")["token"]
         return {"conversationToken": token, "connectionType": "webrtc"}
@@ -64,13 +67,40 @@ def list_voices() -> list[dict]:
     return out
 
 
-def agent_config(voice_id: str | None = None) -> dict:
-    """The agent we create once. Per-session prompt/voice are sent as overrides."""
-    tts = {"model_id": "eleven_v4_turbo"}
+# Longest conversation we allow (a coffee chat is 15 min; ElevenLabs' default cap is 600 s, i.e. 10 min).
+MAX_DURATION_S = 20 * 60
+
+# Turn-taking per personality (docs: /docs/eleven-agents/customization/conversation-flow).
+# These can't be changed per session (not in the overrides list), so setup_agents.py creates one agent per personality.
+#   turn_eagerness: patient | normal | eager   (eager = jumps in quickly, i.e. cuts you off sooner)
+#   turn_timeout:   seconds of silence before the agent takes its turn
+#   soft_timeout:   a short filler said while the reply is still being generated (timeout_seconds -1 = off)
+TURN_PROFILES: dict[str, dict] = {
+    "friendly":  {"turn_eagerness": "patient", "turn_timeout": 12, "soft_timeout": (3.0, "Mm, yeah…")},
+    "busy":      {"turn_eagerness": "eager",   "turn_timeout": 5,  "soft_timeout": (2.0, "Mm.")},
+    "curious":   {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": (2.5, "Ooh, hm…")},
+    "formal":    {"turn_eagerness": "patient", "turn_timeout": 10, "soft_timeout": None},
+    "difficult": {"turn_eagerness": "eager",   "turn_timeout": 6,  "soft_timeout": (2.5, "Hm.")},
+}
+SHARED_TURN = {"turn_eagerness": "normal", "turn_timeout": 10, "soft_timeout": None}
+
+
+def _turn_config(personality: str | None) -> dict:
+    prof = TURN_PROFILES.get(personality or "", SHARED_TURN)
+    turn = {"turn_timeout": prof["turn_timeout"], "turn_eagerness": prof["turn_eagerness"]}
+    if prof["soft_timeout"]:
+        secs, msg = prof["soft_timeout"]
+        turn["soft_timeout_config"] = {"timeout_seconds": secs, "message": msg, "use_llm_generated_message": False}
+    return turn
+
+
+def agent_config(voice_id: str | None = None, personality: str | None = None) -> dict:
+    """An agent we create once. Per-session prompt/voice are sent as overrides; turn-taking is per agent."""
+    tts = {"model_id": "eleven_v4_turbo"}   # Eleven v4 Turbo = expressive mode on (audio tags like [laughs] are performed)
     if voice_id:
         tts["voice_id"] = voice_id
     return {
-        "name": "Rapport – networking character",
+        "name": "Rapport – networking character" + (f" ({personality})" if personality else ""),
         "conversation_config": {
             "agent": {
                 "first_message": "Hi there.",
@@ -81,7 +111,8 @@ def agent_config(voice_id: str | None = None) -> dict:
                 },
             },
             "tts": tts,
-            "turn": {"turn_timeout": 10, "turn_eagerness": "normal"},
+            "turn": _turn_config(personality),
+            "conversation": {"max_duration_seconds": MAX_DURATION_S},
         },
         "platform_settings": {
             "overrides": {
@@ -94,5 +125,9 @@ def agent_config(voice_id: str | None = None) -> dict:
     }
 
 
-def create_agent(voice_id: str | None = None) -> str:
-    return _request("POST", "/v1/convai/agents/create", agent_config(voice_id), timeout=60)["agent_id"]
+def create_agent(voice_id: str | None = None, personality: str | None = None) -> str:
+    return _request("POST", "/v1/convai/agents/create", agent_config(voice_id, personality), timeout=60)["agent_id"]
+
+
+def get_agent(agent_id: str) -> dict:
+    return _request("GET", f"/v1/convai/agents/{urllib.parse.quote(agent_id)}")

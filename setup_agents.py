@@ -1,0 +1,46 @@
+"""One-time setup: creates ONE ElevenLabs agent PER PERSONALITY and saves their IDs to .env.
+
+Each agent has its own turn-taking (see engine/voice.py TURN_PROFILES): the busy and difficult
+characters jump in quickly ("eager"), the friendly one waits patiently, and some say a short
+filler ("Mm.") while they think. Prompt, first line and voice are still sent per conversation.
+Creating agents uses no conversation minutes.
+
+Run:  .venv/bin/python setup_agents.py              (skips personalities that already have an agent)
+      .venv/bin/python setup_agents.py --force      (recreates all five)
+      .venv/bin/python setup_agents.py busy friendly (only these)
+"""
+import sys
+
+from engine import config, voice
+
+if not config.ELEVENLABS_API_KEY:
+    sys.exit("ELEVENLABS_API_KEY is missing. Add it to the .env file first (see README.md).")
+
+force = "--force" in sys.argv
+wanted = [a for a in sys.argv[1:] if not a.startswith("--")] or list(config.PERSONALITY_KEYS)
+bad = [w for w in wanted if w not in config.PERSONALITY_KEYS]
+if bad:
+    sys.exit(f"Unknown personality: {', '.join(bad)}. Choose from: {', '.join(config.PERSONALITY_KEYS)}")
+
+created, failed = [], []
+for p in wanted:
+    key = f"ELEVENLABS_AGENT_ID_{p.upper()}"
+    if config.ELEVENLABS_AGENT_IDS.get(p) and not force:
+        print(f"  {p:9} already has an agent: {config.ELEVENLABS_AGENT_IDS[p]} (use --force to recreate)")
+        continue
+    prof = voice.TURN_PROFILES[p]
+    try:
+        agent_id = voice.create_agent(personality=p)
+    except voice.VoiceError as e:
+        print(f"  {p:9} FAILED: {e}")
+        failed.append(p)
+        continue
+    config.save_env_value(key, agent_id)
+    created.append(p)
+    print(f"  {p:9} created {agent_id}  (eagerness={prof['turn_eagerness']}, timeout={prof['turn_timeout']}s, "
+          f"filler={prof['soft_timeout'][1] if prof['soft_timeout'] else 'off'})")
+
+print(f"\nDone: {len(created)} created, {len(failed)} failed. IDs are saved in .env.")
+if created:
+    print("Restart the app so it picks up the new agents.")
+sys.exit(1 if failed else 0)
