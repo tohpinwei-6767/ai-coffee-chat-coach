@@ -19,7 +19,10 @@ from . import assessment, config, voice
 # A short instant clone drifts least with high similarity and a steady delivery; the expressive settings the coach
 # voice uses make it wander. Override the model with OWN_VOICE_MODEL in .env if a newer one sounds closer.
 TTS = {"model_id": config._env("OWN_VOICE_MODEL", "eleven_v4_turbo"),
-       "voice_settings": {"stability": 0.7, "similarity_boost": 0.9, "style": 0.0, "use_speaker_boost": True}}
+       "voice_settings": {"stability": 0.7, "similarity_boost": 0.95, "style": 0.0, "use_speaker_boost": True}}
+# The newer models pull a short clone towards a generic Western accent; this audio tag in front of the text keeps the
+# presenter's own accent (tested: the clone sounded "ang moh" without it). Change with OWN_VOICE_TAG in .env.
+ACCENT_TAG = config._env("OWN_VOICE_TAG", "[Singaporean accent]")
 
 AUDIO_DIR = assessment.REPORTS_DIR / "audio"
 _PLACEHOLDER = re.compile(r"\s*\[[^\]]*\]")   # "[what the model valued]" is the student's to fill; spoken as a pause
@@ -45,7 +48,8 @@ def line_for(report: dict, turn: int) -> str:
 
 
 def spoken_text(line: str) -> str:
-    return _PLACEHOLDER.sub(" …", line).strip()
+    text = _PLACEHOLDER.sub(" …", line).strip()
+    return f"{ACCENT_TAG} {text}".strip()
 
 
 def synthesize(text: str, vid: str) -> bytes:
