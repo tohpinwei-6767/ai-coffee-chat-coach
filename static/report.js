@@ -142,12 +142,12 @@ window.Report = (() => {
     .report .better-me .bm-k { font-size: 12px; font-weight: 700; color: var(--panel-mute); text-transform: uppercase; letter-spacing: .04em; margin-top: 8px; } .report .better-me .bm-k:first-child { margin-top: 0; }
     .report .better-me .bm-orig { font-size: 14px; line-height: 1.5; color: var(--panel-mute); }
     .report .better-me .bm-new { font-size: 17px; line-height: 1.5; color: var(--panel-ink); }
-    .report .better-me .hear-big { margin-top: 12px; height: 40px; padding: 0 18px; font-size: 14px; align-self: flex-start; background: #2fbf8f; border-color: #2fbf8f; color: #16130f; }
-    .report .better-me .hear-big:hover { background: #3fd0a0; }
+    .report .panel .better-me .hear-big { margin-top: 12px; height: 40px; padding: 0 18px; font-size: 14px; align-self: flex-start; background: #2fbf8f; border-color: #2fbf8f; color: #16130f; }
+    .report .panel .better-me .hear-big:hover { background: #3fd0a0; }
     .report .el-list { list-style: none; padding: 0; margin: 0; } .report .el-list li { padding: 8px 0; border-top: 1px solid var(--rule); font-size: 15px; display: flex; gap: 10px; align-items: baseline; }
     .report .el-list li .mark { width: 20px; flex-shrink: 0; font-weight: 700; } .report .el-list li.ok .mark { color: var(--green); } .report .el-list li.bad .mark { color: #b5462c; } .report .el-list li.na .mark { color: var(--mute); }
     .report .el-list li .why { color: var(--mute); font-size: 14px; }
-    .report .coach-read { margin-top: 10px; } .report .coach-read summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 14px; list-style: none; } .report .coach-read summary::-webkit-details-marker { display: none; }
+    .report .coach-read { margin: 12px 0 8px; } .report .coach-read summary { cursor: pointer; color: var(--green); font-weight: 600; font-size: 14px; list-style: none; } .report .coach-read summary::-webkit-details-marker { display: none; }
     .report .coach-read p { margin: 10px 0 0; font-size: 15px; line-height: 1.55; color: var(--ink); }
     .report .hear { font: inherit; font-size: 14px; font-weight: 600; margin-top: 8px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--green); background: transparent; color: var(--green); cursor: pointer; width: fit-content; }
     .report .hear:hover { background: rgba(29, 107, 69, .08); } .report .hear:disabled { opacity: .6; cursor: default; }
