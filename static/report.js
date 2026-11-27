@@ -168,7 +168,8 @@ window.Report = (() => {
   function ensureCss() {
     if (document.getElementById("reportCss")) return;
     const s = document.createElement("style"); s.id = "reportCss"; s.textContent = REPORT_CSS; document.head.appendChild(s);
-  }
+  }  ensureCss();   // at load, not at first render: the sheet also themes Home, Reports and Custom practice
+
 
   const turnBtn = (t) => (t == null ? "" : `<button class="turn-link" data-turn="${t}">turn ${t}</button>`);
   const SPEAKER_TAG = /<([A-Za-z][\w' -]{0,30})>([\s\S]*?)<\/\1>/g;
