@@ -21,8 +21,15 @@ const api = async (path, body) => {
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // ElevenLabs expressive audio tags (must match character.EXPRESSIVE_TAGS): performed by the voice, shown as labels in captions.
 const TAG_RE = /\[(laughs|sighs|whispers|slow|excited|happy|shocked|angry|neutral|awkward)\]\s*/gi;   // + the 3D face emotion tags
-const stripTags = (s) => String(s ?? "").replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
-const tagHtml = (s) => esc(s).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
+// 3D group chats: "<Sarah>Hi.</Sarah><Priya>Hello.</Priya>" (character.SPEAKER_RE, lift3d.js splitSpeakers) -> "Sarah: Hi. Priya: Hello."
+// Only lines that ARE group lines (start with a speaker tag, or contain a closed pair) are touched, so "<Enter>" or "I <3" stay.
+const SPEAKER_PAIR = /<([A-Z][\w ]{0,30})>([\s\S]*?)<\/\1>/g;
+const isGroupLine = (s) => /^\s*<[A-Z][\w ]{0,30}>/.test(s) || new RegExp(SPEAKER_PAIR.source).test(s)
+  || [...s.matchAll(/<\/?([A-Z][\w ]{0,30})>/g)].some((m) => (S.characters || []).some((c) => (c.profile?.preferred_name || c.profile?.full_name?.split(" ")[0]) === m[1]));   // cut mid-line: "Oh yes. <Priya>Well I"
+const speakerText = (s) => { s = String(s ?? ""); return !isGroupLine(s) ? s
+  : s.replace(SPEAKER_PAIR, " $1: $2 ").replace(/<\/?[A-Z][\w ]{0,30}>/g, " ").replace(/\s{2,}/g, " ").trim(); };
+const stripTags = (s) => speakerText(s).replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
+const tagHtml = (s) => esc(speakerText(s)).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
 const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 const S = {
@@ -126,6 +133,7 @@ const lines = (s) => (s || "").split("\n").map((x) => x.trim()).filter(Boolean);
 function readProfile() {
   const split3 = (l) => l.split("|").map((x) => x.trim());
   return {
+    ...(window.ProfilePrep?.extras() || {}),   // fields the form doesn't show (About, skills, prep questions): profile_prep.js
     full_name: $("f_name").value.trim(), current_title: $("f_title").value.trim(), current_company: $("f_company").value.trim(),
     previous_roles: lines($("f_prev").value).map((l) => { const [title = "", company = "", dates = ""] = split3(l); return { title, company, dates }; }),
     education: lines($("f_edu").value).map((l) => { const [degree = "", institution = "", years = ""] = split3(l); return { degree, institution, years }; }),
@@ -137,7 +145,9 @@ function fillProfile(p) {
   $("f_prev").value = (p.previous_roles || []).map((r) => [r.title, r.company, r.dates].join(" | ")).join("\n");
   $("f_edu").value = (p.education || []).map((e) => [e.degree, e.institution, e.years].join(" | ")).join("\n");
   $("f_high").value = (p.highlights || []).join("\n");
+  window.ProfilePrep?.show(p);
 }
+document.head.appendChild(Object.assign(document.createElement("script"), { src: "/profile_prep.js" }));   // prep card (Germaine)
 function saveProfile(p) { try { localStorage.setItem("rapport.profile", JSON.stringify(p)); } catch {} }
 function restoreProfile() { try { const p = JSON.parse(localStorage.getItem("rapport.profile") || "null"); if (p) fillProfile(p); } catch {} }
 
@@ -187,7 +197,11 @@ function voiceFor(character, index) {
   const g = (character.voice_hint.gender || "").toLowerCase();
   const pool = S.voices.filter((v) => (v.gender || "").toLowerCase() === g);
   const list = pool.length ? pool : S.voices;
-  return list[index % list.length].voice_id;
+  // nth character of this gender (not the overall index), so people in one group don't share a voice.
+  // Must match engine/voice.py character_voices() (group-chat multi-voice).
+  const same = (S.characters || []).filter((c) => c?.voice_hint && (c.voice_hint.gender || "").toLowerCase() === g);
+  const n = same.indexOf(character);
+  return list[(n >= 0 ? n : index) % list.length].voice_id;
 }
 
 // ---------------- starting a session (used by custom practice AND the world) ----------------
@@ -200,7 +214,7 @@ async function startConversation({ profile, personality, mode, channel, voice_id
   Object.assign(S, {
     session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
     ended: false, lastCoffee: null, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
-    aiSpeaking: false, userSpeaking: false, muted: false,
+    aiSpeaking: false, userSpeaking: false, muted: false, cue: "",
     inWorld,   // 3D walk-up chat: stay in the 3D world (subtitles only), no conversation screen
   });
   enterLive(profile);
@@ -256,7 +270,7 @@ async function startVoice(res) {
     onVadScore: ({ vadScore }) => onVad(vadScore),
     onInterruption: () => {
       // ElevenLabs has already cut the AI's audio. Record it and show it.
-      logEvent("user_interrupted_ai", "user");
+      reportInterruption();
       flashInterrupt();
       S.aiSpeaking = false; setOrb("user");
     },
@@ -305,6 +319,41 @@ function saveConversationId(tries = 0, fromEvent = null) {
   if (!cid) { if (tries < 10 && !S.ended) setTimeout(() => saveConversationId(tries + 1), 500); return; }
   S.elConversationId = cid;
   api(`/api/session/${S.session.session_id}/meta`, { el_conversation_id: cid }).catch(() => {});
+}
+
+/** Each interruption costs the character's interest; after a personality-dependent number they get irritated, check out,
+ * then leave
+ * (engine/manager.py on_interruption). The server answers with the new interest and, at a step, a stage direction. */
+async function reportInterruption() {
+  if (!S.session || S.demo) return;
+  const id = S.session.session_id;
+  try {
+    const r = await api(`/api/session/${id}/event`, { type: "user_interrupted_ai", speaker: "user", t_ms: t() });
+    if (S.ended || S.session?.session_id !== id || !r.counted) return;
+    if (r.interest != null) { S.interest = r.interest; setInterest(r.interest); }
+    if (r.stage_direction) { S.conv?.sendContextualUpdate(r.stage_direction); updateDirector(null, r.stage_direction); }
+    if (r.cue) {
+      S.cue = r.cue; setStatus(r.cue);   // stays on the status line (text replies don't clear it)
+      window.Lift3D?.onCue?.(r.cue);     // optional hook: 3D walk-up chats have no conversation screen, so the game can show it
+    }
+    if (r.leave) leaveAfterReply();
+  } catch {}
+}
+/** Voice: the exit line comes in their next reply, so wait for it to start (up to 12 s) before they leave. */
+async function leaveAfterReply() {
+  if (S.channel === "voice") {
+    const t0 = Date.now();
+    while (!S.aiSpeaking && !S.ended && Date.now() - t0 < 12000) await new Promise((r) => setTimeout(r, 250));
+  }
+  theyLeave("interrupted");
+}
+
+// Dev only (?dev=1 in the URL): a button that fakes one interruption, to test every interrupt-disengage stage quickly.
+if (new URLSearchParams(location.search).has("dev")) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "chip"; b.id = "devInterrupt"; b.textContent = "⚡ Simulate interruption (dev)";
+  b.onclick = () => { if (S.session && !S.ended) { reportInterruption(); flashInterrupt(); } };
+  ($("chipInterrupt")?.parentElement || document.body).appendChild(b);
 }
 
 function flashInterrupt() {
@@ -366,18 +415,19 @@ function startText(res) {
     e.preventDefault();
     const text = $("textInput").value.trim();
     if (!text || S.ended) return;
-    interruptSpeech();   // typing while they talk = interrupting them
+    // typing while they talk = interrupting them; so is sending within 1.5 s of them finishing (talking over the end of their sentence)
+    if (!interruptSpeech() && READ.endedAt && Date.now() - READ.endedAt < 1500) { READ.endedAt = 0; reportInterruption(); flashInterrupt(); }
     $("textInput").value = ""; addCaption("user", text); setOrb("thinking"); setStatus("…");
     try {
       const r = await api(`/api/session/${S.session.session_id}/text`, { text });
-      addCaption("ai", r.reply); updateDirector(r.state, r.stage_direction); setOrb("listening"); setStatus("");
+      addCaption("ai", r.reply); updateDirector(r.state, r.stage_direction); setOrb("listening"); setStatus(S.cue || "");
       speakReply(r.reply);
     } catch (err) { setStatus(err.message); setOrb("listening"); }
   };
 }
 
 // ---------------- read replies aloud in text mode (free, built-in browser voices) ----------------
-const READ = { utter: null, text: "", chars: 0 };
+const READ = { utter: null, text: "", chars: 0, group: false };
 function browserVoice(gender) {
   const vs = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
   const female = ["Samantha", "Karen", "Serena", "Moira", "Tessa", "Victoria", "Female"];
@@ -390,20 +440,22 @@ function speakReply(text) {
   const clean = stripTags(text.replace(/^\[offline demo\]\s*/i, ""));
   const u = new SpeechSynthesisUtterance(clean);
   u.voice = browserVoice(S.npcGender); u.rate = 1.03; u.volume = window.Settings?.voice ?? 1;
-  READ.utter = u; READ.text = clean; READ.chars = 0;
+  READ.utter = u; READ.text = clean; READ.chars = 0; READ.group = isGroupLine(text);
   u.onstart = () => { S.aiSpeaking = true; setOrb("speaking"); };
   u.onboundary = (e) => { READ.chars = e.charIndex; };
-  u.onend = u.onerror = () => { if (READ.utter === u) { S.aiSpeaking = false; READ.utter = null; if (!S.ended) setOrb("listening"); } };
+  u.onend = u.onerror = () => { if (READ.utter === u) { S.aiSpeaking = false; READ.utter = null; READ.endedAt = Date.now(); if (!S.ended) setOrb("listening"); } };
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 function interruptSpeech() {
-  if (!READ.utter || !window.speechSynthesis?.speaking) return;
+  if (!READ.utter || !window.speechSynthesis?.speaking) return false;
   const said = READ.text.slice(0, READ.chars).replace(/\s+\S*$/, "") + "…";
   READ.utter = null; speechSynthesis.cancel(); S.aiSpeaking = false;
-  logEvent("user_interrupted_ai", "user"); flashInterrupt();
-  api(`/api/session/${S.session.session_id}/correct`, { text: said }).catch(() => {});
+  reportInterruption(); flashInterrupt();
+  // group line: READ.text has lost the speaker tags, so only mark the saved line as cut (the report needs who said what)
+  api(`/api/session/${S.session.session_id}/correct`, { text: said, keep_text: READ.group }).catch(() => {});
   const last = [...$("captions").querySelectorAll(".line.ai")].pop();
   if (last) { last.querySelector(".txt").textContent = said; last.classList.add("cut"); }
+  return true;
 }
 
 // ---------------- timer + closing ----------------
@@ -411,18 +463,22 @@ async function tick() {
   const secs = Math.floor(t() / 1000), total = S.minutes * 60;
   $("timer").textContent = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
   $("ringFg").style.strokeDashoffset = String(641 * (1 - Math.min(1, secs / total)));
+  const remaining = total - secs;
+  // Hard stop: a voice call ends when the mode's time is up (credits). If they're mid-sentence, up to 8 s to finish it.
+  // (Every agent also has a 16-min cap on the ElevenLabs side, engine/voice.py MAX_DURATION_S.)
+  if (S.channel === "voice" && !S.ended && S.conv && remaining <= 0 && (!S.aiSpeaking || remaining <= -8)) { finish("time_limit"); return; }
   if (S.mode === "event") {
     if (!S.ended && Date.now() - (S.lastPoll || 0) > 5000) { S.lastPoll = Date.now(); pollEventTime(); }
     return;
   }
   if (S.channel !== "voice" || S.ended || !S.conv) return;
-  const remaining = total - secs, soonAt = (S.mode === "elevator" || S.mode === "lift") ? 25 : 90;
-  const key = remaining <= 0 ? "up" : remaining <= soonAt ? "soon" : null;
+  // same seconds as engine/manager.py CUE_AT: the 40 s lift ride cues late so the pitch isn't cut off after one line
+  const [upAt, soonAt] = S.mode === "lift" ? [12, 18] : S.mode === "elevator" ? [10, 25] : [10, 90];
+  const key = remaining <= upAt ? "up" : remaining <= soonAt ? "soon" : null;   // "up" early so the goodbye fits
   if (key && !S.closingSent[key]) {
     S.closingSent[key] = true;
     try { const r = await api(`/api/session/${S.session.session_id}/time`, {}); if (r.stage_direction) { S.conv.sendContextualUpdate(r.stage_direction); updateDirector(null, r.stage_direction); } } catch {}
   }
-  if (remaining <= -45 && !S.ended) finish("time_limit"); // safety net if the goodbye never comes
 }
 
 // ---------------- networking event: hidden time budget, goodbyes ----------------
@@ -434,17 +490,31 @@ async function pollEventTime() {
     if (r.leave) theyLeave();
   } catch {}
 }
-async function theyLeave() {
+async function theyLeave(reason = null) {
   if (S.leaving || S.ended) return;
   S.leaving = true;
-  if (S.channel === "text") {  // in text mode they say goodbye on their own
+  if (S.channel === "text" && reason === "interrupted") {
+    // the reply to the message that interrupted them already carries the exit line; give it a moment to arrive
+    await new Promise((r) => setTimeout(r, 2500));
+  } else if (S.channel === "text") {  // in text mode they say goodbye on their own
     try { const r = await api(`/api/session/${S.session.session_id}/nudge`, {}); addCaption("ai", r.reply); speakReply(r.reply); } catch {}
   }
-  window.Lift3D?.onLeave?.();
+  const inLift = S.origin === "lift3d" && S.mode === "lift";
+  if (!inLift) window.Lift3D?.onLeave?.();   // rooftop: they walk off while saying goodbye
   setStatus("They're heading off…");
   const t0 = Date.now();
   await new Promise((r) => setTimeout(r, 800));
   while ((S.aiSpeaking || window.speechSynthesis?.speaking) && Date.now() - t0 < 9000) await new Promise((r) => setTimeout(r, 300));
+  if (inLift) {
+    // 3D lift: after the goodbye, the lift stops at the next floor and they step out (lift3d.js, Lift3D.onLeave returns a
+    // Promise that resolves once they're out), then the report opens. Without that hook the report just opens.
+    const id = S.session.session_id;
+    const out = window.Lift3D?.onLeave?.({ reason });   // called BEFORE finish so the lift scene isn't reset
+    await finish("they_left", { quiet: true });         // hang up + save; the 3D view goes full screen
+    if (out?.then) await Promise.race([out, new Promise((r) => setTimeout(r, 15000))]);
+    if (!S.inWorld) openReport(id, { backTo: "lift3d" });   // 3D walk-up chats (Pin Wei's PR #7) stay in the world; finish() told Lift3D
+    return;
+  }
   setTimeout(() => finish("they_left"), 1800);
 }
 
@@ -500,8 +570,13 @@ function logEvent(type, speaker, text = "") {
 function setStatus(s) { $("statusLine").textContent = s; }
 function setOrb(state) { $("orb").dataset.state = state; }
 function firstName() { return $("whoName").dataset.first || "They"; }
+/** Offline replies keep "[offline demo]" in the transcript (demo data is labelled); on screen it's a small tag. */
+function offlineTag(text) {
+  const m = /^\[offline demo\]\s*/i.exec(text || "");
+  return m ? `<span class="badge" style="font-size:.7em;opacity:.6;margin-right:.4em" title="Scripted offline reply (no LLM key)">offline</span>${tagHtml(text.slice(m[0].length))}` : tagHtml(text);
+}
 function captionHtml(role, text, cut, turn) {
-  return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${role === "user" ? esc(text) : tagHtml(text)}</span></div>`;
+  return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${role === "user" ? esc(text) : offlineTag(text)}</span></div>`;
 }
 function addCaption(role, text) {
   if (S.view === "3d") window.Lift3D?.onCaption(role, text);
@@ -509,8 +584,12 @@ function addCaption(role, text) {
   $("captions").scrollTop = $("captions").scrollHeight;
 }
 function setInterest(n) {
-  $("dInterest").style.width = n ? `${n * 10}%` : "0%";
-  $("dInterestN").textContent = n ? `${n}/10` : "–";
+  if ($("dInterest")) $("dInterest").style.width = n ? `${n * 10}%` : "0%";
+  if ($("dInterestN")) $("dInterestN").textContent = n ? `${n}/10` : "–";
+  // subtle cue on the character's avatar: a ring that cools from green to amber to red as interest drops
+  const ring = !n ? "" : n >= 7 ? "#4ade80" : n >= 5 ? "#93c5fd" : n >= 3 ? "#f59e0b" : "#ef4444";
+  const av = $("avatar");
+  if (av) { av.style.transition = "box-shadow .6s"; av.style.boxShadow = ring ? `0 0 0 3px ${ring}` : ""; }
 }
 function updateDirector(st, direction) {
   if (st) {

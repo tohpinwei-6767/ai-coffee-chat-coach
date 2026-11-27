@@ -66,7 +66,7 @@ Your job each turn: read the conversation so far and the current state, then dec
 
 Guidance:
 - Track the phase: opening → small_talk → introductions → career_discussion → deep_dive → closing. Phases can move back and forth naturally; don't force them.
-- interest_delta: how the character's engagement should move after the human's latest turn, given the character's personality. +1/+2 for thoughtful, specific questions, genuine shared interests, good listening (referring back to something). -1/-2 for generic or repetitive questions, long self-centred monologues, ignoring what the character said, rudeness. 0 if neutral. Reserved/difficult personalities move up more slowly.
+- interest_delta: how the character's engagement should move after the human's latest turn, given the character's personality. +1/+2 for thoughtful, specific questions, genuine shared interests, good listening (referring back to something). -1/-2 for generic or repetitive questions, long self-centred monologues, ignoring what the character said, rudeness. 0 if neutral. Interruptions (lines marked "[the human cut the character off here]") are handled separately in code: don't lower interest_delta just because the human cut the character off. Reserved/difficult personalities move up more slowly.
 - user_asked_coffee_chat: true only if the human's LATEST turn asks the character to meet up for a coffee / coffee chat / one-to-one chat on another day (a follow-up meeting), in any wording. Otherwise false.
 - user_invited_to: if the human's LATEST turn invites the character to go somewhere at the party together right now: "fire" (sit by the fire pit / the lounge with the fire), "bar" (get a drink at the bar), "food" (get some food / the carvery / turkey / ham), "quiet" (sit down somewhere quieter / the armchairs / a seat in general). Otherwise "".
 - user_asked_intro_to: if the human's LATEST turn asks the character to introduce them to (or connect them with, or take them over to meet) another person at the party, that person's full name from the PEOPLE THE CHARACTER KNOWS list. Just asking ABOUT someone is not a request. Otherwise "".
@@ -102,7 +102,85 @@ def initial_state(personality: str, mode: str, introduced: bool = False) -> dict
 
 def _format_transcript(transcript: list[dict], limit: int = 24) -> str:
     rows = transcript[-limit:]
-    return "\n".join(f"{'HUMAN' if r['role'] == 'user' else 'CHARACTER'}: {r['text']}" for r in rows)
+    return "\n".join(f"{'HUMAN' if r['role'] == 'user' else 'CHARACTER'}: {r['text']}"
+                     + (" [the human cut the character off here]" if r.get("interrupted") else "") for r in rows)
+
+
+# ---------------- interruptions: the character loses interest if you keep cutting them off ----------------
+# Counted from the ElevenLabs "interruption" client event (backchannels like "mm", "yeah" are ignored by the agent,
+# see voice.IGNORE_TERMS) and, in text mode, from sending a message while they're still reading their reply aloud.
+# Interest drop per interruption (fractions add up: friendly loses 1 point every 2 interruptions).
+INTERRUPT_DROP = {"busy": 1.0, "difficult": 1.0, "formal": 0.75, "friendly": 0.5, "curious": 0.5}
+INTERRUPT_DEBOUNCE_MS = 1200     # one barge-in can fire more than once
+# Interruptions before each step, per personality: (irritated, disengaged, leaves).
+INTERRUPT_THRESHOLDS = {"busy": (2, 3, 4), "difficult": (2, 3, 4), "formal": (2, 4, 5), "friendly": (3, 6, 8), "curious": (3, 6, 8)}
+DEFAULT_THRESHOLDS = (2, 4, 6)
+# level -> (stage direction, cue shown to the user). Always in character; never mentions being an AI.
+INTERRUPT_TEXT = {
+    "irritated": ("They keep cutting you off and you're a little irritated. Keep your replies noticeably shorter and a bit cooler. "
+                  "Don't lecture them about it.", "{first} seems a little irritated."),
+    "disengaged": ("They keep cutting you off and you've checked out. Answer in one or two words (\"Mm. Right.\"), sound distracted, "
+                   "as if you're glancing round the room, and don't ask them anything back.", "{first} is glancing away…"),
+    "leave": ("That's enough. They keep cutting you off, so end the conversation politely right now, in one short sentence "
+              "(e.g. \"Sorry, I should go say hi to someone.\"), and say nothing more.", "{first} is making an excuse to leave."),
+}
+
+
+def _keep_interruptions(state: dict, live: dict, lost0: int) -> dict:
+    """Interruptions can arrive while the director (an LLM call) is thinking about this turn: keep their effect."""
+    for k in ("interruption_log", "interrupt_lost", "interrupt_debt", "left_because"):
+        if k in live:
+            state[k] = live[k]
+    extra = live.get("interrupt_lost", 0) - lost0
+    if extra:
+        state["interest"] = max(1, state.get("interest", 5) - extra)
+    return state
+
+
+def interruption_level(count: int, personality: str) -> tuple[str | None, str | None, str | None]:
+    irritated, disengaged, leave = INTERRUPT_THRESHOLDS.get(personality, DEFAULT_THRESHOLDS)
+    level = "leave" if count >= leave else "disengaged" if count >= disengaged else "irritated" if count >= irritated else None
+    return (level, *INTERRUPT_TEXT[level]) if level else (None, None, None)
+
+
+def on_interruption(state: dict, personality: str, mode: str, t_ms: int | None, first: str = "They", channel: str = "voice") -> dict:
+    """Called each time the user interrupts the character. Updates state in place and says what the app should do.
+    The interrupt exit (at the personality's threshold) is the ONLY way interruptions end a conversation: the interest they
+    cost does not shorten the networking-event time budget."""
+    log_ = state.setdefault("interruption_log", [])
+    # voice: one barge-in can fire the event twice. Text: every message sent while they're talking is its own interruption.
+    if channel == "voice" and t_ms is not None and log_ and log_[-1] is not None and t_ms - log_[-1] < INTERRUPT_DEBOUNCE_MS:
+        return {"counted": False, "interruptions": len(log_), "interest": state.get("interest")}
+    before, _, _ = interruption_level(len(log_), personality)
+    log_.append(t_ms)
+    n = len(log_)
+    state["interrupt_debt"] = state.get("interrupt_debt", 0.0) + INTERRUPT_DROP.get(personality, 0.75)
+    whole = int(state["interrupt_debt"])
+    state["interrupt_debt"] -= whole
+    if whole:
+        new = max(1, state.get("interest", 5) - whole)
+        state["interrupt_lost"] = state.get("interrupt_lost", 0) + (state.get("interest", 5) - new)
+        if new != state.get("interest"):
+            state.setdefault("interest_history", []).append(
+                {"turn": state.get("turn", 0), "value": new, "reason": f"you cut them off ({n} time{'s' if n > 1 else ''} so far)"})
+        state["interest"] = new
+    level, direction, cue = interruption_level(n, personality)
+    out = {"counted": True, "interruptions": n, "interest": state.get("interest"), "level": level, "leave": False,
+           "stage_direction": "", "cue": ""}
+    if level and level != before:      # each step is sent once
+        out["stage_direction"] = f"[Stage direction] {direction}"
+        out["cue"] = cue.format(first=first)
+        if level == "leave":
+            out["leave"] = True
+            state["left_because"] = "interruptions"
+            state["phase"] = "closing"
+    return out
+
+
+# (seconds left for "time is up", seconds left for "nearly out of time"). The 3D lift ride is 40 s of a 42 s session
+# (lift3d.js RIDE_S, arrive() ends the chat at 40 s): "soon" at 24 s, so a 30 s pitch isn't cut off after one line, and
+# "up" at 30 s, 10 s before the doors open, so the goodbye is actually heard.
+CUE_AT = {"lift": (12, 18), "elevator": (10, 25), "default": (10, 90)}
 
 
 def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> tuple[str | None, bool, bool, str | None]:
@@ -120,9 +198,10 @@ def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> t
         return (None, False, False, None)
     total = MODES.get(mode, MODES["coffee"])["minutes"] * 60
     remaining = total - elapsed_s
-    if remaining <= 0:
+    up_at, soon_at = CUE_AT.get(mode, CUE_AT["default"])   # keep in step with static/app.js tick()
+    if remaining <= up_at:   # early: in voice the app hangs up at 0 (static/app.js tick)
         return ("Time is up. Wrap up now in one or two sentences and say goodbye warmly or politely, depending on how it went.", True, False, "up")
-    if remaining <= (25 if mode in ("elevator", "lift") else 90):
+    if remaining <= soon_at:
         return ("You're nearly out of time. Start bringing the conversation to a natural close within your next reply or two.", True, False, "soon")
     return (None, False, False, None)
 
@@ -176,7 +255,8 @@ def _coffee_decision(state: dict, personality: str, elapsed_s: float) -> str:
 def update(state: dict, transcript: list[dict], *, profile: dict, personality: str, mode: str, elapsed_s: float,
            channel: str = "text") -> dict:
     """Run after each completed user turn. Returns the new state (with stage_direction)."""
-    state = dict(state)
+    live, state = state, dict(state)
+    lost0 = state.get("interrupt_lost", 0)
     state["turn"] = state.get("turn", 0) + 1
 
     if config.MOCK_MODE:
@@ -200,9 +280,10 @@ def update(state: dict, transcript: list[dict], *, profile: dict, personality: s
         except llm.LLMError as e:
             log.warning("Conversation Manager skipped a turn: %s", e)
             state["stage_direction"] = ""   # don't resend the previous turn's direction as if it were new
-            return state  # conversation continues; character just doesn't get a new direction
+            return _keep_interruptions(state, live, lost0)  # conversation continues; character just doesn't get a new direction
 
     # --- enforce invariants in code ---
+    state = _keep_interruptions(state, live, lost0)
     delta = max(-2, min(2, int(result.get("interest_delta", 0))))
     if personality in ("busy", "difficult", "formal") and delta > 1:
         delta = 1  # reserved characters warm up slowly
@@ -240,6 +321,9 @@ def update(state: dict, transcript: list[dict], *, profile: dict, personality: s
         direction = time_note + (" " + direction if direction and not closing else "")
         state["phase"] = "closing"
         state["closing_triggered"] = True
+    _lvl, cut_note, _cue = interruption_level(len(state.get("interruption_log") or []), personality)
+    if cut_note:   # the director's per-turn note must not undo the irritation
+        direction = cut_note + (" " + direction if direction and _lvl == "irritated" else "")
     mood = _mood_line(state["interest"])
     tag = _tag_hint(state["interest"], personality) if channel == "voice" else ""
     state["stage_direction"] = f"[Stage direction] {direction} (Your current engagement: {mood}.{tag})".strip()

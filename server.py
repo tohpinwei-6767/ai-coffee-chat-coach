@@ -148,6 +148,13 @@ def route(method: str, path: str, body: dict) -> dict:
             return s.summary()
         if method == "POST" and action == "event":
             s.add_event(body.get("type", ""), speaker=body.get("speaker", "system"), text=body.get("text", ""), t_ms=body.get("t_ms"))
+            if body.get("type") == "user_interrupted_ai":   # the character loses interest if you keep cutting them off
+                r = manager.on_interruption(s.state, s.personality, s.mode,
+                                            body["t_ms"] if body.get("t_ms") is not None else int(s.elapsed() * 1000),
+                                            character.first_name(s.profile), s.channel)
+                if r.get("stage_direction"):
+                    s.add_event("stage_direction_sent", text=r["stage_direction"])
+                return {"ok": True, **r}
             return {"ok": True}
         if method == "POST" and action == "line":
             role = "user" if body.get("role") == "user" else "ai"
@@ -178,7 +185,7 @@ def route(method: str, path: str, body: dict) -> dict:
                 s.speech_metrics = speech_metrics.analyse(audio, str(body.get("mime") or "audio/webm")[:40])
             return {"metrics": s.speech_metrics}
         if method == "POST" and action == "correct":
-            s.correct_last_ai_line(body.get("text", ""))
+            s.correct_last_ai_line(body.get("text", ""), keep_text=bool(body.get("keep_text")))
             s.add_event("ai_response_truncated", speaker="ai", text=body.get("text", ""))
             return {"ok": True}
         if method == "POST" and action == "time":
