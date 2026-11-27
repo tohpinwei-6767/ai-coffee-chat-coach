@@ -122,6 +122,10 @@ window.Report = (() => {
     .report blockquote.imp { margin: 0; border-left: 2px solid var(--green); padding: 4px 16px; font-size: 16px; line-height: 1.55; font-style: italic; }
     .report .better { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; padding: 12px 0; border-top: 1px solid var(--rule); } .report .better:first-child { border-top: 0; padding-top: 0; }
     .report .b-orig, .report .b-sugg { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; } .report .b-sugg { border-color: var(--green); background: #f1f6f3; } .report .b-arrow { color: var(--green); align-self: center; } .report .b-why { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--mute); }
+    .report .next { padding: 8px 4px 0; max-width: 720px; } .report .next h2 { margin: 0 0 10px; font-size: 24px; } .report .next .recs li { font-size: 15px; padding: 7px 0; }
+    .report details.more > summary { list-style: none; cursor: pointer; color: var(--green); font-weight: 600; font-size: 15px; padding: 10px 4px 18px; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
+    .report details.more > summary::-webkit-details-marker { display: none; } .report details.more[open] > summary { text-decoration: none; }
+    .report .more-body { display: flex; flex-direction: column; gap: 16px; }
     .report .recs { padding-left: 22px; margin: 0; } .report .recs li { padding: 6px 0; } .report .recs li::marker { color: var(--green); font-weight: 600; }
     .report .flash .txt { animation: rflash 1.2s ease; } @keyframes rflash { 0% { box-shadow: 0 0 0 4px #f1e2a8; } 100% { box-shadow: 0 0 0 0 transparent; } }
     @media (max-width: 900px) { .report .review { grid-template-columns: 1fr; } .report .big3, .report .ledger, .report .grid2 { grid-template-columns: 1fr; } }
@@ -218,7 +222,7 @@ window.Report = (() => {
       <div class="ptitle display"><button class="back" id="stepBack">← Summary</button><span class="star">★</span> Turn ${i + 1} of ${turns.length}</div>
       <div class="coach"><div class="face">Coach</div><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
       ${said ? `<div class="note-block"><div class="t">What ${esc(firstC)} had just said</div><div class="b">“${esc(said)}”</div></div>` : ""}
-      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#2fbf8f;width:20px;height:20px">★</span>Best line</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}</div>` : ""}
+      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#2fbf8f;width:20px;height:20px">★</span>Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}</div>` : ""}
       <div class="foot">
         <div class="nav">
           <div class="arrows"><button id="stepPrev" aria-label="Previous turn" ${i === 0 ? "disabled" : ""}>‹</button><button id="stepNext" aria-label="Next turn" ${i === turns.length - 1 ? "disabled" : ""}>›</button></div>
@@ -353,6 +357,8 @@ window.Report = (() => {
         <div class="script${(scriptHtml.html = scriptHtml(r, firstC), scriptHtml.group ? " group" : "")}" id="reviewScript">${scriptHtml.html}</div>
         <aside class="panel" id="reviewPanel"></aside>
       </div>
+      ${r.next_time?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.next_time.map((t) => `<li>${esc(t.tip)} ${turnBtn(t.turn)}</li>`).join("")}</ol></section>` : r.recommendations?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></section>` : ""}
+      <details class="more"><summary>See the full breakdown</summary><div class="more-body">
       ${sec("Receipts", receiptsHtml(r), true)}
       ${sec(`What moved the needle for ${esc(firstC)}`, momentsHtml(r, firstC))}
       ${sec("Who was in the group", groupHtml(r))}
@@ -362,7 +368,7 @@ window.Report = (() => {
       ${r.strengths?.length || r.areas_to_improve?.length ? sec("What worked, what to change", `<div class="grid2"><div><p class="lede">What worked</p><ul class="points">${(r.strengths || []).map((p) => `<li>${esc(p.point)} ${turnBtn(p.turn)}</li>`).join("")}</ul></div><div><p class="lede">What to change</p><ul class="points">${(r.areas_to_improve || []).map((p) => `<li>${esc(p.point)} ${turnBtn(p.turn)}</li>`).join("")}</ul></div></div>`) : ""}
       ${r.better_responses?.length ? sec("Replay these lines", r.better_responses.map((b) => `<div class="better"><div class="b-orig"><span class="lede">You said, turn ${b.turn}</span><p>“${esc(b.original)}”</p></div><div class="b-arrow">→</div><div class="b-sugg"><span class="lede">Try instead</span><p>“${esc(b.suggested)}”</p></div><p class="b-why"><b>Why it works:</b> ${esc(b.why)}</p></div>`).join("")) : ""}
       <div id="reportExtras"></div>
-      ${r.next_time?.length ? sec("Next time", `<ol class="recs">${r.next_time.map((t) => `<li>${esc(t.tip)} ${turnBtn(t.turn)}</li>`).join("")}</ol>`) : r.recommendations?.length ? sec("Next time", `<ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`) : ""}
+      </div></details>
     `;
     setStep(false);
     window.ReportExtras?.mount(r, $("reportExtras"));

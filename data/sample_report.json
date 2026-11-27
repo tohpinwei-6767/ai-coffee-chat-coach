@@ -1,6 +1,6 @@
 {
   "session_id": "sample",
-  "generated_at": 1795779615.130303,
+  "generated_at": 1795791084.204003,
   "is_sample": true,
   "rubric": {
     "name": "Rapport networking rubric v1",
@@ -516,7 +516,7 @@
     },
     {
       "id": "close",
-      "label": "Close",
+      "label": "Ending",
       "verdict": "good",
       "note": "asked for LinkedIn, she said yes"
     }

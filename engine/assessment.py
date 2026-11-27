@@ -335,7 +335,7 @@ LABELS = {
     "blunder": "made them look for the exit",
 }
 LABEL_RANK = {k: i for i, k in enumerate(LABELS)}
-PHASES = {"opening": "Opening", "questions": "Questions", "pitch": "Your pitch", "close": "Close"}
+PHASES = {"opening": "Opening", "questions": "Questions", "pitch": "Your pitch", "close": "Ending"}
 
 
 def _schema(rubric: dict) -> dict:
