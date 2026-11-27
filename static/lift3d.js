@@ -16,17 +16,18 @@ import { makeAvatar, preloadAvatars } from "./avatar3d.js";
 const personFor = (c) => (c?.avatar ? makeAvatar(c.avatar) : makeHuman(c?.look || {}));   // realistic avatar if the character has one
 import { christmasTree, wreath, garland, hangingBauble, updateDecor, duskSky, addSway } from "./decor3d.js";
 import { makeMusic } from "./music3d.js";
-import { photo, setAnisotropy } from "./textures3d.js";
-import { swapIn, place } from "./models3d.js";
+import { photo, setAnisotropy, texturesSettled, texturesProgress } from "./textures3d.js";
+import { swapIn, place, modelsSettled, modelsProgress } from "./models3d.js";
 import { buildRooftop, RX, ROOF } from "./rooftop3d.js";
 import { makeCrowd } from "./crowd3d.js";
 
 const LOBBY = { minX: -9, maxX: 9, minZ: -7, maxZ: 7, h: 4.2 };
-const LIFT_A = -1.6, LIFT_B = 1.6;          // lift centre x positions (A = pitch, B = networking)
-const CAR = { w: 2.0, d: 2.2, h: 2.6 };     // lift car size
-const DOOR_W = 1.2, DOOR_H = 2.3;
+const LIFT_A = -1.9, LIFT_B = 1.9;          // lift centre x positions (A = pitch, B = networking)
+const CAR = { w: 2.5, d: 2.5, h: 2.8 };     // lobby lift car size (roomy: the elevator pitch is the first impression)
+const ROOF_CAR = { w: 2.0, d: 2.2, h: 2.6 };  // rooftop lift cars (fit the rooftop lift lobby)
+const DOOR_W = 1.4, DOOR_H = 2.4;
 const EYE = 1.62, SEATED_EYE = 1.12, PLAYER_R = 0.28, SPEED = 2.6;
-const RIDE_S = 120;                          // elevator ride = pitch length
+const RIDE_S = 40;                           // elevator ride = pitch length (a real elevator pitch: 30–45 s)
 const FLOOR_H = 3.6;
 const C = { wall: "#efece6", steel: "#aab2bb", dark: "#1f2937", wood: "#a47148" };
 const WALKABLE = ["lobby", "calling", "open", "callingB", "openB", "roam", "lobbyArrive", "roofArrive", "roofOpen", "roofCalling", "seated", "talking"];
@@ -38,7 +39,7 @@ const HEAR = { full: 2.5, silent: 5 };
 // walk-up talking: within ~1.5 m (2.2 m seated) and facing them for a moment starts a chat; walking ~3 m away ends it;
 // turning to someone else nearby for 2 s switches to them.
 const TALK = { reach: 1.6, reachSeated: 2.2, face: 0.72, dwell: 0.7, end: 3.2, endAfter: 1.2, switchAfter: 2 };          // voices: full volume within ~2.5 m, fading out, silent beyond 5 m
-const CZ_B = -7 - 0.3 - 2.2 / 2;               // centre z of the lobby's right-hand lift car
+const CZ_B = -7 - 0.3 - CAR.d / 2;               // centre z of the lobby's right-hand lift car
 
 let renderer, scene, camera, clock, started = false;
 let hemi, sun, roof = null;
@@ -49,6 +50,8 @@ const player = { x: 0, z: 5.5, yaw: 0, pitch: -0.02, bob: 0, eye: EYE }; // yaw 
 const colliders = [];                         // {minX,maxX,minZ,maxZ,id}
 let doors = {}, displays = {}, buttons = {}, lobbyGroup, floorGroup, floorSign;
 let npc = null, npcChar = null, receptionist = null, walkers = [];
+let greeter = null, guide = null, loadDone = false;   // the concierge who meets you at the door and walks you to a lift
+const GREETER_HOME = { x: 0.6, z: 4.1 };
 let focus = null, focusChar = null;            // who you're talking to (lift person or rooftop guest)
 let roofPeople = [], crowd = null;
 let callT = 0, boardT = 0, arriveT = 0, rideT = 0, openT = 0, curFloor = 12, targetFloor = 32;
@@ -187,7 +190,7 @@ function build() {
   floorGroup = new THREE.Group(); floorGroup.visible = false; scene.add(floorGroup); buildOfficeFloor(floorGroup);
   buildLifts();
   roof = buildRooftop(kit());
-  roof.lifts.forEach((L, i) => { L.doors.roof = true; const car = buildLiftCar(scene, "inR" + i); car.position.set(L.cx, 0, roof.carZ); car.rotation.y = Math.PI; });
+  roof.lifts.forEach((L, i) => { L.doors.roof = true; const car = buildLiftCar(scene, "inR" + i, ROOF_CAR); car.position.set(L.cx, 0, roof.carZ); car.rotation.y = Math.PI; });
   roof.group.traverse((o) => { if (o.geometry?.parameters?.radius === 300) roof.dome = o; });
   buildRoofExtras();
   // the drink you hold after visiting the bar (attached to your view)
@@ -306,6 +309,9 @@ function buildLobby(g) {
   textPlane(2.2, 0.35, label("RECEPTION", "#f8fafc"), g, 5.84, 0.75, 0.5, -Math.PI / 2);
   receptionist = makeAvatar("business_female_03");
   receptionist.root.position.set(7.1, 0, 0.5); receptionist.root.rotation.y = -Math.PI / 2; g.add(receptionist.root);
+  // the concierge: meets you just inside the door and walks you to the lift
+  greeter = makeAvatar("female_adult_09");
+  greeter.root.position.set(GREETER_HOME.x, 0, GREETER_HOME.z); greeter.root.rotation.y = 0; g.add(greeter.root);
   // waiting area (west)
   const rug = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), m("#b91c1c")); rug.rotation.x = -Math.PI / 2; rug.position.set(-6, 0.005, 1.5); g.add(rug);
   [[-6, 0.3, 0, 2.4, 0.9], [-7.9, 0.3, 1.5, 0.9, 2.4]].forEach(([x, y, z, w, d]) => {
@@ -369,36 +375,79 @@ function setFloorSign(company, floor) {
   tex.needsUpdate = true;
 }
 
+/** The elevator-pitch lift (the first thing judges see): marble floor, wood and brushed-steel walls, handrails,
+ *  recessed downlights, a proper button panel and a glass back wall with the city view. */
 function buildCar(cx, glass) {
   const z = LOBBY.minZ, car = new THREE.Group(); scene.add(car);
-  const cz = z - 0.3 - CAR.d / 2, backZ = cz - CAR.d / 2;
-  box(CAR.w, 0.05, CAR.d, "#6b5b4b", cx, 0.025, cz, car, { cast: false, material: texMat("carpet", 64, 64, 2, 2) });
-  box(CAR.w, 0.05, CAR.d, "#e5e7eb", cx, CAR.h, cz, car, { cast: false });
-  box(0.06, CAR.h, CAR.d, "#c9ced4", cx - CAR.w / 2, CAR.h / 2, cz, car, { collide: "car", material: photo(texMat("woodPanel", 64, 128, 2, 1), "wood_table_001", 1.5, 2, { normal: 0.5, roughness: 0.4 }) });
-  box(0.06, CAR.h, CAR.d, "#c9ced4", cx + CAR.w / 2, CAR.h / 2, cz, car, { collide: "car", material: photo(texMat("woodPanel", 64, 128, 2, 1), "wood_table_001", 1.5, 2, { normal: 0.5, roughness: 0.4 }) });
+  const cz = z - 0.3 - CAR.d / 2, backZ = cz - CAR.d / 2, W = CAR.w, H = CAR.h, D = CAR.d;
+  const steel = () => metal();
+  // floor: polished marble with a dark stone border
+  box(W, 0.05, D, "#e8e4dc", cx, 0.025, cz, car, { cast: false, material: photo(m("#e8e4dc", { roughness: 0.18 }), "marble_01", 2, 2, { normal: 0.25, roughness: 0.15 }) });
+  for (const [w, d, x, zz] of [[W, 0.1, cx, cz + D / 2 - 0.05], [W, 0.1, cx, cz - D / 2 + 0.05], [0.1, D, cx - W / 2 + 0.05, cz], [0.1, D, cx + W / 2 - 0.05, cz]])
+    box(w, 0.052, d, "#2b2622", x, 0.026, zz, car, { cast: false, mat: { roughness: 0.2 } });
+  // ceiling: dark panel with a lighter recessed centre and four warm downlights
+  box(W, 0.05, D, "#2a2d33", cx, H, cz, car, { cast: false, mat: { roughness: 0.6 } });
+  box(W - 0.5, 0.02, D - 0.5, "#f1ede4", cx, H - 0.035, cz, car, { cast: false, mat: { roughness: 0.4 } });
+  for (const [ox, oz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+    const dl = new THREE.Mesh(new THREE.CircleGeometry(0.06, 20), new THREE.MeshBasicMaterial({ color: "#fff3d6" }));
+    dl.rotation.x = Math.PI / 2; dl.position.set(cx + ox, H - 0.047, cz + oz); car.add(dl);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.075, 20), new THREE.MeshStandardMaterial({ color: "#c9ccd1", metalness: 0.8, roughness: 0.3 }));
+    ring.rotation.x = Math.PI / 2; ring.position.set(cx + ox, H - 0.048, cz + oz); car.add(ring);
+  }
+  // side walls: walnut panels framed in brushed steel, with a steel kick plate
+  for (const sx of [-1, 1]) {
+    const x = cx + sx * W / 2;
+    box(0.06, H, D, "#c9ced4", x, H / 2, cz, car, { collide: "car", material: photo(texMat("woodPanel", 64, 128, 2, 1), "wood_table_001", 1.5, 2, { normal: 0.5, roughness: 0.35 }) });
+    box(0.07, 0.14, D, "#b8bec6", x - sx * 0.005, 0.07, cz, car, { material: steel() });                    // kick plate
+    for (const zz of [cz - D / 2 + 0.04, cz, cz + D / 2 - 0.04]) box(0.07, H, 0.05, "#b8bec6", x - sx * 0.005, H / 2, zz, car, { material: steel() });   // pilasters
+    box(0.07, 0.04, D, "#b8bec6", x - sx * 0.005, 2.2, cz, car, { material: steel() });                      // frieze band
+    // handrail on brackets
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, D - 0.5, 14), steel()); rail.rotation.x = Math.PI / 2;
+    rail.position.set(x - sx * 0.1, 0.95, cz); rail.castShadow = true; car.add(rail);
+    for (const zz of [cz - D / 2 + 0.35, cz + D / 2 - 0.35]) box(0.08, 0.025, 0.025, "#b8bec6", x - sx * 0.06, 0.95, zz, car, { material: steel() });
+  }
   if (glass) {
-    const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(CAR.w - 0.12, CAR.h - 0.5),
-      new THREE.MeshStandardMaterial({ color: "#cfe8ff", transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false }));
-    glassPane.position.set(cx, 0.35 + (CAR.h - 0.5) / 2, backZ); car.add(glassPane);
-    box(CAR.w, 0.35, 0.06, "#c8ced6", cx, 0.175, backZ, car, { mat: { metalness: 0.5, roughness: 0.3 } });
-    box(CAR.w, 0.15, 0.06, "#c8ced6", cx, CAR.h - 0.075, backZ, car, { mat: { metalness: 0.5, roughness: 0.3 } });
-    box(0.06, CAR.h, 0.07, "#9ca3af", cx - CAR.w / 2 + 0.03, CAR.h / 2, backZ, car, { mat: { metalness: 0.6 } });
-    box(0.06, CAR.h, 0.07, "#9ca3af", cx + CAR.w / 2 - 0.03, CAR.h / 2, backZ, car, { mat: { metalness: 0.6 } });
-    box(0.04, CAR.h - 0.5, 0.07, "#9ca3af", cx, 0.35 + (CAR.h - 0.5) / 2, backZ, car, { mat: { metalness: 0.6 } });
+    const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.12, H - 0.5),
+      new THREE.MeshStandardMaterial({ color: "#cfe8ff", transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.1, depthWrite: false }));
+    glassPane.position.set(cx, 0.35 + (H - 0.5) / 2, backZ); car.add(glassPane);
+    box(W, 0.35, 0.06, "#c8ced6", cx, 0.175, backZ, car, { material: steel() });
+    box(W, 0.15, 0.06, "#c8ced6", cx, H - 0.075, backZ, car, { material: steel() });
+    box(0.06, H, 0.07, "#9ca3af", cx - W / 2 + 0.03, H / 2, backZ, car, { mat: { metalness: 0.6 } });
+    box(0.06, H, 0.07, "#9ca3af", cx + W / 2 - 0.03, H / 2, backZ, car, { mat: { metalness: 0.6 } });
+    box(0.04, H - 0.5, 0.07, "#9ca3af", cx, 0.35 + (H - 0.5) / 2, backZ, car, { mat: { metalness: 0.6 } });
     buildCity(backZ);
   } else {
-    box(CAR.w, CAR.h, 0.06, "#c8ced6", cx, CAR.h / 2, backZ, car, { mat: { metalness: 0.4, roughness: 0.3 } });
+    box(W, H, 0.06, "#c8ced6", cx, H / 2, backZ, car, { mat: { metalness: 0.4, roughness: 0.3 } });
     wreath(kit(), car, cx, 1.6, backZ + 0.05, 0);
   }
-  box(CAR.w - 0.2, 0.04, 0.05, "#d4d4d8", cx, 0.95, backZ + 0.06, car, { mat: { metalness: 0.8, roughness: 0.2 } });
-  const light = new THREE.PointLight("#fff1d6", 6, 4, 2); light.position.set(cx, CAR.h - 0.15, cz); car.add(light);
-  box(0.16, 0.5, 0.03, "#9ca3af", cx + 0.75, 1.25, z - 0.35, car, { mat: { metalness: 0.6 } });
+  const backRail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, W - 0.4, 14), steel()); backRail.rotation.z = Math.PI / 2;
+  backRail.position.set(cx, 0.95, backZ + 0.1); car.add(backRail);
+  // front wall inside, around the doors: brushed steel returns
+  const fz = z - 0.32, side = (W - DOOR_W) / 2;
+  for (const sx of [-1, 1]) box(side, H, 0.04, "#b8bec6", cx + sx * (DOOR_W / 2 + side / 2), H / 2, fz, car, { material: steel() });
+  box(W, H - DOOR_H, 0.04, "#b8bec6", cx, DOOR_H + (H - DOOR_H) / 2, fz, car, { material: steel() });
+  // button panel: brushed plate, two columns of round buttons (a few lit), door open/close, alarm
+  const px = cx + W / 2 - 0.42, pz = fz - 0.025;
+  box(0.24, 0.8, 0.02, "#c4c9cf", px, 1.3, pz, car, { material: steel() });
+  const btnMat = new THREE.MeshStandardMaterial({ color: "#d9dde2", metalness: 0.85, roughness: 0.25 });
+  const litMat = new THREE.MeshStandardMaterial({ color: "#fde68a", emissive: "#f59e0b", emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.3 });
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 2; c++) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.012, 16), (r === 1 && c === 0) ? litMat : btnMat);
+    b.rotation.x = Math.PI / 2; b.position.set(px - 0.05 + c * 0.1, 1.55 - r * 0.075, pz - 0.012); car.add(b);
+  }
+  for (const [i, col] of [[0, "#16a34a"], [1, "#d1d5db"], [2, "#dc2626"]]) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 16), new THREE.MeshStandardMaterial({ color: col, metalness: 0.5, roughness: 0.3 }));
+    b.rotation.x = Math.PI / 2; b.position.set(px - 0.07 + i * 0.07, 1.0, pz - 0.012); car.add(b);
+  }
+  // lighting: warm main light plus a soft fill so faces look good
+  const light = new THREE.PointLight("#fff1d6", 7, 4.5, 2); light.position.set(cx, H - 0.2, cz); car.add(light);
+  const fill = new THREE.PointLight("#ffe9c7", 2, 3, 2); fill.position.set(cx, 1.4, cz + D / 2 - 0.3); car.add(fill);
   return { car, cz, backZ };
 }
 
 /** A lift car built around its own centre, opening towards local +z, with a glass back wall (city view) — the same look as
  *  the elevator-pitch lift. Used for the lobby's right lift and both rooftop lifts, so riding between them looks seamless. */
-function buildLiftCar(parent, displayKey) {
+function buildLiftCar(parent, displayKey, CAR = ROOF_CAR) {
   const g = new THREE.Group(); parent.add(g);
   const hd = CAR.d / 2;
   box(CAR.w, 0.05, CAR.d, "#6b5b4b", 0, 0.025, 0, g, { cast: false, material: texMat("carpet", 64, 64, 2, 2) });
@@ -415,8 +464,8 @@ function buildLiftCar(parent, displayKey) {
   box(0.04, CAR.h - 0.5, 0.07, "#9ca3af", 0, 0.35 + (CAR.h - 0.5) / 2, -hd, g, { mat: { metalness: 0.6 } });
   box(CAR.w - 0.2, 0.04, 0.05, "#d4d4d8", 0, 0.95, -hd + 0.06, g, { mat: { metalness: 0.8, roughness: 0.2 } });
   const light = new THREE.PointLight("#fff1d6", 6, 4, 2); light.position.set(0, CAR.h - 0.15, 0); g.add(light);
-  box(0.16, 0.5, 0.03, "#9ca3af", 0.75, 1.25, hd - 0.05, g, { mat: { metalness: 0.6 } });
-  displays[displayKey] = textPlane(0.36, 0.16, () => {}, g, 0.7, 1.95, hd - 0.03, Math.PI);
+  box(0.16, 0.5, 0.03, "#9ca3af", CAR.w / 2 - 0.25, 1.25, hd - 0.05, g, { mat: { metalness: 0.6 } });
+  displays[displayKey] = textPlane(0.36, 0.16, () => {}, g, CAR.w / 2 - 0.3, 1.95, hd - 0.03, Math.PI);
   setDisplay(displayKey, displayKey.startsWith("inR") ? "R" : "G", "");
   return g;
 }
@@ -458,9 +507,9 @@ function buildLifts() {
     buttons[id] = { mesh, hit };
   }
   const carA = buildCar(LIFT_A, true);
-  displays.in = textPlane(0.36, 0.16, () => {}, carA.car, LIFT_A + 0.7, 1.95, z - 0.33, Math.PI);
+  displays.in = textPlane(0.4, 0.18, () => {}, carA.car, LIFT_A + CAR.w / 2 - 0.42, 2.12, z - 0.33, Math.PI);
   setDisplay("in", "G", "");
-  const carB = buildLiftCar(scene, "inB"); carB.position.set(LIFT_B, 0, CZ_B);
+  const carB = buildLiftCar(scene, "inB", CAR); carB.position.set(LIFT_B, 0, CZ_B);
 }
 
 function buildCity(backZ) {
@@ -515,7 +564,7 @@ function chooseNpc() {
   npcChar = chars[Math.floor(Math.random() * chars.length)];
   if (npc) npc.root.removeFromParent();
   npc = personFor(npcChar); npc.routeI = 0;
-  npc.root.position.set(LIFT_A + 0.5, 0, LOBBY.minZ - 0.3 - CAR.d / 2 - 0.35);
+  npc.root.position.set(LIFT_A + 0.6, 0, LOBBY.minZ - 0.3 - CAR.d / 2 - 0.4);
   npc.root.rotation.y = -0.35;
   npc.state.phoneOut = true;
   scene.add(npc.root);
@@ -542,8 +591,15 @@ function setupRoofPeople(withLiftPerson = false) {
   const soloChar = withLiftPerson && npcChar ? take(npcChar) : null;
   S_.trio.forEach((spot) => { if (pool.length) people.push(place(take(pool[0]), spot, "trio")); });
   S_.pair.forEach((spot) => { if (pool.length) people.push(place(take(pool[0]), spot, "pair")); });
-  const solo = soloChar || (pool.length ? take(pool[0]) : null);
+  const solo = pool.length ? take(pool[0]) : null;
   if (solo) { people.push(place(solo, S_.solo[0], "solo")); roof.stools[S_.solo[0].stool].taken = true; }
+  if (soloChar) {   // they walk out of the lift with you, head to the fire pit and sit; the seat beside them is yours
+    const fire = roof.spots.fire, L = roof.lifts[roofCar] || roof.lifts[0];
+    const host = place(soloChar, { ...fire.npc }, "host");
+    host.h.root.position.set(L.cx + 0.55, 0, roof.carZ - 0.2); host.h.root.rotation.y = Math.PI; host.h.state.sitting = false;
+    host.leading = true; host.leadAt = 0; fire.seats[0].taken = true; fire.seats[1].taken = false;
+    people.push(host);
+  }
   roofPeople = people;
   people.forEach((p) => (p.h.state.mood = "pleasant"));
   crowd = makeCrowd({
@@ -705,7 +761,7 @@ function goTo(h, x, z, dt, speed) {
 // ---- a short spoken line with a speech bubble (used for the lift ending and the bartender) ----
 function say(human, text, gender = "female", ms = 4500) {
   sayInfo = { human, until: performance.now() + ms };
-  UI.say.textContent = text;
+  subtitle("ai", text, nameOf(human), ms);
   try {
     if (window.speechSynthesis) {
       speechSynthesis.cancel();
@@ -723,8 +779,20 @@ function say(human, text, gender = "female", ms = 4500) {
 }
 /** Voices fade with distance: full volume within ~2 m, silent beyond ~4.5 m (subtitles still show). */
 function volumeAt(d) { return d <= HEAR.full ? 1 : Math.max(0, 1 - (d - HEAR.full) / (HEAR.silent - HEAR.full)); }
+/** Who's saying a scripted line (for the subtitle). */
+function nameOf(h) {
+  if (h === greeter) return "Concierge";
+  if (h === receptionist) return "Receptionist";
+  if (h === npc) return npcChar ? firstName(npcChar) : "";
+  const p = roofPeople.find((x) => x.h === h); if (p) return firstName(p.c);
+  if (h === roof?.bartender) return "Bartender";
+  if (h === waitress) return "Waitress";
+  return "";
+}
 function updateSay() {
-  if (!sayInfo || performance.now() > sayInfo.until) { UI.say.style.display = "none"; if (sayInfo) sayInfo.human.state.speaking = false; sayInfo = null; return; }
+  UI.say.style.display = "none";   // scripted lines show as subtitles now
+  if (!sayInfo || performance.now() > sayInfo.until) { if (sayInfo) sayInfo.human.state.speaking = false; sayInfo = null; return; }
+  return;
   const v = sayInfo.human.head.getWorldPosition(new THREE.Vector3()); v.y += 0.45; v.project(camera);
   if (v.z > 1) { UI.say.style.display = "none"; return; }
   const r = UI.view.getBoundingClientRect();
@@ -900,7 +968,7 @@ function collides(x, z) {
   if (area === "roof") {
     if (z > ROOF.maxZ - PLAYER_R) {   // the two rooftop lift cars
       const L = roof.lifts.reduce((a, b) => (Math.abs(x - a.cx) < Math.abs(x - b.cx) ? a : b));
-      if (Math.abs(x - L.cx) > CAR.w / 2 - PLAYER_R || z > roof.carZ + CAR.d / 2 - PLAYER_R) return true;
+      if (Math.abs(x - L.cx) > ROOF_CAR.w / 2 - PLAYER_R || z > roof.carZ + ROOF_CAR.d / 2 - PLAYER_R) return true;
       const doorway = Math.abs(x - L.cx) < 0.6 - PLAYER_R * 0.6 && L.doors.open > 0.8;
       return z < 9.9 && !doorway;
     }
@@ -929,7 +997,7 @@ function collides(x, z) {
 }
 
 function movePlayer(dt) {
-  if (!WALKABLE.includes(state) || invite?.stage === "walk" || typing) return;
+  if (!WALKABLE.includes(state) || invite?.stage === "walk" || typing || guide?.lead) return;
   if (state === "seated" || (state === "talking" && seat)) {   // walking keys get you up off the stool (and you keep talking)
     if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k))) { const was = state; standUp(); if (was === "talking") state = "talking"; }
     return;
@@ -1202,7 +1270,7 @@ function talkCandidate(exclude = null) {
   const reach = seat ? TALK.reachSeated : TALK.reach;
   let best = null, bestS = Infinity;
   for (const p of roofPeople) {
-    if (p === exclude || p.away || p.cool || p.h.leaving || p.walkOff) continue;
+    if (p === exclude || p.away || p.cool || p.h.leaving || p.walkOff || p.leading) continue;
     const dx = p.h.root.position.x - player.x, dz = p.h.root.position.z - player.z, d = Math.hypot(dx, dz);
     if (d > reach || d < 0.01) continue;
     const facing = (fwd.x * dx + fwd.z * dz) / d;
@@ -1302,17 +1370,18 @@ function sendTyped() {
 }
 
 // ---- subtitles: small lines under the view, only for your conversation; each fades after a while ----
-function subtitle(role, text) {
+function subtitle(role, text, who = null, holdMs = 0) {
   if (!UI.subs) return;
   const c = area === "roof" ? focusChar : npcChar;
   const clean = String(text).replace(/\[([a-z][a-z ]{0,20})\]/gi, "($1)").trim();
   if (!clean) return;
   const el = document.createElement("div");
   el.className = "sub3d " + (role === "user" ? "me" : "them");
-  el.innerHTML = `<b>${role === "user" ? "You" : esc(c ? firstName(c) : "Them")}:</b> ${esc(clean)}`;
+  const name = role === "user" ? "You" : who != null ? who : c ? firstName(c) : "Them";
+  el.innerHTML = name ? `<b>${esc(name)}:</b> ${esc(clean)}` : esc(clean);
   UI.subs.appendChild(el);
   while (UI.subs.children.length > 2) UI.subs.firstChild.remove();
-  const ms = Math.min(10000, 2600 + clean.split(/\s+/).length * 380);
+  const ms = Math.max(holdMs, Math.min(10000, 2600 + clean.split(/\s+/).length * 380));
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 700); }, ms);
 }
 
@@ -1405,6 +1474,116 @@ function updateInviteWalk(dt) {
   }
 }
 
+// ---------------- the concierge: greets you, asks where you're going, walks you to the lift ----------------
+function startGreeter() {
+  if (!greeter || area !== "lobby" || state !== "lobby") return;
+  Object.assign(player, { x: 0, z: 5.6, yaw: 0, pitch: -0.05, eye: EYE });
+  greeter.root.position.set(GREETER_HOME.x, 0, GREETER_HOME.z); greeter.root.rotation.y = Math.atan2(player.x - GREETER_HOME.x, player.z - GREETER_HOME.z);
+  state = "guided"; guide = { stage: "greet", t: 0 };
+  greeter.state.wave = true; greeter.state.mood = "happy";
+  say(greeter, "Good evening, welcome to Skyline Tower! Are you here to practise an elevator pitch, or for tonight's rooftop networking party?", "female", 7000);
+}
+function showGuideChoice() {
+  guide.stage = "ask"; greeter.state.wave = false;
+  UI.guide.classList.remove("hidden");
+}
+function chooseLift(id) {
+  if (!guide || guide.stage !== "ask") return;
+  UI.guide.classList.add("hidden");
+  guide = { stage: "walk", target: id, t: 0, lead: true };
+  say(greeter, id === "A" ? "Great choice. Follow me, I'll call the lift for you." : "Lovely, the party's up on the rooftop. Follow me.", "female", 3500);
+}
+/** Moves the player toward (x, z) at a walking pace; true when there. */
+function stepPlayer(x, z, dt, speed = 1.45) {
+  const dx = x - player.x, dz = z - player.z, d = Math.hypot(dx, dz);
+  if (d < 0.05) return true;
+  const st = Math.min(d, speed * dt); player.x += (dx / d) * st; player.z += (dz / d) * st; player.bob += dt * 9;
+  return false;
+}
+function updateGuide(dt) {
+  if (!guide) {   // idle at the door: glances at you when you're near
+    greeter.state.lookAt = Math.hypot(player.x - greeter.root.position.x, player.z - greeter.root.position.z) < 3.5 ? new THREE.Vector3(player.x, player.eye, player.z) : null;
+    return;
+  }
+  guide.t += dt;
+  const eye = new THREE.Vector3(player.x, player.eye, player.z);
+  const cx = guide.target === "B" ? LIFT_B : LIFT_A, panel = { x: guide.target === "B" ? 0.35 : -0.35, z: LOBBY.minZ + 0.55 };
+  if (guide.stage === "greet") {
+    greeter.state.lookAt = eye; greeter.state.speaking = guide.t < 6;
+    if (guide.t > 1.4 && UI.guide.classList.contains("hidden")) showGuideChoice();
+  } else if (guide.stage === "ask") {
+    greeter.state.lookAt = eye;
+  } else if (guide.stage === "walk") {   // they walk briskly to the call panel; you follow a step behind
+    greeter.state.lookAt = null;
+    const done = guide.t > 0.6 && greeter.walkToward(panel.x, panel.z, dt, 1.5);
+    const gx = greeter.root.position.x, gz = greeter.root.position.z;
+    if (guide.t > 1.0) stepPlayer(gx * 0.5 + cx * 0.5, Math.max(gz + 1.5, LOBBY.minZ + 1.8), dt, 1.5);
+    turnToFace(Math.atan2(-(gx - player.x), -(gz - player.z)), dt);
+    if (done) { guide.stage = "press"; guide.t = 0; greeter.state.walking = false; }
+  } else if (guide.stage === "press") {   // presses the button for you
+    greeter.turnToward(Math.PI, dt * 2);
+    turnToFace(Math.atan2(-(cx - player.x), -(LOBBY.minZ - player.z)), dt);
+    if (guide.t > 0.7 && !guide.called) { guide.called = true; state = "lobby"; callLift(guide.target); }
+    if (guide.called && guide.t > 1.2) { guide.stage = "aside"; guide.t = 0; }
+  } else if (guide.stage === "aside") {   // steps aside and waits for the doors with you
+    const sx = guide.target === "B" ? LIFT_B + 1.25 : LIFT_A - 1.25, sz = LOBBY.minZ + 0.9;
+    if (greeter.walkToward(sx, sz, dt, 1.2)) { greeter.state.walking = false; greeter.turnToward(Math.atan2(player.x - sx, player.z - sz), dt); greeter.state.lookAt = eye; }
+    stepPlayer(cx, LOBBY.minZ + 1.4, dt, 1.2);
+    turnToFace(Math.atan2(-(cx - player.x), -(LOBBY.minZ - player.z)), dt);
+    if ((state === "open" && guide.target === "A") || (state === "openB" && guide.target === "B")) {
+      guide.stage = "enter"; guide.t = 0;
+      say(greeter, guide.target === "A" ? "In you go, and good luck! You've got until their floor." : "Enjoy the party!", "female", 3000);
+    }
+  } else if (guide.stage === "enter") {   // you step into the lift
+    greeter.state.lookAt = eye;
+    if (guide.t > 0.8 && stepPlayer(cx + (guide.target === "A" ? -0.3 : 0), LOBBY.minZ - 1.1, dt, 1.2)) {
+      if (state === "open") board(); else if (state === "openB") boardB();   // you're in: the doors close behind you
+    }
+    turnToFace(Math.atan2(-(cx - player.x), -(LOBBY.minZ - 2 - player.z)), dt);
+    if (state === "boarding" || state === "ridingB" || state === "riding") { guide = { stage: "home", t: 0 }; }
+  } else if (guide.stage === "home") {   // back to the door for the next guest
+    greeter.state.lookAt = null;
+    if (guide.t > 2 && greeter.walkToward(GREETER_HOME.x, GREETER_HOME.z, dt, 1.2)) { greeter.state.walking = false; greeter.root.rotation.y = 0; guide = null; }
+  }
+}
+
+// ---------------- loading screen: everything loads and warms up here, so nothing stutters later ----------------
+async function runLoading() {
+  const bar = $("load3dBar"), pct = $("load3dPct"), btn = $("load3dGo");
+  let shown = 0;
+  const setPct = (v) => { shown = Math.max(shown, Math.min(100, Math.round(v))); bar.style.width = shown + "%"; pct.textContent = shown + "%"; };
+  const t0 = performance.now();
+  let avatarsDone = 0; const avatarsTotal = 1;
+  const timer = setInterval(() => {
+    const m = modelsProgress(), tx = texturesProgress();
+    const files = (m.done + tx.done + avatarsDone) / Math.max(1, m.total + tx.total + avatarsTotal);
+    setPct(Math.min(85, files * 85, (performance.now() - t0) / 120));
+  }, 150);
+  const settle = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 30000))]);
+  await settle(preloadAvatars().then(() => { avatarsDone = 1; }));
+  await settle(Promise.allSettled([modelsSettled(), texturesSettled()]));
+  await settle(Promise.allSettled([modelsSettled(), texturesSettled()]));   // models can ask for more textures once loaded
+  clearInterval(timer); setPct(88);
+  // build the rooftop party now and draw every corner once off-screen, so shaders and textures are ready
+  try { prepareRoof(false); } catch (e) { console.warn(e); }
+  try { await renderer.compileAsync?.(scene, camera); } catch {}
+  const views = [[0, 1.6, 5.5, 0], [0, 1.6, -3, Math.PI], [LIFT_A, 1.6, LOBBY.minZ - 1.3, Math.PI], [LIFT_A, 1.6, LOBBY.minZ - 1.3, 0],
+    ...[0, Math.PI / 2, Math.PI, -Math.PI / 2, 0.8, -0.8].map((yaw) => [RX, 1.6, 6.5, yaw]), [RX, 1.6, 0, 0], [RX, 1.6, 0, Math.PI]];
+  const rt = new THREE.WebGLRenderTarget(320, 200), cam = new THREE.PerspectiveCamera(75, 1.6, 0.05, 700);
+  for (let i = 0; i < views.length; i++) {
+    const [x, y, z, yaw] = views[i];
+    cam.position.set(x, y, z); cam.rotation.set(-0.05, yaw, 0, "YXZ"); cam.updateMatrixWorld();
+    const prev = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(prev);
+    setPct(88 + (i + 1) / views.length * 12);
+    await new Promise((r) => requestAnimationFrame(() => r()));
+  }
+  rt.dispose(); warmQueue = [];
+  setPct(100); loadDone = true;
+  btn.disabled = false; btn.textContent = "Enter Skyline Tower";
+  $("load3dStatus").textContent = "Ready.";
+  btn.onclick = () => { $("load3d").classList.add("done"); setTimeout(() => $("load3d").classList.add("hidden"), 450); startGreeter(); };
+}
+
 // ---------------- per-frame update ----------------
 function tick() {
   requestAnimationFrame(tick);
@@ -1425,6 +1604,7 @@ function tick() {
   }
 
   // ---- lobby / lifts ----
+  if (state === "guided") hint("");
   if (state === "lobby") {
     hovered = null;
     const hit = aimAt([buttons.A.hit, buttons.B.hit], 2.6);
@@ -1454,7 +1634,8 @@ function tick() {
     cloudsOut(Math.min(1, Math.max(0, (rideT - 4.0) / 1.3)));
     camera.position.y += Math.sin(t * 9) * 0.0015;
     if (rideT > 5.4) {
-      const dx = player.x - LIFT_B, dz = player.z - CZ_B;
+      const cl = (v, r) => Math.max(-r, Math.min(r, v));
+      const dx = cl(player.x - LIFT_B, ROOF_CAR.w / 2 - 0.35), dz = cl(player.z - CZ_B, ROOF_CAR.d / 2 - 0.35);
       placeInRoofCar(dx, dz, Math.PI, 1);
       openOntoRoof(false);
     }
@@ -1551,6 +1732,14 @@ function tick() {
       if (p.returning && goTo(p.h, p.home.x, p.home.z, dt, 1.0)) {   // back to where they were after an introduction
         p.returning = false; p.away = false; p.h.root.position.y = p.home.y || 0; p.h.root.rotation.y = p.home.yaw; p.h.state.sitting = !!p.home.sitting;
       }
+      if (p.leading && (state !== "roofArrive" || openT > 1.0)) {   // the person you pitched to leads you to the fire pit
+        if (!p.leadAt) { p.leadAt = performance.now(); say(p.h, `Come on, let's grab a seat by the fire.`, p.c.look?.body || p.c.voice_hint?.gender, 3500); }
+        if (goTo(p.h, p.home.x, p.home.z, dt, 1.05)) {
+          p.leading = false; p.h.root.position.set(p.home.x, p.home.y || 0, p.home.z); p.h.root.rotation.y = p.home.yaw; p.h.state.sitting = !!p.home.sitting; p.h.state.walking = false;
+          say(p.h, "Here, take the seat next to me.", p.c.look?.body || p.c.voice_hint?.gender, 3500);
+          actTip(`Sit down next to ${firstName(p.c)} (aim at the seat, press E), then just keep talking`, 6000);
+        }
+      }
       if (p.walkOff && p.h !== focus) {
         goTo(p.h, RX - 8.6, -4.6, dt, 1.2);
         if (performance.now() - p.walkOff > 15000) { p.walkOff = 0; p.returning = true; }
@@ -1598,6 +1787,8 @@ function tick() {
 
   // ---- lobby life ----
   if (area === "lobby" && lobbyGroup.visible) {
+    updateGuide(dt);
+    greeter.update(dt, t);
     receptionist.state.lookAt = Math.hypot(player.x - 7, player.z - 0.5) < 4 ? new THREE.Vector3(player.x, EYE, player.z) : null;
     receptionist.update(dt, t);
     for (const w of walkers) {
@@ -1613,7 +1804,7 @@ function tick() {
   const seated = player.eye < EYE - 0.1;
   camera.position.y = player.eye + (seated ? 0 : Math.sin(player.bob) * 0.035) + (state === "riding" ? Math.sin(t * 7) * 0.002 : 0);
   camera.position.x = player.x; camera.position.z = player.z;
-  const faceTarget = convo && area === "lobby" ? npc : null;
+  const faceTarget = convo && area === "lobby" ? npc : (guide && (guide.stage === "greet" || guide.stage === "ask")) ? greeter : null;
   if (faceTarget && !(faceTarget.leaving)) {
     faceTarget.head.getWorldPosition(camLook); camLook.y += 0.05;
     const yaw = Math.atan2(-(camLook.x - player.x), -(camLook.z - player.z));
@@ -1673,6 +1864,9 @@ function reset() {
   if (cleaner) { cleaner.mode = "home"; cleaner.task = null; cleaner.state.sweep = false; }
   togglePhone(false); crowd?.silence();
   chooseNpc();
+  if (greeter) { greeter.root.position.set(GREETER_HOME.x, 0, GREETER_HOME.z); greeter.root.rotation.y = 0; greeter.state.walking = false; greeter.state.wave = false; }
+  guide = null; UI.guide?.classList.add("hidden");
+  if (loadDone) setTimeout(startGreeter, 400);
 }
 
 /** Back on the rooftop after a conversation's report. */
@@ -1798,7 +1992,12 @@ window.Lift3D = {
         title: $("title3d"), say: $("say3d"), choice: $("l3Choice"), toast: $("toast3d"), hud: document.querySelector("#lift3d .hud"), act: $("act3d"), subs: $("subs3d"), type: $("type3d"), typeIn: $("type3dIn"),
         channelBtns: [...document.querySelectorAll("#l3Channel button")],
       });
+      Object.assign(UI, { guide: $("guide3d") });
       build();
+      $("guideA").onclick = () => chooseLift("A"); $("guideB").onclick = () => chooseLift("B");
+      document.addEventListener("keydown", (e) => { if (guide?.stage === "ask" && visible()) { if (e.key === "1") chooseLift("A"); if (e.key === "2") chooseLift("B"); } });
+      $("load3d").classList.remove("hidden");
+      runLoading();
       new ResizeObserver(resize).observe($("lift3dView"));
       new ResizeObserver(resize).observe($("stage3d"));
       const cvs = renderer.domElement;

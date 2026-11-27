@@ -402,3 +402,28 @@ canvas.real3d { filter: contrast(1.04) saturate(1.06); }
 .type3d { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); z-index: 5; }
 .type3d input { width: 100%; box-sizing: border-box; background: rgba(8,10,18,.85); color: #f8fafc; border: 1px solid rgba(253,230,138,.45); border-radius: 3px; padding: 8px 12px; font: 14px Verdana, Tahoma, sans-serif; outline: none; }
 
+/* ---- the concierge's question: two big choices ---- */
+.guide3d { position: absolute; left: 50%; bottom: 168px; transform: translateX(-50%); display: flex; gap: 12px; z-index: 6; width: min(760px, calc(100% - 32px)); }
+.guide-btn { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px 16px; border-radius: 4px; border: 1px solid rgba(253,230,138,.45); background: rgba(10,14,24,.9); color: #f8fafc; font: 700 16px Verdana, Tahoma, sans-serif; cursor: pointer; transition: transform .12s ease, border-color .12s ease; }
+.guide-btn:hover { transform: translateY(-2px); border-color: #fde68a; }
+.guide-btn.primary { background: rgba(120,53,15,.92); border-color: #fbbf24; }
+.guide-btn small { font: 400 12px Verdana, Tahoma, sans-serif; color: #e2e8f0; }
+.guide-btn .k { display: inline-block; font-size: 11px; padding: 1px 6px; border: 1px solid rgba(255,255,255,.5); border-radius: 3px; margin-bottom: 2px; }
+@media (max-width: 640px) { .guide3d { flex-direction: column; bottom: 130px; } }
+
+/* ---- loading screen: welcome + how to play while everything loads ---- */
+.load3d { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; background: radial-gradient(ellipse at 50% 30%, #1e2a5a 0%, #0b1024 70%); transition: opacity .45s ease; overflow-y: auto; }
+.load3d.done { opacity: 0; pointer-events: none; }
+.load3d-card { max-width: 640px; width: 100%; color: #e5e7eb; font-family: Verdana, Tahoma, sans-serif; }
+.load3d-kicker { color: #fbbf24; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; }
+.load3d h1 { margin: 6px 0 8px; font-size: clamp(26px, 5vw, 40px); color: #fff; }
+.load3d-lead { margin: 0 0 16px; color: #cbd5e1; line-height: 1.5; }
+.load3d-steps { margin: 0 0 20px; padding-left: 20px; display: grid; gap: 10px; line-height: 1.5; font-size: 14px; }
+.load3d-steps b { color: #fde68a; }
+.load3d kbd { background: #1f2937; border: 1px solid #475569; border-radius: 3px; padding: 0 5px; font-size: 12px; margin-right: 2px; }
+.load3d-bar { height: 6px; background: rgba(255,255,255,.12); border-radius: 3px; overflow: hidden; }
+.load3d-bar > div { height: 100%; width: 0; background: linear-gradient(90deg, #f59e0b, #fde68a); transition: width .25s ease; }
+.load3d-foot { display: flex; justify-content: space-between; margin: 8px 0 16px; font-size: 12px; color: #94a3b8; }
+.load3d .primary.big { width: 100%; padding: 14px; font-size: 17px; }
+.load3d .primary.big:disabled { opacity: .55; cursor: wait; }
+
