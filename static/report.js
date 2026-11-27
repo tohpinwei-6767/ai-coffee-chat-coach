@@ -13,7 +13,7 @@
 window.Report = (() => {
   const MODE = { elevator: "Elevator pitch", lift: "Elevator pitch", coffee: "Coffee chat", event: "Networking event" };
   const LABEL = {
-    brilliant: { c: "#2fbf8f", icon: "!!", name: "Brilliant", help: "a line only they could answer" },
+    brilliant: { c: "#3fd0a0", icon: "!!", name: "Brilliant", help: "a line only they could answer" },
     great: { c: "#5b9bd5", icon: "!", name: "Great", help: "changed where it was going" },
     good: { c: "#8fc26b", icon: "✓", name: "Good", help: "kept it moving" },
     miss: { c: "#e6b84a", icon: "?!", name: "Miss", help: "an opening you walked past" },
@@ -24,16 +24,16 @@ window.Report = (() => {
 
   const REPORT_CSS = `
     @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap');
-    .report { --paper: #1a1815; --card: #232019; --ink: #f0ece4; --mute: #a9a194; --rule: #39342e; --green: #2fbf8f; --cream: #f0ece4; --cream-ink: #1b1813;
-              --panel-bg: #2b2824; --panel-ink: #f0ece4; --panel-mute: #a9a194; --panel-rule: #3d3832;
+    .report { --paper: #151310; --card: #24211c; --ink: #f5f1e8; --mute: #c2bbae; --rule: #443e36; --green: #3fd0a0; --cream: #f5f1e8; --cream-ink: #1b1813;
+              --panel-bg: #2e2a25; --panel-ink: #f5f1e8; --panel-mute: #c2bbae; --panel-rule: #443e36;
               max-width: 1180px; gap: 16px; background: var(--paper); color: var(--ink); padding: 8px 0 32px; font-family: Inter, system-ui, sans-serif; }
     .report .display { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.03em; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) { --bg: #1a1815; --panel: #232019; --text: #f0ece4; --muted: #a9a194; --line: #39342e; --accent: #2fbf8f; --accent-soft: rgba(47, 191, 143, .12); --ok: #2fbf8f; --shadow: none; background: #1a1815; color: #f0ece4; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .topbar { background: #1a1815; backdrop-filter: none; border-bottom-color: #39342e; }
+    body:has(:is(#report, #reports, #setup):not(.hidden)) { --bg: #151310; --panel: #24211c; --text: #f5f1e8; --muted: #c2bbae; --line: #443e36; --accent: #3fd0a0; --accent-soft: rgba(63, 208, 160, .12); --ok: #3fd0a0; --shadow: none; background: #151310; color: #f5f1e8; }
+    body:has(:is(#report, #reports, #setup):not(.hidden)) .topbar { background: #151310; backdrop-filter: none; border-bottom-color: #443e36; }
     body:has(:is(#report, #reports, #setup):not(.hidden)) .brand { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .nav button.active { box-shadow: inset 0 -2px 0 #2fbf8f; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .primary { background: #2fbf8f; color: #16130f; } body:has(:is(#report, #reports, #setup):not(.hidden)) .primary:hover { background: #3fd0a0; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .ghost { color: #2fbf8f; border-color: #39342e; }
+    body:has(:is(#report, #reports, #setup):not(.hidden)) .nav button.active { box-shadow: inset 0 -2px 0 #3fd0a0; }
+    body:has(:is(#report, #reports, #setup):not(.hidden)) .primary { background: #3fd0a0; color: #16130f; } body:has(:is(#report, #reports, #setup):not(.hidden)) .primary:hover { background: #5ddbb0; }
+    body:has(:is(#report, #reports, #setup):not(.hidden)) .ghost { color: #3fd0a0; border-color: #443e36; }
     body:has(:is(#reports, #setup):not(.hidden)) .hero h1, body:has(:is(#reports, #setup):not(.hidden)) .card h2 { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.02em; }
     .report details { border: 0; border-radius: 0; padding: 0; margin: 0; background: none; }   /* style.css draws dashed boxes around every details */
     .report details summary { color: inherit; font-size: inherit; font-weight: inherit; }
@@ -48,7 +48,7 @@ window.Report = (() => {
     .report .script { padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; }
     /* chat bubbles shaped like WhatsApp's: rounded, a small tail at the top outer corner, theirs on the left, yours on
      * the right, no name next to each one (names only inside group chats, like WhatsApp groups). Colours are ours. */
-    .report .script .line { display: flex; flex-direction: column; align-items: flex-start; font-size: 15px; line-height: 1.45; transition: opacity .2s; max-width: 78%;
+    .report .script .line { display: flex; flex-direction: column; align-items: flex-start; font-size: 16px; line-height: 1.5; transition: opacity .2s; max-width: 78%;
       background: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; }   /* style.css gives .line a tinted box; not here */
     .report .script .line.ai, .report .script .line.user { background: none; border-radius: 0; }
     .report .script .line + .line.ai, .report .script .line + .line.user { margin-top: 2px; }
@@ -57,8 +57,8 @@ window.Report = (() => {
     .report .script .line .txt::before { content: ""; position: absolute; top: 0; width: 0; height: 0; border-style: solid; }
     .report .script .line .who { display: none; }
     .report .script.group .line.ai .who { display: block; font-size: 13px; font-weight: 700; color: var(--green); margin: 0 0 2px 10px; }
-    .report .script .line.ai .txt { background: #312d27; color: var(--ink); border-top-left-radius: 0; margin-left: 8px; }
-    .report .script .line.ai .txt::before { left: -8px; border-width: 0 8px 9px 0; border-color: transparent #312d27 transparent transparent; }
+    .report .script .line.ai .txt { background: #3a352e; color: var(--ink); border-top-left-radius: 0; margin-left: 8px; }
+    .report .script .line.ai .txt::before { left: -8px; border-width: 0 8px 9px 0; border-color: transparent #3a352e transparent transparent; }
     .report .script .line.user { align-self: flex-end; align-items: flex-end; }
     .report .script .line.user .txt { background: var(--cream); color: var(--cream-ink); border-top-right-radius: 0; margin-right: 8px; }
     .report .script .line.user .txt::before { right: -8px; border-width: 0 0 9px 8px; border-color: transparent transparent transparent var(--cream); }
@@ -73,28 +73,28 @@ window.Report = (() => {
     .report .panel .ptitle { position: relative; }
     .report .coach { padding: 20px 22px 0; display: flex; align-items: flex-start; gap: 12px; }
     .report .coach .face { width: 54px; height: 54px; border-radius: 50%; background: #d9cdb6; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--panel-bg); flex-shrink: 0; }
-    .report .coach .say { background: #ffffff; color: var(--cream-ink); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+    .report .coach .say { background: #ffffff; color: var(--cream-ink); border-radius: 12px; padding: 12px 14px; font-size: 15px; line-height: 1.5; }
     .report .coach .say .lbl { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 6px; }
     .report .graph { margin: 16px 22px 0; background: #221f1b; border-radius: 6px; height: 72px; overflow: hidden; }
     .report .graph svg { width: 100%; height: 100%; display: block; }
-    .report .cols { display: grid; grid-template-columns: 120px 1fr 1fr; align-items: center; row-gap: 8px; padding: 16px 22px 0; font-size: 13px; }
+    .report .cols { display: grid; grid-template-columns: 120px 1fr 1fr; align-items: center; row-gap: 8px; padding: 16px 22px 0; font-size: 14px; }
     .report .cols .c { text-align: center; } .report .cols b.name { font-weight: 700; }
     .report .cols .score { display: inline-block; background: #ffffff; color: var(--cream-ink); font-weight: 700; font-size: 20px; padding: 6px 14px; border-radius: 6px; min-width: 44px; }
     .report .cols .score.them { background: var(--panel-rule); color: var(--panel-ink); } .report .cols .score small { font-size: 12px; font-weight: 500; color: var(--panel-mute); }
     .report .cols .under { color: var(--panel-mute); font-size: 13px; }
-    .report .counts, .report .phases { margin: 14px 22px 0; border-top: 1px solid var(--panel-rule); padding-top: 12px; display: grid; row-gap: 10px; font-size: 13px; align-items: center; }
+    .report .counts, .report .phases { margin: 14px 22px 0; border-top: 1px solid var(--panel-rule); padding-top: 12px; display: grid; row-gap: 11px; font-size: 14px; align-items: center; }
     .report .counts { grid-template-columns: 96px 1fr 32px 1fr; } .report .phases { grid-template-columns: 96px 1fr; }
     .report .counts .k, .report .phases .k { color: var(--panel-mute); } .report .counts .n { text-align: center; font-weight: 700; } .report .counts .h { color: var(--panel-mute); }
     .report .dot { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
-    .report .phases .v { display: flex; align-items: center; gap: 8px; color: #d9d2c4; }
+    .report .phases .v { display: flex; align-items: center; gap: 8px; color: var(--panel-ink); }
     .report .panel .foot { margin-top: auto; padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 10px; }
     .report .bigbtn { display: flex; align-items: center; justify-content: center; height: 54px; background: var(--green); color: #16130f; border-radius: 8px; font-size: 18px; font-weight: 700; border: 0; cursor: pointer; width: 100%; }
     .report .bigbtn.quiet { background: #3a3733; color: var(--panel-ink); font-size: 15px; height: 46px; }
     .report .note-block { margin: 18px 22px 0; display: flex; flex-direction: column; gap: 6px; }
-    .report .note-block .t { font-size: 14px; font-weight: 600; } .report .note-block .b { font-size: 14px; line-height: 1.5; color: #d9d2c4; }
+    .report .note-block .t { font-size: 14px; font-weight: 600; } .report .note-block .b { font-size: 15px; line-height: 1.5; color: var(--panel-ink); }
     .report .best { margin: 18px 22px 0; background: #1f1d1a; border: 1px solid var(--panel-rule); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
-    .report .best .t { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #2fbf8f; font-weight: 700; }
-    .report .best .q { font-size: 14px; line-height: 1.5; } .report .best .w { font-size: 14px; color: var(--panel-mute); line-height: 1.5; }
+    .report .best .t { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #3fd0a0; font-weight: 700; }
+    .report .best .q { font-size: 15px; line-height: 1.5; } .report .best .w { font-size: 14px; color: var(--panel-mute); line-height: 1.5; }
     .report .nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .report .nav .arrows { display: flex; gap: 8px; } .report .nav .arrows button { width: 40px; height: 40px; border: 1px solid #5a564f; border-radius: 8px; background: transparent; color: var(--panel-ink); font-size: 18px; cursor: pointer; }
     .report .nav .arrows button:disabled { opacity: .35; cursor: default; }
@@ -126,7 +126,7 @@ window.Report = (() => {
     .report .crit-na { font-size: 13px; color: var(--mute); } .report .crit-body { padding: 0 4px 16px; font-size: 15px; } .report .crit-body p { margin: 0 0 10px; } .report .crit-body .ev-list { margin: 0 0 12px; }
     .report .ev-list { display: flex; flex-direction: column; gap: 8px; }
     .report .evidence { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid var(--rule); border-radius: 0; padding: 4px 12px; font-size: 15px; font-style: italic; cursor: pointer; color: var(--ink); } .report .evidence:hover { border-left-color: var(--green); } .report .ev-note { display: block; font-style: normal; color: var(--mute); font-size: 14px; margin-top: 2px; }
-    .report .tag { border-radius: 4px; background: rgba(47, 191, 143, .15); color: var(--green); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; }
+    .report .tag { border-radius: 4px; background: rgba(63, 208, 160, .15); color: var(--green); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; }
     .report .points { list-style: none; padding: 0; margin: 0; } .report .points li { padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; } .report .points li:last-child { border-bottom: 0; }
     .report .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
     .report blockquote.imp { margin: 0; border-left: 2px solid var(--green); padding: 4px 16px; font-size: 16px; line-height: 1.55; font-style: italic; }
@@ -153,10 +153,10 @@ window.Report = (() => {
     .report .coach-read p { margin: 10px 0 0; font-size: 15px; line-height: 1.55; color: var(--ink); }
     .report .hear { font: inherit; font-size: 14px; font-weight: 600; margin-top: 8px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--green); background: transparent; color: var(--green); cursor: pointer; width: fit-content; }
     .report .hear:hover { background: rgba(29, 107, 69, .08); } .report .hear:disabled { opacity: .6; cursor: default; }
-    .report .panel .hear { background: #2fbf8f; border-color: #2fbf8f; color: #16130f; align-self: flex-start; margin-top: 4px; } .report .panel .hear:hover { background: #3fd0a0; } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
+    .report .panel .hear { background: #3fd0a0; border-color: #3fd0a0; color: #16130f; align-self: flex-start; margin-top: 4px; } .report .panel .hear:hover { background: #5ddbb0; } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
     @media (max-width: 900px) { .report .tiles { grid-template-columns: 1fr 1fr; } }
     .report .recs { padding-left: 22px; margin: 0; } .report .recs li { padding: 6px 0; } .report .recs li::marker { color: var(--green); font-weight: 600; }
-    .report .flash .txt { animation: rflash 1.2s ease; } @keyframes rflash { 0% { box-shadow: 0 0 0 4px rgba(47, 191, 143, .7); } 100% { box-shadow: 0 0 0 0 transparent; } }
+    .report .flash .txt { animation: rflash 1.2s ease; } @keyframes rflash { 0% { box-shadow: 0 0 0 4px rgba(63, 208, 160, .7); } 100% { box-shadow: 0 0 0 0 transparent; } }
     @media (max-width: 900px) { .report .review { grid-template-columns: 1fr; } .report .big3, .report .ledger, .report .grid2 { grid-template-columns: 1fr; } }
   `;
   function ensureCss() {
@@ -251,7 +251,7 @@ window.Report = (() => {
       <div class="ptitle display"><button class="back" id="stepBack">← Summary</button><span class="star">★</span> Turn ${i + 1} of ${turns.length}</div>
       <div class="coach"><div class="face">Coach</div><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
       ${said ? `<div class="note-block"><div class="t">What ${esc(firstC)} had just said</div><div class="b">“${esc(said)}”</div></div>` : ""}
-      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#2fbf8f;width:20px;height:20px">★</span>Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}</div>` : ""}
+      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#3fd0a0;width:20px;height:20px">★</span>Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}</div>` : ""}
       <div class="foot">
         <div class="nav">
           <div class="arrows"><button id="stepPrev" aria-label="Previous turn" ${i === 0 ? "disabled" : ""}>‹</button><button id="stepNext" aria-label="Next turn" ${i === turns.length - 1 ? "disabled" : ""}>›</button></div>
