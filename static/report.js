@@ -138,12 +138,6 @@ window.Report = (() => {
     .report .coach-play { font: inherit; font-weight: 600; font-size: 15px; height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--green); color: #fff; cursor: pointer; } .report .coach-play:disabled { opacity: .45; cursor: default; }
     .report .coach-msg { font-size: 14px; color: var(--mute); }
     .report .tile.na b { color: var(--mute); }
-    .report .better-me { margin: 16px 22px 0; background: #1f1d1a; border: 1px solid var(--panel-rule); border-radius: 12px; padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 4px; }
-    .report .better-me .bm-k { font-size: 12px; font-weight: 700; color: var(--panel-mute); text-transform: uppercase; letter-spacing: .04em; margin-top: 8px; } .report .better-me .bm-k:first-child { margin-top: 0; }
-    .report .better-me .bm-orig { font-size: 14px; line-height: 1.5; color: var(--panel-mute); }
-    .report .better-me .bm-new { font-size: 17px; line-height: 1.5; color: var(--panel-ink); }
-    .report .panel .better-me .hear-big { margin-top: 12px; height: 40px; padding: 0 18px; font-size: 14px; align-self: flex-start; background: #2fbf8f; border-color: #2fbf8f; color: #16130f; }
-    .report .panel .better-me .hear-big:hover { background: #3fd0a0; }
     .report .el-list { list-style: none; padding: 0; margin: 0; } .report .el-list li { padding: 8px 0; border-top: 1px solid var(--rule); font-size: 15px; display: flex; gap: 10px; align-items: baseline; }
     .report .el-list li .mark { width: 20px; flex-shrink: 0; font-weight: 700; } .report .el-list li.ok .mark { color: var(--green); } .report .el-list li.bad .mark { color: #b5462c; } .report .el-list li.na .mark { color: var(--mute); }
     .report .el-list li .why { color: var(--mute); font-size: 14px; }
@@ -151,7 +145,7 @@ window.Report = (() => {
     .report .coach-read p { margin: 10px 0 0; font-size: 15px; line-height: 1.55; color: var(--ink); }
     .report .hear { font: inherit; font-size: 14px; font-weight: 600; margin-top: 8px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--green); background: transparent; color: var(--green); cursor: pointer; width: fit-content; }
     .report .hear:hover { background: rgba(29, 107, 69, .08); } .report .hear:disabled { opacity: .6; cursor: default; }
-    .report .panel .hear { border-color: #2fbf8f; color: #2fbf8f; align-self: flex-start; } .report .panel .hear:hover { background: rgba(47, 191, 143, .12); } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
+    .report .panel .hear { background: #2fbf8f; border-color: #2fbf8f; color: #16130f; align-self: flex-start; margin-top: 4px; } .report .panel .hear:hover { background: #3fd0a0; } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
     @media (max-width: 900px) { .report .tiles { grid-template-columns: 1fr 1fr; } }
     .report .recs { padding-left: 22px; margin: 0; } .report .recs li { padding: 6px 0; } .report .recs li::marker { color: var(--green); font-weight: 600; }
     .report .flash .txt { animation: rflash 1.2s ease; } @keyframes rflash { 0% { box-shadow: 0 0 0 4px #f1e2a8; } 100% { box-shadow: 0 0 0 0 transparent; } }
@@ -219,7 +213,6 @@ window.Report = (() => {
     return `
       <div class="ptitle display"><span class="star">★</span> Conversation Review</div>
       <div class="coach"><div class="face">Coach</div><div class="say">${esc(r.coach_line || r.overall_summary || "")}</div></div>
-      ${sayItBetterHtml(r)}
       ${graphHtml(r)}
       <div class="cols">
         <span></span><b class="name c">You</b><b class="name c">${esc(firstC)}</b>
@@ -233,17 +226,6 @@ window.Report = (() => {
       </div>
       ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><span class="dot" style="background:${V.c};width:20px;height:20px">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
       ${(r.turns || []).length ? `<div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>` : ""}`;
-  }
-
-  // the moment: your weakest line, the better one, and your own voice saying it (only when the clone exists)
-  function sayItBetterHtml(r) {
-    const hf = r.headline_fix;
-    if (!ownVoice() || !hf || !hf.try_instead) return "";
-    return `<div class="better-me">
-        <div class="bm-k">You said</div><div class="bm-orig">“${esc(hf.original)}”</div>
-        <div class="bm-k">Say this instead</div><div class="bm-new">“${esc(hf.try_instead)}”</div>
-        <button class="hear hear-big" data-hear="${hf.turn}">Hear it in your voice</button>
-      </div>`;
   }
 
   // ---------- the panel, step mode ----------
