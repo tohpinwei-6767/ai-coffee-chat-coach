@@ -2,7 +2,7 @@
   "_note": "Fictional demo characters. People and companies are invented. Edit freely: profile = the ONLY facts the AI may state. personality = friendly | busy | curious | formal | difficult. spot = position in the event world (pixels). voice_hint is used to pick an ElevenLabs voice on the day. look = 3D appearance (body: male|female, bottom: trousers|skirt (optional), hair_style: short|bob|bun|long, colours as hex; tie optional). profile.hobbies = interests outside work (shown on the in-game phone; the AI may talk about them). ambient_lines = things they say to other guests at the rooftop party (overheard by the player; the AI knows it said them). connections = other guests this person knows (id + how they know each other); used for introductions at the rooftop party, and the only facts the AI may state about them. avatar (optional) = a realistic 3D person from static/avatars/ (Microsoft Rocketbox, MIT) used instead of the code-built look. Pinwei, Marcus, Jovan and Jermaine are the team's own names used with their permission; their careers here are fictional practice personas.",
   "event": {
     "name": "Skyline Networking Night",
-    "tagline": "Finance, tech & climate professionals — rooftop reception"
+    "tagline": "Finance, tech and climate professionals · Rooftop reception"
   },
   "characters": [
     {

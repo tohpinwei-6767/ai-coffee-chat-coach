@@ -7,6 +7,7 @@ window.Dashboard = (() => {
     $("eventTagline").textContent = S.event?.tagline || "Tonight";
     if ($("goWorld")) $("goWorld").onclick = () => go("world");   // 2D event retired from the menu (code kept)
     $("goLift").onclick = () => go("lift3d");
+    if ($("heroGo")) $("heroGo").onclick = () => go("lift3d");
     $("goSetup").onclick = () => go("setup");
     $("demoBtn").onclick = () => startDemo();
     $("openSample").onclick = () => openReport("sample", { backTo: "dashboard" });
@@ -37,7 +38,7 @@ window.Dashboard = (() => {
 
   function rowHtml(s) {
     const when = s.started_at ? new Date(s.started_at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
-    const score = s.score != null ? `<span class="score-pill">${s.score}</span>` : `<span class="score-pill na">—</span>`;
+    const score = s.score != null ? `<span class="score-pill">${s.score}</span>` : `<span class="score-pill na">·</span>`;
     return `<button class="session-row" data-id="${esc(s.id)}">
       ${score}
       <span><b>${esc(s.character || "Unknown")}</b><span class="muted small"> · ${esc(MODE[s.mode] || s.mode)} · ${esc(s.channel)}</span><br>
@@ -50,7 +51,7 @@ window.Dashboard = (() => {
     const sessions = await loadSessions();
     $("recent").innerHTML = sessions.length
       ? sessions.slice(0, 5).map(rowHtml).join("")
-      : `<p class="muted">No sessions yet. Enter the event and talk to someone — or open the sample report to see what you'll get.</p>`;
+      : `<p class="muted">No sessions yet. Enter the event and talk to someone, or open the sample report to see what you will get.</p>`;
     bindRows("recent", "dashboard");
   }
 
