@@ -67,8 +67,41 @@ def list_voices() -> list[dict]:
     return out
 
 
-# Longest conversation we allow (a coffee chat is 15 min; ElevenLabs' default cap is 600 s, i.e. 10 min).
-MAX_DURATION_S = 20 * 60
+# ---- Agent settings shared by all five agents (Creator plan). Source of truth: the "friendly" agent Marcus tuned in
+# the dashboard on 27 Nov 2026 (GET /v1/convai/agents/<id>, saved as notes/friendly_agent_config.json); field names are
+# exactly as the API returns them. setup_agents.py --update writes these, so dashboard edits made later get overwritten:
+# change them here instead.
+
+# Hard cap set on every agent: 16 minutes (about 15,200 credits at ~950/min), just above the 15-min coffee chat.
+# The app itself hangs up when the chosen mode's time is up (static/app.js), so short modes still stop on time.
+MAX_DURATION_S = 960
+SILENCE_END_CALL_S = 30            # nobody says anything for 30 s -> the call ends
+
+# What the character says when MAX_DURATION_S is reached (in character, so it sounds like they had to go).
+GOODBYES = {
+    "friendly":  "Ah, sorry, I've got to run, someone's waving me over. Really great chatting with you!",
+    "busy":      "Sorry, I really have to go now. Good luck with everything.",
+    "curious":   "Oh no, I've completely lost track of time and I've got to dash. That was fun, though. Let's stay in touch!",
+    "formal":    "I'm afraid I must excuse myself now, I have another commitment. Thank you for the conversation.",
+    "difficult": "Right, I need to get going. Good luck.",
+}
+SHARED_GOODBYE = "Sorry, I have to head off now. It was good talking to you."
+
+LLM_SETTINGS = {"temperature": 0.7, "max_tokens": 200}          # llm + reasoning_effort come from config (VOICE_LLM, VOICE_REASONING)
+TTS_SETTINGS = {"model_id": "eleven_v4_turbo", "expressive_mode": True, "stability": 0.35}   # v4 Turbo, expressive: [laughs] etc. performed
+ASR_SETTINGS = {"provider": "scribe_v3_live", "quality": "high", "keywords": ["LinkedIn", "NTU", "ElevenLabs"]}
+VAD_SETTINGS = {"background_voice_detection": True}             # ignore other people talking in the background
+# Backchannels that should NOT count as interrupting the character (exactly the dashboard's English list).
+IGNORE_TERMS = ["mmhmm", "uhhuh", "uh huh", "uh", "mm", "hmm", "okay", "ok", "okey", "i see", "go on", "go ahead", "right", "gotcha"]
+SHARED_TURN_SETTINGS = {
+    "turn_model": "turn_v3",
+    "speculative_turn": True,                  # starts preparing the reply before your turn has fully ended (faster)
+    "interruption_ignore_terms": IGNORE_TERMS,
+    "interruption_ignore_term_languages": ["en"],
+    "merge_with_default_ignore_terms": False,
+    "silence_end_call_timeout": float(SILENCE_END_CALL_S),
+    "noisy_environment_detection": False,      # stays off: it would tell the judge to "move somewhere quieter"
+}
 
 # Turn-taking per personality (docs: /docs/eleven-agents/customization/conversation-flow).
 # These can't be changed per session (not in the overrides list), so setup_agents.py creates one agent per personality.
@@ -88,7 +121,7 @@ SHARED_TURN = {"turn_eagerness": "normal", "turn_timeout": 10, "soft_timeout": N
 
 def _turn_config(personality: str | None) -> dict:
     prof = TURN_PROFILES.get(personality or "", SHARED_TURN)
-    turn = {"turn_timeout": prof["turn_timeout"], "turn_eagerness": prof["turn_eagerness"]}
+    turn = {**SHARED_TURN_SETTINGS, "turn_timeout": float(prof["turn_timeout"]), "turn_eagerness": prof["turn_eagerness"]}
     if prof["soft_timeout"]:
         secs, msg = prof["soft_timeout"]
         turn["soft_timeout_config"] = {"timeout_seconds": secs, "message": msg, "use_llm_generated_message": False}
@@ -121,38 +154,57 @@ AGENT_OPENING = {
 
 
 def _llm_settings() -> dict:
-    out = {"llm": config.VOICE_LLM}
+    out = {"llm": config.VOICE_LLM, **LLM_SETTINGS}
     if config.VOICE_REASONING:
         out["reasoning_effort"] = config.VOICE_REASONING
     return out
 
 
+def managed_config(personality: str | None = None) -> dict:
+    """Every conversation_config setting this app manages for an agent (the prompt text itself is sent per session).
+    The voice_id is NOT included, so a voice picked in the dashboard is kept."""
+    return {
+        "agent": {
+            **AGENT_OPENING,          # first line comes from the opening_line dynamic variable
+            "language": "en",
+            "max_conversation_duration_message": GOODBYES.get(personality or "", SHARED_GOODBYE),
+            "prompt": _llm_settings(),
+        },
+        "tts": dict(TTS_SETTINGS),
+        "asr": dict(ASR_SETTINGS),
+        "vad": dict(VAD_SETTINGS),
+        "turn": _turn_config(personality),
+        "conversation": {"max_duration_seconds": MAX_DURATION_S},
+    }
+
+
+def config_changes(current: dict, wanted: dict, path: str = "") -> list[tuple[str, object, object]]:
+    """Leaf-by-leaf differences between an agent's current conversation_config and `wanted` (for the dry run)."""
+    out = []
+    for k, v in wanted.items():
+        here, cur = f"{path}.{k}" if path else k, (current or {}).get(k)
+        if isinstance(v, dict) and isinstance(cur, dict):
+            out += config_changes(cur, v, here)
+        elif cur != v:
+            out.append((here, cur, v))
+    return out
+
+
 def update_agent(agent_id: str, personality: str | None = None) -> None:
-    """Agent update (free, no conversation): turn-taking + voice LLM settings from this file, without recreating the agent."""
+    """Agent update (free, no conversation): every managed setting from this file, without recreating the agent."""
     _request("PATCH", f"/v1/convai/agents/{urllib.parse.quote(agent_id)}",
-             {"conversation_config": {"turn": _turn_config(personality), "agent": {"prompt": _llm_settings()}}}, timeout=60)
+             {"conversation_config": managed_config(personality)}, timeout=60)
 
 
 def agent_config(voice_id: str | None = None, personality: str | None = None) -> dict:
     """An agent we create once. Per-session prompt/voice are sent as overrides; turn-taking is per agent."""
-    tts = {"model_id": "eleven_v4_turbo"}   # Eleven v4 Turbo = expressive mode on (audio tags like [laughs] are performed)
+    cc = managed_config(personality)
+    cc["agent"]["prompt"]["prompt"] = "You are a professional at a networking event. (Replaced per session.)"
     if voice_id:
-        tts["voice_id"] = voice_id
+        cc["tts"]["voice_id"] = voice_id
     return {
         "name": "Rapport – networking character" + (f" ({personality})" if personality else ""),
-        "conversation_config": {
-            "agent": {
-                **AGENT_OPENING,          # first line comes from the opening_line dynamic variable
-                "language": "en",
-                "prompt": {
-                    "prompt": "You are a professional at a networking event. (Replaced per session.)",
-                    **_llm_settings(),
-                },
-            },
-            "tts": tts,
-            "turn": _turn_config(personality),
-            "conversation": {"max_duration_seconds": MAX_DURATION_S},
-        },
+        "conversation_config": cc,
         "platform_settings": {
             **_analysis_settings(),   # ElevenLabs post-call analysis criteria (data/elevenlabs_analysis.json)
             "overrides": OVERRIDE_PERMISSIONS,

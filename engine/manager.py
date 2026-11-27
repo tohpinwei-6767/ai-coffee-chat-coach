@@ -120,7 +120,7 @@ def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> t
         return (None, False, False, None)
     total = MODES.get(mode, MODES["coffee"])["minutes"] * 60
     remaining = total - elapsed_s
-    if remaining <= 0:
+    if remaining <= 10:   # 10 s early: in voice the app hangs up at 0 (static/app.js tick)
         return ("Time is up. Wrap up now in one or two sentences and say goodbye warmly or politely, depending on how it went.", True, False, "up")
     if remaining <= (25 if mode in ("elevator", "lift") else 90):
         return ("You're nearly out of time. Start bringing the conversation to a natural close within your next reply or two.", True, False, "soon")

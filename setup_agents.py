@@ -10,7 +10,11 @@ Run:  .venv/bin/python setup_agents.py              (skips personalities that al
       .venv/bin/python setup_agents.py busy friendly (only these)
       .venv/bin/python setup_agents.py --update        (update existing agents in place: overrides, {{opening_line}}
                                                      first message, turn-taking, voice LLM + reasoning effort; free)
+      .venv/bin/python setup_agents.py --update --dry-run   (read-only: show what --update would change on each agent)
       (--fix-overrides is the old name for --update)
+
+All agent settings (LLM, TTS, ASR, turn-taking, time limits, goodbye lines) live in engine/voice.py managed_config().
+--update overwrites dashboard edits to those fields, so change them there.
 """
 import sys
 
@@ -24,6 +28,26 @@ wanted = [a for a in sys.argv[1:] if not a.startswith("--")] or list(config.PERS
 bad = [w for w in wanted if w not in config.PERSONALITY_KEYS]
 if bad:
     sys.exit(f"Unknown personality: {', '.join(bad)}. Choose from: {', '.join(config.PERSONALITY_KEYS)}")
+
+if "--dry-run" in sys.argv:
+    # Read-only: one GET per agent, nothing is changed.
+    for p in wanted:
+        agent_id = config.ELEVENLABS_AGENT_IDS.get(p)
+        if not agent_id:
+            print(f"\n{p}: no agent yet (would be created by setup_agents.py without --update)")
+            continue
+        try:
+            cur = voice.get_agent(agent_id)
+        except voice.VoiceError as e:
+            print(f"\n{p}: couldn't read {agent_id}: {e}"); continue
+        changes = voice.config_changes(cur.get("conversation_config") or {}, voice.managed_config(p))
+        ov = ((cur.get("platform_settings") or {}).get("overrides") or {})
+        ov_changes = voice.config_changes(ov, voice.OVERRIDE_PERMISSIONS, "platform_settings.overrides")
+        print(f"\n{p} ({agent_id}): {len(changes) + len(ov_changes)} change(s)")
+        for path, old, new in changes + ov_changes:
+            print(f"  {path}: {old!r} -> {new!r}")
+    print("\nDry run only: nothing was changed. Apply with: .venv/bin/python setup_agents.py --update")
+    sys.exit(0)
 
 if "--update" in sys.argv or "--fix-overrides" in sys.argv:
     bad_agents = 0
@@ -47,7 +71,10 @@ if "--update" in sys.argv or "--fix-overrides" in sys.argv:
               f" | first message: {ag.get('first_message')!r} (default {default!r})"
               f"\n            turn: {turn.get('turn_eagerness')}, {turn.get('turn_timeout')}s"
               f" | voice LLM: {ag['prompt'].get('llm')}, reasoning {ag['prompt'].get('reasoning_effort')!r}")
-        bad_agents += bool(off) or not opening_ok or not llm_ok
+        left = voice.config_changes(voice.get_agent(agent_id)["conversation_config"], voice.managed_config(p))
+        if left:
+            print("            NOT applied: " + ", ".join(path for path, _, _ in left))
+        bad_agents += bool(off) or not opening_ok or not llm_ok or bool(left)
     sys.exit(1 if bad_agents else 0)
 
 created, failed = [], []

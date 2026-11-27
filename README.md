@@ -89,6 +89,7 @@ Open `.env` and replace the placeholders with **your own** keys:
 | `ELEVENLABS_API_KEY` | ElevenLabs: real-time voice (speech-to-text, interruptions, text-to-speech) |
 | `ELEVENLABS_AGENT_ID` | Filled in automatically by `setup_agent.py` (below) |
 | `CLAUDE_MODEL`, `VOICE_LLM`, `PORT` | Optional overrides (see comments in `.env.example`) |
+| `VOICE_LLM` | LLM the ElevenLabs agents speak with. Default `claude-opus-4-7`; `claude-sonnet-5` is the cheaper fallback. Apply with `setup_agents.py --update` |
 
 Leaving the placeholders is fine: the app runs in **offline demo mode** with scripted replies.
 
