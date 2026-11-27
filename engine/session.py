@@ -156,6 +156,17 @@ class Session:
         (config.SESSIONS_DIR / f"{self.id}.json").write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 
+def interruption_note(cuts: list, first: str, they_left: bool) -> str:
+    n = len(cuts)
+    at = ", ".join(f"{int(t // 60000)}:{int(t // 1000 % 60):02d}" for t in cuts if t is not None)
+    line = f"You interrupted {first} {n} time{'s' if n != 1 else ''}" + (f" (at {at})" if at else "") + "."
+    if they_left:
+        return line + f" {first} made an excuse and left because of it. Tip: let them finish their sentence; if you have to jump in, a quick \"sorry, go on\" keeps them on side."
+    if n >= 2:
+        return line + " Tip: let them finish their sentence before you reply; if you have to jump in, a quick \"sorry, go on\" keeps them on side."
+    return line + " Once is fine if it's a quick, relevant question."
+
+
 def analytics(s: Session) -> dict:
     """Only metrics we actually captured. Anything we can't measure is None + a note."""
     ev = s.events
@@ -191,6 +202,9 @@ def analytics(s: Session) -> dict:
     notes = [] if has_audio_timing else ["Speaking-time and response-latency need voice mode; not measured in text mode."]
     if sm.get("note"):
         notes.append(sm["note"])
+    cuts = [x for x in (s.state.get("interruption_log") or [])]
+    if cuts:   # the Conversation Manager's count (one barge-in = one interruption)
+        notes.append(interruption_note(cuts, character.first_name(s.profile), s.state.get("left_because") == "interruptions"))
     return {
         "duration_s": round(s.elapsed(), 1),
         "user_turns": len(users),
@@ -199,7 +213,7 @@ def analytics(s: Session) -> dict:
         "ai_words": ai_words,
         "user_word_share": round(user_words / (user_words + ai_words), 2) if (user_words + ai_words) else None,
         "user_questions": sum(l["text"].count("?") for l in users),
-        "interruptions_by_user": sum(1 for e in ev if e["type"] == "user_interrupted_ai"),
+        "interruptions_by_user": len(cuts) if cuts else sum(1 for e in ev if e["type"] == "user_interrupted_ai"),
         "ai_speaking_s": round(ai_ms / 1000, 1) if has_audio_timing else None,
         "user_speaking_s": round(user_ms / 1000, 1) if has_audio_timing and user_ms else None,
         "avg_response_latency_s": round(sum(latencies) / len(latencies) / 1000, 2) if latencies else None,
@@ -214,6 +228,19 @@ def analytics(s: Session) -> dict:
     }
 
 
+# Offline lines for each interrupt-disengage stage: curt but still a conversation (long enough to be talked over).
+_MOCK_CUT_LINES = {
+    "irritated": [
+        "Sure. I've been in the role a couple of years now, it keeps me busy.",
+        "Right. It's a decent team, honestly, a lot of long days though.",
+        "Mm, I suppose so. It depends a lot on the deal and the people involved.",
+        "Yeah, I did that for a while before I moved across to where I am now.",
+    ],
+    "disengaged": ["Mm. Right.", "Mm-hm. Sure, yeah.", "Right. Okay, then.", "Hm. Yeah, maybe so."],
+    "leave": ["Sorry, I should go say hi to someone. Good luck with everything."],
+}
+
+
 def _mock_reply(s: Session) -> str:
     n = len([l for l in s.transcript if l["role"] == "user"])
     lines = [
@@ -224,6 +251,19 @@ def _mock_reply(s: Session) -> str:
         "[sighs] Hm, interesting. Have you had any experience in the industry so far?",
         "Well, it's been good chatting. Let's stay in touch.",
     ]
+    # offline stand-in for the interrupt-disengage stage directions (engine/manager.py)
+    level = manager.interruption_level(len(s.state.get("interruption_log") or []), s.personality)[0]
+    if level:
+        pool = _MOCK_CUT_LINES[level]
+        last = next((l["text"] for l in reversed(s.transcript) if l["role"] == "ai"), "")
+        i = s.state.get("mock_cut_i", -1) + 1
+        line = pool[i % len(pool)]
+        if f"[offline demo] {line}" == last:   # never the same line twice in a row
+            i += 1; line = pool[i % len(pool)]
+        s.state["mock_cut_i"] = i
+        return f"[offline demo] {line}"
+    if n >= len(lines) and s.state.get("phase") != "closing":   # the goodbye line only when it's actually closing time
+        return f"[offline demo] {lines[1 + (n - len(lines)) % 4]}"
     return f"[offline demo] {lines[min(n - 1, len(lines) - 1)] if n else random.choice(lines)}"
 
 
