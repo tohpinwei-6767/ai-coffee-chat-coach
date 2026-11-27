@@ -177,6 +177,11 @@ def on_interruption(state: dict, personality: str, mode: str, t_ms: int | None, 
     return out
 
 
+# (seconds left for "time is up", seconds left for "nearly out of time"). The 3D lift ride is 40 s of a 42 s session
+# (lift3d.js RIDE_S), so its cues come late: the student's 30 s pitch shouldn't get "I have to go" after one line.
+CUE_AT = {"lift": (6, 15), "elevator": (10, 25), "default": (10, 90)}
+
+
 def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> tuple[str | None, bool, bool, str | None]:
     """Hard time rules, enforced in code so every conversation ends naturally.
     Returns (note, closing, leave_now, key)."""
@@ -192,9 +197,10 @@ def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> t
         return (None, False, False, None)
     total = MODES.get(mode, MODES["coffee"])["minutes"] * 60
     remaining = total - elapsed_s
-    if remaining <= 10:   # 10 s early: in voice the app hangs up at 0 (static/app.js tick)
+    up_at, soon_at = CUE_AT.get(mode, CUE_AT["default"])   # keep in step with static/app.js tick()
+    if remaining <= up_at:   # early: in voice the app hangs up at 0 (static/app.js tick)
         return ("Time is up. Wrap up now in one or two sentences and say goodbye warmly or politely, depending on how it went.", True, False, "up")
-    if remaining <= (25 if mode in ("elevator", "lift") else 90):
+    if remaining <= soon_at:
         return ("You're nearly out of time. Start bringing the conversation to a natural close within your next reply or two.", True, False, "soon")
     return (None, False, False, None)
 

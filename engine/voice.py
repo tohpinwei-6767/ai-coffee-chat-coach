@@ -166,7 +166,7 @@ MAX_SUPPORTED_VOICES = 9   # ElevenLabs multi-voice: at most 10 voices per agent
 def character_voices(voices: list[dict], characters: list[dict] | None = None) -> list[dict]:
     """Multi-voice for 3D group chats (Pin Wei's group chat contract): one voice per world character, labelled with
     their first name, so a reply like "<Sarah>Hi.</Sarah><Priya>Hello.</Priya>" is spoken in two voices.
-    Picks the SAME voice as static/app.js voiceFor() (same gender pool, same index into data/characters.json), so a
+    Picks the SAME voice as static/app.js voiceFor() (same gender pool, nth character of that gender), so a
     person sounds the same alone and in a group. Untagged text uses the session's own voice (the lead).
     Keep this in step with voiceFor() if that changes."""
     if characters is None:
@@ -174,20 +174,21 @@ def character_voices(voices: list[dict], characters: list[dict] | None = None) -
             characters = json.loads((config.DATA_DIR / "characters.json").read_text()).get("characters", [])
         except Exception:
             characters = []
-    out, seen = [], set()
-    for i, c in enumerate(characters):
+    out, seen, same_gender = [], set(), {}
+    for c in characters:
         hint, prof = c.get("voice_hint"), c.get("profile") or {}
         if not voices or not hint:
             continue
         g = (hint.get("gender") or "").lower()
+        same_gender[g] = same_gender.get(g, -1) + 1   # nth character of this gender: spreads them over the voices
         pool = [v for v in voices if (v.get("gender") or "").lower() == g] or voices
         label = ((prof.get("preferred_name") or "").strip() or (prof.get("full_name") or "").strip().split(" ")[0])
         if not label or label in seen:
             continue
         seen.add(label)
-        role = ", ".join(x for x in (prof.get("current_title"), prof.get("current_company")) if x)
-        out.append({"label": label, "voice_id": pool[i % len(pool)]["voice_id"],
-                    "description": f"Everything {prof.get('full_name') or label}{' (' + role + ')' if role else ''} says."})
+        # ElevenLabs shows every label + description to the LLM, in solo calls too: keep it short and say it's group-only
+        out.append({"label": label, "voice_id": pool[same_gender.get(g, 0) % len(pool)]["voice_id"],
+                    "description": f"Only in a group conversation the prompt says {label} is part of: {label}'s lines. Never otherwise."})
     return out[:MAX_SUPPORTED_VOICES]
 
 
@@ -221,8 +222,10 @@ def config_changes(current: dict, wanted: dict, path: str = "") -> list[tuple[st
         if isinstance(v, dict) and isinstance(cur, dict):
             out += config_changes(cur, v, here)
         elif isinstance(v, list) and isinstance(cur, list) and v and all(isinstance(x, dict) for x in v + cur):
-            # lists of objects (supported_voices): the API adds its own fields, so compare only the ones we set
-            if [{f: c.get(f) for f in w} for w, c in zip(v, cur)] != v or len(v) != len(cur):
+            # lists of objects (supported_voices): the API adds its own fields and may reorder, so pair them by label
+            # and compare only the fields we set
+            by = {c.get("label"): c for c in cur}
+            if len(v) != len(cur) or any({f: (by.get(w.get("label")) or {}).get(f) for f in w} != w for w in v):
                 out.append((here, cur, v))
         elif cur != v:
             out.append((here, cur, v))

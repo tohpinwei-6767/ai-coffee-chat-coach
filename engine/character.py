@@ -81,11 +81,12 @@ TAG_RE = re.compile(r"\[(?:" + "|".join(EXPRESSIVE_TAGS) + r")\]\s*", re.I)
 # Group chats: each speaker's words come wrapped in their first name, "<Sarah>Hi.</Sarah>" (ElevenLabs multi-voice;
 # static/lift3d.js splitSpeakers() uses the same pattern for per-speaker subtitles).
 SPEAKER_RE = re.compile(r"<([A-Za-z][\w ]{0,30})>([\s\S]*?)</\1>")
+STRAY_SPEAKER_RE = re.compile(r"</?[A-Z][\w ]{0,30}>")   # a line cut off mid-reply ("<Sarah>Hi there, I") has no closing tag
 
 
 def strip_tags(text: str) -> str:
     """The words without audio tags or group-chat speaker tags (used for word counts, quotes and the Assessment Engine)."""
-    text = SPEAKER_RE.sub(lambda m: " " + m.group(2) + " ", text or "")
+    text = STRAY_SPEAKER_RE.sub(" ", SPEAKER_RE.sub(lambda m: " " + m.group(2) + " ", text or ""))
     return re.sub(r"\s{2,}", " ", TAG_RE.sub("", text)).strip()
 
 
@@ -169,7 +170,7 @@ def _bullets(items: list, fmt) -> str:
     return "\n".join(f"  - {l}" for l in lines) if lines else "  - (not provided)"
 
 
-def profile_facts(profile: dict) -> str:
+def profile_facts(profile: dict, who: str | None = None) -> str:
     """Render ONLY the facts the user supplied. Missing = 'not provided'.
     Extra fields from Germaine's extractor (engine/profile.py) are shown only when present. `hooks` are deliberately
     left out: they are the student's prep questions, and the character mustn't know them in advance."""
@@ -190,20 +191,22 @@ def profile_facts(profile: dict) -> str:
         f"Education:\n{_bullets(profile.get('education', []), edu)}\n"
         f"Notable experiences / highlights:\n{_bullets(profile.get('highlights', []), str)}"
         + (f"\nHobbies / interests outside work:\n{_bullets(profile.get('hobbies', []), str)}" if profile.get("hobbies") else "")
-        + _extra_facts(profile)
+        + _extra_facts(profile, who)
     )
 
 
-def _point(t) -> str:
+def _point(t, wrote: str) -> str:
     """A talking point: a plain string, or {point, source} (the source is a verbatim quote from their profile)."""
     if isinstance(t, str):
         return t
-    if not isinstance(t, dict) or not t.get("point"):
+    if not isinstance(t, dict) or not isinstance(t.get("point"), str) or not t["point"]:
         return ""
-    return t["point"] + (f' (you wrote: "{t["source"]}")' if t.get("source") else "")
+    return t["point"] + (f' ({wrote}: "{t["source"]}")' if isinstance(t.get("source"), str) and t["source"] else "")
 
 
-def _extra_facts(profile: dict) -> str:
+def _extra_facts(profile: dict, who: str | None = None) -> str:
+    """`who` = another person's first name (group chats): written in the third person so it isn't read as the lead's."""
+    your, you, wrote = (f"{who}'s", who, f"{who} wrote") if who else ("Your", "you", "you wrote")
     def text(k):
         v = profile.get(k)
         return str(v).strip() if isinstance(v, (str, int, float)) and str(v).strip() else ""
@@ -214,17 +217,17 @@ def _extra_facts(profile: dict) -> str:
 
     out = ""
     if text("headline"):
-        out += f"\nYour LinkedIn headline: {text('headline')}"
+        out += f"\n{your} LinkedIn headline: {text('headline')}"
     if text("years_experience"):
         out += f"\nYears of experience: {text('years_experience')}"
     if text("summary"):
-        out += f"\nYour About section (in your own words): {text('summary')}"
-    for key, title in (("skills", "Skills"), ("languages", "Languages you speak"), ("certifications", "Certifications")):
+        out += f"\n{your} About section (in {'their' if who else 'your'} own words): {text('summary')}"
+    for key, title in (("skills", "Skills"), ("languages", f"Languages {you} speak{'s' if who else ''}"), ("certifications", "Certifications")):
         if items(key):
             out += f"\n{title}: " + ", ".join(str(x) for x in items(key))
-    pts = [l for l in (_point(t) for t in items("talking_points")) if l]
+    pts = [l for l in (_point(t, wrote) for t in items("talking_points")) if l]
     if pts:
-        out += ("\nThings you'd happily talk about if they come up (don't force them in):\n"
+        out += (f"\nThings {you}'d happily talk about if they come up (don't force them in):\n"
                 + "\n".join(f"  - {l}" for l in pts))
     return out
 
@@ -269,18 +272,23 @@ def group_members(profile: dict) -> list[dict]:
     if not isinstance(group, list):
         return []
     known, out, seen = _world_characters(), [], {first_name(profile)}
+    def s(v):
+        return v.strip() if isinstance(v, str) else ""
+
     for g in group:
         if not isinstance(g, dict):
             continue
-        c = known.get(g.get("id")) or {}
-        prof = dict(c.get("profile") or {}) or {"full_name": g.get("name") or g.get("first_name") or "",
-                                                 "current_title": g.get("title") or "", "current_company": g.get("company") or ""}
-        first = (g.get("first_name") or "").strip() or first_name(prof)
-        if not first or first == "there" or first in seen:
-            continue
+        c = known.get(s(g.get("id"))) or {}
+        prof = dict(c.get("profile") or {}) or {"full_name": s(g.get("name")) or s(g.get("first_name")),
+                                                 "current_title": s(g.get("title")), "current_company": s(g.get("company"))}
+        first = s(g.get("first_name")) or first_name(prof)
+        if not first or first == "there" or first in seen or not re.fullmatch(r"[A-Za-z][\w ]{0,30}", first):
+            continue   # the name must work as a speaker tag (same pattern as SPEAKER_RE / lift3d.js splitSpeakers)
         seen.add(first)
-        out.append({"first": first, "profile": prof, "personality": g.get("personality") or c.get("personality") or "friendly",
-                    "said_tonight": g.get("said_tonight") or c.get("ambient_lines") or []})
+        pers = s(g.get("personality")) or c.get("personality") or "friendly"
+        said = g.get("said_tonight") or c.get("ambient_lines") or []
+        out.append({"first": first, "profile": prof, "personality": pers if pers in PERSONALITIES else "friendly",
+                    "said_tonight": [l for l in said if isinstance(l, str) and l] if isinstance(said, list) else []})
     return out[:8]   # ElevenLabs multi-voice: at most 10 voices per agent
 
 
@@ -294,9 +302,9 @@ def _group_block(profile: dict, members: list[dict], channel: str) -> str:
         p = PERSONALITIES.get(m["personality"], PERSONALITIES["friendly"])
         role = ", ".join(x for x in (m["profile"].get("current_title"), m["profile"].get("current_company")) if x)
         lines.append(f"  - {m['first']} ({m['profile'].get('full_name') or m['first']}{', ' + role if role else ''}): "
-                     f"{p['label'].lower()}. {p['behaviour']}")
+                     f"{p['label'].lower()}. How {m['first']} behaves (\"you\" here means {m['first']}): {p['behaviour']}")
     for m in members:
-        facts = profile_facts(m["profile"]).replace("\n", "\n    ")
+        facts = profile_facts(m["profile"], m["first"]).replace("\n", "\n    ")
         lines.append(f"\nWHO {m['first'].upper()} IS (the ONLY facts {m['first']} knows about their own background; same honesty rules):\n    {facts}")
         if m["said_tonight"]:
             lines.append(f"    Earlier tonight {m['first']} said things like: " + " / ".join(f'"{l}"' for l in m["said_tonight"]))
@@ -311,7 +319,9 @@ HOW TO VOICE A GROUP (very important):
 - If the person only talks to one of you for a long time, the others drift a little (a short aside, or one goes quiet).
 - Keep it short: the whole reply is 1–3 sentences in total, rarely 4.
 - Stage directions (interest, time, leaving) are about {lead} unless they name someone else; when {lead} leaves, the
-  group goes together.""" + ("\n- Audio tags go INSIDE the speaker's tag, right before the words they colour." if channel == "voice" else ""))
+  group goes together.
+- These first-name speaker tags are required. The rules below about not using brackets mean anything OTHER than them.
+  The honesty rules below apply to every person and their own background.""" + ("\n- Audio tags go INSIDE the speaker's tag, right before the words they colour." if channel == "voice" else ""))
     return "\n".join(lines)
 
 
