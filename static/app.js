@@ -89,16 +89,24 @@ async function init() {
   setChannel(S.status.voice_ready ? "voice" : "text");
   document.querySelectorAll("#channel button").forEach((b) => (b.onclick = () => setChannel(b.dataset.v)));
   if (S.status.voice_ready) {
-    api("/api/voices").then(({ voices }) => {
-      S.voices = voices;
-      $("voicePick").innerHTML += voices.map((v) => `<option value="${v.voice_id}">${esc(v.name)}${v.gender ? " · " + esc(v.gender) : ""}${v.accent ? " · " + esc(v.accent) : ""}</option>`).join("");
+    api("/api/voices").then(({ voices, character_voices }) => {
+      S.characterVoices = character_voices || {};
+      $("voicePick").options[0].textContent = "Auto: Singaporean voice that fits the personality";
+      S.voices = voices.filter((v) => !(v.category === "generated" || /^Rapport/.test(v.name || "")));   // voiceFor's premade pool
+      // the Rapport characters' designed voices first (light Singaporean English), then the account's other voices
+      const mine = new Set(Object.values(S.characterVoices?.voices || {}).map((v) => v.voice_id));
+      $("voicePick").innerHTML += `<option value="agent">ElevenLabs agent default</option>`
+        + Object.values(S.characterVoices?.voices || {}).map((v) => `<option value="${esc(v.voice_id)}">${esc(v.name)}'s voice · ${esc(v.gender || "")} · Singaporean</option>`).join("")
+        + voices.filter((v) => !mine.has(v.voice_id)).map((v) => `<option value="${v.voice_id}">${esc(v.name)}${v.gender ? " · " + esc(v.gender) : ""}${v.accent ? " · " + esc(v.accent) : ""}</option>`).join("");
     }).catch(() => {});
   }
   $("loadSample").onclick = async () => {
-    fillProfile(await api("/api/sample-profile"));
+    await loadSample();
     $("extractMsg").textContent = ""; $("startMsg").textContent = "";
     $("sampleNote").classList.remove("hidden");
   };
+  // while the sample is in use, picking a personality swaps in that personality's own person (name + voice match)
+  document.querySelectorAll("#personalities button").forEach((b) => b.addEventListener("click", () => { if (usingSample()) loadSample(); }));
   $("extractBtn").onclick = extractProfile;
   $("uploadFile").onchange = uploadProfile;
   $("startBtn").onclick = startCustom;
@@ -107,6 +115,16 @@ async function init() {
   window.Dashboard?.init();
   go("dashboard");
 }
+
+// ---- "Use sample profile": one sample person per personality (busy Sarah, difficult Priya, formal Germaine,
+// friendly Marcus, curious Pinwei), so the name, transcript, report and Singaporean voice all match ----
+async function loadSample() {
+  const s = await api(`/api/sample-profile/${encodeURIComponent(S.personality)}`);
+  S.sample = s; fillProfile(s.profile);
+  try { localStorage.setItem("rapport.sample", JSON.stringify(s)); } catch {}
+}
+/** The form still holds the sample person (not edited to someone else). */
+function usingSample() { return !!S.sample?.profile?.full_name && $("f_name").value.trim() === S.sample.profile.full_name; }
 
 function renderChoices(elId, items, key, sub) {
   $(elId).innerHTML = Object.entries(items).map(([k, v]) =>
@@ -149,7 +167,13 @@ function fillProfile(p) {
 }
 document.head.appendChild(Object.assign(document.createElement("script"), { src: "/profile_prep.js" }));   // prep card (Germaine)
 function saveProfile(p) { try { localStorage.setItem("rapport.profile", JSON.stringify(p)); } catch {} }
-function restoreProfile() { try { const p = JSON.parse(localStorage.getItem("rapport.profile") || "null"); if (p) fillProfile(p); } catch {} }
+function restoreProfile() {
+  try {
+    const p = JSON.parse(localStorage.getItem("rapport.profile") || "null"); if (p) fillProfile(p);
+    const s = JSON.parse(localStorage.getItem("rapport.sample") || "null");
+    S.sample = s && p && s.profile?.full_name === p.full_name ? s : null;
+  } catch {}
+}
 
 async function extractProfile() {
   $("extractMsg").textContent = "Extracting…"; $("extractBtn").disabled = true;
@@ -186,7 +210,11 @@ async function startCustom() {
   saveProfile(profile);
   $("startBtn").disabled = true;
   try {
-    await startConversation({ profile, personality: S.personality, mode: S.mode, channel: S.channel, voice_id: $("voicePick").value || null, origin: "setup" });
+    // sample person: send their character id, so the server uses THEIR voice; else the server picks a voice of the
+    // profile's gender (or the agent default if it can't tell) - engine/voice.py call_voice
+    const sample = usingSample() ? S.sample : null;
+    await startConversation({ profile, personality: S.personality, mode: S.mode, channel: S.channel, voice_id: $("voicePick").value || null, origin: "setup",
+      npcId: sample?.character_id || null, gender: sample?.gender || "female" });
   } catch (e) { $("startMsg").textContent = e.message; show("setup"); }
   finally { $("startBtn").disabled = false; }
 }
@@ -210,13 +238,15 @@ async function startConversation({ profile, personality, mode, channel, voice_id
     try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); }
     catch { throw new Error("Microphone permission was blocked. Allow the mic in your browser's address bar and try again."); }
   }
-  const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id });
+  // character_id: the server sends that character's own designed voice + pace (data/character_voices.json)
+  const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id, character_id: npcId });
   Object.assign(S, {
     session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
     ended: false, lastCoffee: null, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
     aiSpeaking: false, userSpeaking: false, muted: false, cue: "",
     inWorld,   // 3D walk-up chat: stay in the 3D world (subtitles only), no conversation screen
   });
+  if (origin === "setup" && res.gender) S.npcGender = res.gender;   // read-aloud / avatar voice matches the person
   enterLive(profile);
   if (channel === "voice") {
     try { await startVoice(res); }
@@ -250,7 +280,7 @@ async function startVoice(res) {
   if (!window.ElevenLabsClient) throw new Error("The ElevenLabs voice library didn't load (check your internet connection).");
   setStatus("Connecting to voice…"); setOrb("thinking");
   if (res.voice_warning) logEvent("voice_warning", "system", res.voice_warning);
-  const warn = res.voice_warning ? " ⚠ " + res.voice_warning : "";
+  const warn = (res.voice_warning ? " ⚠ " + res.voice_warning : "") + (res.voice_note ? " · " + res.voice_note : "");
   S.conv = await window.ElevenLabsClient.Conversation.startSession({
     ...res.voice,                       // conversationToken + connectionType (or signedUrl)
     overrides: res.overrides,           // this character's prompt and voice

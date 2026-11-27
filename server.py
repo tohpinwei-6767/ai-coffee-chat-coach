@@ -59,10 +59,13 @@ def route(method: str, path: str, body: dict) -> dict:
         return status_payload()
     if method == "GET" and path == "/api/sample-profile":
         return profile.SAMPLE_PROFILE
+    m = re.fullmatch(r"/api/sample-profile/(\w+)", path)
+    if m and method == "GET":   # the sample person for a personality, so name and voice match (character.sample_for)
+        return character.sample_for(m.group(1), profile.SAMPLE_PROFILE)
     if method == "POST" and path == "/api/profile/extract":
         return profile.extract(body.get("text", ""))
     if method == "GET" and path == "/api/voices":
-        return {"voices": voice.list_voices()}
+        return {"voices": voice.list_voices(), "character_voices": voice.load_character_voices()}
     if method == "GET" and path == "/api/news":
         return json.loads((config.DATA_DIR / "news.json").read_text())
     if method == "GET" and path == "/api/characters":
@@ -107,7 +110,7 @@ def route(method: str, path: str, body: dict) -> dict:
             raise ApiError(400, "Voice isn't set up yet (missing ElevenLabs key or agent). Use text mode for now.")
         s = session.create(prof, body.get("personality", "friendly"), body.get("mode", "coffee"), channel)
         out = {
-            "session_id": s.id, "mode": s.mode, "personality": s.personality,
+            "session_id": s.id, "mode": s.mode, "personality": s.personality, "gender": voice.profile_gender(prof),
             "minutes": character.MODES[s.mode]["minutes"], "first_message": s.first_message,
         }
         if channel == "voice":
@@ -119,8 +122,16 @@ def route(method: str, path: str, body: dict) -> dict:
             # allowed on the ElevenLabs free plan). An empty line is meant to make the agent wait for the user
             # (lift/event modes). NOT LIVE-TESTED for the empty case.
             overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "language": "en"}}
-            if body.get("voice_id"):
-                overrides["tts"] = {"voiceId": body["voice_id"]}
+            # voice + pace: the character's designed voice (data/character_voices.json), else the one picked, else
+            # the agent default (engine/voice.py call_voice)
+            cid = body.get("character_id") if isinstance(body.get("character_id"), str) else None
+            cv = voice.call_voice(cid, s.personality, body.get("voice_id") if isinstance(body.get("voice_id"), str) else None, prof)
+            tts = {k: v for k, v in (("voiceId", cv["voice_id"]), ("speed", cv["speed"])) if v}
+            if tts:
+                overrides["tts"] = tts
+            out["voice_source"] = cv["source"]
+            if cv["source"].startswith("agent default (gender"):
+                out["voice_note"] = "voice: default (couldn't tell this person's gender; pick a voice to change it)"
             out["overrides"], dropped = voice.safe_overrides(agent_id, overrides)
             out["dynamic_variables"] = {voice.OPENING_VAR: s.first_message}
             if dropped:   # visible label instead of a call that dies after one second
