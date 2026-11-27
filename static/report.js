@@ -36,21 +36,25 @@ window.Report = (() => {
     /* the review: transcript + panel */
     .report .review { display: grid; grid-template-columns: minmax(0, 1fr) 480px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper); min-height: 640px; align-items: start; }
     .report .script { padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; }
-    /* chat bubbles the way WhatsApp and Telegram draw them: theirs on the left in white, yours on the right in green,
-     * a small tail at the bottom corner, no name next to each one (names only inside group chats, like WhatsApp groups) */
+    /* chat bubbles shaped like WhatsApp's: rounded, a small tail at the top outer corner, theirs on the left, yours on
+     * the right, no name next to each one (names only inside group chats, like WhatsApp groups). Colours are ours. */
     .report .script .line { display: flex; flex-direction: column; align-items: flex-start; font-size: 15px; line-height: 1.45; transition: opacity .2s; max-width: 78%; }
     .report .script .line + .line.ai, .report .script .line + .line.user { margin-top: 2px; }
-    .report .script .line.ai + .line.user, .report .script .line.user + .line.ai { margin-top: 10px; }
-    .report .script .line .txt { position: relative; padding: 8px 12px; border-radius: 16px; }
+    .report .script .line.ai + .line.user, .report .script .line.user + .line.ai { margin-top: 12px; }
+    .report .script .line .txt { position: relative; padding: 8px 12px; border-radius: 14px; }
+    .report .script .line .txt::before { content: ""; position: absolute; top: 0; width: 0; height: 0; border-style: solid; }
     .report .script .line .who { display: none; }
-    .report .script.group .line.ai .who { display: block; font-size: 13px; font-weight: 700; color: var(--green); margin: 0 0 2px; }
-    .report .script .line.ai .txt { background: #fffdf8; color: var(--ink); border: 1px solid var(--rule); border-bottom-left-radius: 4px; }
+    .report .script.group .line.ai .who { display: block; font-size: 13px; font-weight: 700; color: var(--green); margin: 0 0 2px 10px; }
+    .report .script .line.ai .txt { background: #ece5d6; color: var(--ink); border-top-left-radius: 2px; margin-left: 8px; }
+    .report .script .line.ai .txt::before { left: -8px; border-width: 0 8px 10px 0; border-color: transparent #ece5d6 transparent transparent; }
     .report .script .line.user { align-self: flex-end; align-items: flex-end; }
-    .report .script .line.user .txt { background: #d9efd3; color: var(--ink); border-bottom-right-radius: 4px; }
-    .report .script .line.user .tag { font-size: 13px; font-weight: 700; margin: 4px 4px 0 0; }
+    .report .script .line.user .txt { background: var(--ink); color: var(--paper); border-top-right-radius: 2px; margin-right: 8px; }
+    .report .script .line.user .txt::before { right: -8px; border-width: 0 0 10px 8px; border-color: transparent transparent transparent var(--ink); }
+    /* the label under your bubble is plain text, not a chip (.tag elsewhere in the report is a chip) */
+    .report .script .line.user .tag { background: none; padding: 0; border-radius: 0; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 700; margin: 4px 10px 0 0; }
     .report .script .line.user .tag small { display: none; }
     .report .script.stepping .line { opacity: .3; } .report .script.stepping .line.focus { opacity: 1; }
-    .report .script .line.focus .txt { box-shadow: 0 6px 18px rgba(27, 24, 19, .14); }
+    .report .script .line.focus .txt { box-shadow: 0 6px 18px rgba(27, 24, 19, .18); }
     .report .panel { background: var(--panel-bg); color: var(--panel-ink); display: flex; flex-direction: column; position: sticky; top: 80px; align-self: start; min-height: 640px; max-height: calc(100vh - 96px); overflow: auto; border-radius: 0 13px 13px 0; }
     .report .panel .ptitle { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; border-bottom: 1px solid var(--panel-rule); font-size: 18px; }
     .report .panel .ptitle .star { color: var(--green); } .report .panel .ptitle .back { position: absolute; left: 16px; color: var(--panel-mute); font-size: 13px; font-weight: 500; background: none; border: 0; cursor: pointer; }
