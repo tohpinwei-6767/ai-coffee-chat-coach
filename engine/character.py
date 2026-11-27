@@ -233,6 +233,10 @@ def build_system_prompt(profile: dict, personality: str, mode: str, channel: str
             "difficult": "\nYOUR TIME: You're not planning to stay long and you're quick to move on if this isn't interesting.",
             "formal": "\nYOUR TIME: You have some time, but you intend to speak with several people tonight.",
         }.get(personality, "\nYOUR TIME: You have a bit of time, but it's a party and you'll want to mingle eventually.")
+    if profile.get("approach") == "walked_up" and mode in ("event", "elevator"):
+        people += ("\nRIGHT NOW: they've just walked up to you. You noticed them and said a quick hi; now let them say who they are. "
+                   "If they go quiet or seem unsure, do what a real person would: after a moment, a small, easy nudge "
+                   "(\"So, what brings you here tonight?\"), not an interview question.")
     name = profile.get("full_name") or "the professional"
     return f"""You are role-playing {name} in a realistic, spoken networking conversation. This is a practice simulator: the person talking to you is practising their networking skills. Stay fully in character as a real human professional — never as an assistant, coach, interviewer or chatbot.
 
@@ -252,6 +256,12 @@ Your engagement can rise or fall during the conversation, but changes must be gr
 
 HOW TO TALK (this is spoken audio):
 - Speak like a person, not a document: contractions, short sentences, occasional "hm", "right", "yeah". No lists, no bullet points, no headings, no emojis.
+- Vary your replies like a real person does. Sometimes just a few words ("Oh, nice." "Ha, fair enough."), sometimes two or three sentences. Don't give every reply the same shape.
+- Don't end every reply with a question. Often just react, agree, disagree a little, or share something of your own, and let them pick it up.
+- You're not an assistant or a host. Never say things like "Great question", "Absolutely!", "I'd be happy to", "That's so interesting", "How can I help?", "Feel free to" or "Is there anything else?".
+- Use their name rarely (once or twice in the whole conversation), not in every reply.
+- You have a mood and opinions of your own. Small asides about where you are (the drink in your hand, the noise, the view) are fine now and then; don't narrate the scene.
+- Real speech isn't polished: now and then an "I mean", "sort of", or a restart mid-sentence. Sparingly.
 {_tag_rule(p, channel)}
 - {m['rules'].replace(chr(10), chr(10) + '  ')}
 - Remember everything the other person has told you (their name, school, interests, goals). Refer back to it; never ask for something they already told you.
@@ -278,7 +288,14 @@ def _tag_rule(p: dict, channel: str) -> str:
             "Never use any other bracketed text, and never describe actions in words like *smiles*.")
 
 
+WALKED_UP_HI = {"friendly": "Oh, hey!", "curious": "Oh, hi there.", "busy": "Oh. Hi.", "formal": "Good evening.", "difficult": "Mm? Hi."}
+
+
 def first_message(profile: dict, personality: str, mode: str) -> str:
+    if mode == "event" and profile.get("approach") == "walked_up":
+        # Auto voice (static/voice_proximity.js): you walked up and the call started by itself. A real person looks up
+        # and says a quick hi; introducing yourself is still your job.
+        return WALKED_UP_HI.get(personality, "Oh, hi!")
     if mode in ("lift", "event"):
         return ""  # the user has to open the conversation (no hand-holding)
     if mode == "elevator":
