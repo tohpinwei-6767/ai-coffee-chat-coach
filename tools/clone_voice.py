@@ -3,7 +3,7 @@
 
 Only the presenter's own voice, recorded by them, with their consent. Delete the clone after the event.
 
-  .venv/bin/python tools/clone_voice.py add ~/Desktop/germaine.m4a --name "Germaine (Rapport demo)"
+  .venv/bin/python tools/clone_voice.py add ~/Desktop/take1.m4a ~/Desktop/take2.m4a --name "Germaine (Rapport demo)"
   .venv/bin/python tools/clone_voice.py check
   .venv/bin/python tools/clone_voice.py delete
 
@@ -49,17 +49,18 @@ def _request(method: str, path: str, data: bytes | None = None, content_type: st
         sys.exit(f"ElevenLabs error {e.code}: {detail}")
 
 
-def _multipart(fields: dict[str, str], file_path: Path) -> tuple[bytes, str]:
+def _multipart(fields: dict[str, str], files: list[Path]) -> tuple[bytes, str]:
     boundary = f"----rapport{uuid.uuid4().hex}"
     out = bytearray()
     for k, v in fields.items():
         out += f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
-    ctype = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
-    safe_name = re.sub(r"[^\w.-]", "_", file_path.name) or "recording"
-    out += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{safe_name}\"\r\n"
-            f"Content-Type: {ctype}\r\n\r\n").encode()
-    out += file_path.read_bytes()
-    out += f"\r\n--{boundary}--\r\n".encode()
+    for file_path in files:
+        ctype = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+        safe_name = re.sub(r"[^\w.-]", "_", file_path.name) or "recording"
+        out += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{safe_name}\"\r\n"
+                f"Content-Type: {ctype}\r\n\r\n").encode()
+        out += file_path.read_bytes() + b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
     return bytes(out), f"multipart/form-data; boundary={boundary}"
 
 
@@ -75,23 +76,24 @@ def current_id() -> str:
     return config._env(ENV_KEY)
 
 
-def add(path: str, name: str) -> None:
-    f = Path(path).expanduser()
-    if not f.is_file():
-        sys.exit(f"No such file: {f}")
-    size_mb = f.stat().st_size / 1e6
-    if size_mb > 10:
-        sys.exit(f"{f.name} is {size_mb:.0f} MB; export a smaller file (1–3 minutes of audio is enough).")
+def add(paths: list[str], name: str, keep_noise: bool = False) -> None:
+    files = [Path(p).expanduser() for p in paths]
+    for f in files:
+        if not f.is_file():
+            sys.exit(f"No such file: {f}")
+    total_mb = sum(f.stat().st_size for f in files) / 1e6
+    if total_mb > 25:
+        sys.exit(f"{total_mb:.0f} MB in all; export smaller files (two or three minutes of audio is enough).")
     if current_id():
         print(f"A clone already exists ({ENV_KEY} is set). Run `delete` first if you want to replace it.")
         sys.exit(1)
     body, ctype = _multipart({
         "name": name,
         "description": "Rapport demo. The presenter's own voice, recorded by them, with consent. Delete after the event.",
-        "remove_background_noise": "true",
+        "remove_background_noise": "false" if keep_noise else "true",
         "labels": json.dumps({"use": "rapport-demo", "consent": "self"}),
-    }, f)
-    print(f"Uploading {f.name} ({size_mb:.1f} MB) as \"{name}\"…")
+    }, files)
+    print(f"Uploading {', '.join(f.name for f in files)} ({total_mb:.1f} MB) as \"{name}\"…")
     res = _request("POST", "/v1/voices/add", body, ctype)
     vid = res.get("voice_id", "")
     if not vid:
@@ -124,14 +126,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add", help="upload a recording and create the clone")
-    a.add_argument("file", help="audio file (m4a, mp3, wav…), 1–3 minutes of the presenter talking")
+    a.add_argument("files", nargs="+", help="audio files (m4a, mp3, wav…), 1–3 minutes of the presenter talking in all")
     a.add_argument("--name", default="Rapport demo voice", help="voice name shown in ElevenLabs")
+    a.add_argument("--keep-noise", action="store_true", help="skip ElevenLabs' background-noise removal (it can change the timbre)")
     sub.add_parser("check", help="confirm the clone still exists")
     sub.add_parser("delete", help="delete the clone and forget its id")
     args = ap.parse_args()
     if not config.ELEVENLABS_API_KEY:
         sys.exit("ELEVENLABS_API_KEY is not set in .env.")
-    {"add": lambda: add(args.file, args.name), "check": check, "delete": delete}[args.cmd]()
+    {"add": lambda: add(args.files, args.name, args.keep_noise), "check": check, "delete": delete}[args.cmd]()
 
 
 if __name__ == "__main__":

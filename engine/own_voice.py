@@ -8,9 +8,18 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 
-from . import assessment, coach_voice, config
+from . import assessment, config, voice
+
+# A short instant clone drifts least with high similarity and a steady delivery; the expressive settings the coach
+# voice uses make it wander. Override the model with OWN_VOICE_MODEL in .env if a newer one sounds closer.
+TTS = {"model_id": config._env("OWN_VOICE_MODEL", "eleven_v4_turbo"),
+       "voice_settings": {"stability": 0.7, "similarity_boost": 0.9, "style": 0.0, "use_speaker_boost": True}}
 
 AUDIO_DIR = assessment.REPORTS_DIR / "audio"
 _PLACEHOLDER = re.compile(r"\s*\[[^\]]*\]")   # "[what the model valued]" is the student's to fill; spoken as a pause
@@ -39,23 +48,43 @@ def spoken_text(line: str) -> str:
     return _PLACEHOLDER.sub(" …", line).strip()
 
 
+def synthesize(text: str, vid: str) -> bytes:
+    """ElevenLabs TTS with the clone-friendly settings -> MP3 bytes."""
+    q = urllib.parse.urlencode({"output_format": "mp3_44100_128"})
+    req = urllib.request.Request(f"{voice.API}/v1/text-to-speech/{urllib.parse.quote(vid)}?{q}",
+                                 data=json.dumps({"text": text, **TTS}).encode(), method="POST",
+                                 headers={"xi-api-key": config.ELEVENLABS_API_KEY, "Content-Type": "application/json", "Accept": "audio/mpeg"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")[:300]
+        if e.code == 401:
+            raise voice.VoiceError("ElevenLabs rejected the key for Text to Speech (check its permissions).") from e
+        if e.code in (402, 429) or "quota" in detail.lower():
+            raise voice.VoiceError("ElevenLabs credits used up for Text to Speech.") from e
+        raise voice.VoiceError(f"ElevenLabs TTS error {e.code}: {detail}") from e
+    except urllib.error.URLError as e:
+        raise voice.VoiceError(f"Could not reach ElevenLabs: {e.reason}") from e
+
+
 def say(session_id: str, turn: int) -> dict:
     if not ready():
-        raise coach_voice.voice.VoiceError("No cloned voice yet. Run tools/clone_voice.py add <recording> first.")
+        raise voice.VoiceError("No cloned voice yet. Run tools/clone_voice.py add <recording> first.")
     if not re.fullmatch(r"[\w-]+", session_id):
         raise FileNotFoundError(session_id)
     report = assessment.sample_report() if session_id == "sample" else assessment.report_for(session_id)
     line = line_for(report, int(turn))
     if not line:
-        raise coach_voice.voice.VoiceError("That turn has no suggested line to speak.")
+        raise voice.VoiceError("That turn has no suggested line to speak.")
     text = spoken_text(line)
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha1(text.encode()).hexdigest()[:10]   # a changed line gets fresh audio
+    digest = hashlib.sha1((text + json.dumps(TTS, sort_keys=True)).encode()).hexdigest()[:10]   # new text or settings, new audio
     cached = AUDIO_DIR / f"{session_id}-{int(turn)}-{voice_id()[-6:]}-{digest}.mp3"
     if cached.exists():
         audio = cached.read_bytes()
     else:
-        audio = coach_voice.synthesize(text, voice_id())
+        audio = synthesize(text, voice_id())
         cached.write_bytes(audio)
     return {"turn": int(turn), "text": line, "audio_b64": base64.b64encode(audio).decode(),
             "label": "Your own voice, cloned with your consent for this demo."}
