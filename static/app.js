@@ -317,7 +317,10 @@ async function reportInterruption() {
     if (S.ended || S.session?.session_id !== id || !r.counted) return;
     if (r.interest != null) { S.interest = r.interest; setInterest(r.interest); }
     if (r.stage_direction) { S.conv?.sendContextualUpdate(r.stage_direction); updateDirector(null, r.stage_direction); }
-    if (r.cue) { S.cue = r.cue; setStatus(r.cue); }   // stays on the status line (text replies don't clear it)
+    if (r.cue) {
+      S.cue = r.cue; setStatus(r.cue);   // stays on the status line (text replies don't clear it)
+      window.Lift3D?.onCue?.(r.cue);     // optional hook: 3D walk-up chats have no conversation screen, so the game can show it
+    }
     if (r.leave) leaveAfterReply();
   } catch {}
 }
@@ -335,7 +338,7 @@ if (new URLSearchParams(location.search).has("dev")) {
   const b = document.createElement("button");
   b.type = "button"; b.className = "chip"; b.id = "devInterrupt"; b.textContent = "⚡ Simulate interruption (dev)";
   b.onclick = () => { if (S.session && !S.ended) { reportInterruption(); flashInterrupt(); } };
-  $("chipInterrupt").parentElement.appendChild(b);
+  ($("chipInterrupt")?.parentElement || document.body).appendChild(b);
 }
 
 function flashInterrupt() {
@@ -491,7 +494,7 @@ async function theyLeave(reason = null) {
     const out = window.Lift3D?.onLeave?.({ reason });   // called BEFORE finish so the lift scene isn't reset
     await finish("they_left", { quiet: true });         // hang up + save; the 3D view goes full screen
     if (out?.then) await Promise.race([out, new Promise((r) => setTimeout(r, 15000))]);
-    openReport(id, { backTo: "lift3d" });
+    if (!S.inWorld) openReport(id, { backTo: "lift3d" });   // 3D walk-up chats (Pin Wei's PR #7) stay in the world; finish() told Lift3D
     return;
   }
   setTimeout(() => finish("they_left"), 1800);
@@ -562,12 +565,12 @@ function addCaption(role, text) {
   $("captions").scrollTop = $("captions").scrollHeight;
 }
 function setInterest(n) {
-  $("dInterest").style.width = n ? `${n * 10}%` : "0%";
-  $("dInterestN").textContent = n ? `${n}/10` : "–";
+  if ($("dInterest")) $("dInterest").style.width = n ? `${n * 10}%` : "0%";
+  if ($("dInterestN")) $("dInterestN").textContent = n ? `${n}/10` : "–";
   // subtle cue on the character's avatar: a ring that cools from green to amber to red as interest drops
   const ring = !n ? "" : n >= 7 ? "#4ade80" : n >= 5 ? "#93c5fd" : n >= 3 ? "#f59e0b" : "#ef4444";
-  $("avatar").style.transition = "box-shadow .6s";
-  $("avatar").style.boxShadow = ring ? `0 0 0 3px ${ring}` : "";
+  const av = $("avatar");
+  if (av) { av.style.transition = "box-shadow .6s"; av.style.boxShadow = ring ? `0 0 0 3px ${ring}` : ""; }
 }
 function updateDirector(st, direction) {
   if (st) {
