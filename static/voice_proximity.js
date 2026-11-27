@@ -16,6 +16,10 @@
  *   VoiceProximity.setEnabled(bool) / isEnabled() / available()
  *       For an "Auto voice: on/off" toggle. Saved in localStorage.
  *
+ * Pin Wei's PR #7 ("walk-up talking in 3D") starts walk-up chats itself and calls onPlayerNear(id) /
+ * onPlayerNear(id, [groupIds]) and onPlayerLeave(id) only as NOTIFICATIONS (no start function). Those calls are
+ * safe no-ops here: this module never starts a second call. It only starts one when given a start function.
+ *
  * Credit guards (live voice is about 950 ElevenLabs credits a minute):
  *   - only when voice is set up (S.status.voice_ready) and not in the scripted demo;
  *   - you must stay near for DWELL_MS, so walking past someone doesn't start a call;
@@ -39,7 +43,8 @@ window.VoiceProximity = (() => {
   const now = () => Date.now();
   const st = () => (typeof S !== "undefined" ? S : {});   // app.js state (a top-level const, not on window)
   function available() { return enabled && !!st().status?.voice_ready && !st().demo; }
-  function inCall() { const s = st(); return !!s.session && !s.ended && s.screen === "live"; }
+  // a call is on: the conversation screen, or a 3D walk-up chat that stays in the world (S.inWorld, PR #7)
+  function inCall() { const s = st(); return !!s.session && !s.ended && (s.screen === "live" || !!s.inWorld); }
   function coolingDown(id) { return endedAt[id] && now() - endedAt[id] < COOLDOWN_MS; }
 
   /** Ask for the microphone once, during the dwell, so the permission prompt doesn't delay the call later. */
@@ -52,7 +57,7 @@ window.VoiceProximity = (() => {
   function cancelPending() { if (pending) { clearTimeout(pending.timer); pending = null; } }
 
   function onPlayerNear(id, start, { onEnded } = {}) {
-    if (!id || typeof start !== "function" || !available()) return false;
+    if (!id || typeof start !== "function" || !available()) return false;   // notification-only call (PR #7): nothing to do
     if (active) {
       if (active.id !== id) return false;
       clearTimeout(active.leaveTimer); active.leaveTimer = null;   // came back within the grace period
