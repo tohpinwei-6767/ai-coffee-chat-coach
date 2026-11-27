@@ -21,13 +21,10 @@ First accept the GitHub invite for this repo (check your email or github.com/not
 gh repo clone tohpinwei-6767/ai-coffee-chat-coach
 cd ai-coffee-chat-coach
 
-# 2. switch to the newest version of the game (until it's merged into main)
-git checkout pinwei/retro-rooftop-v2
-
-# 3. install (once)
+# 2. install (once)
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
-# 4. start the game
+# 3. start the game
 .venv/bin/python server.py
 ```
 
@@ -36,17 +33,18 @@ Open **http://localhost:8765** in **Chrome**.
 - Need to run another command meanwhile? Open a new Terminal window (⌘N); don't type into the running one.
 - **"Address already in use"?** Something else is using the port. Run `PORT=8766 .venv/bin/python server.py` and open
   **http://localhost:8766** instead.
-- **Getting updates later:** in the `ai-coffee-chat-coach` folder run `git pull`, then start the game again (step 4).
+- **Getting updates later:** in the `ai-coffee-chat-coach` folder run `git pull`, then start the game again (step 3).
 - Without keys it runs in **offline demo mode**: everything works, but people's replies are scripted placeholders.
 
 **Controls:** WASD to walk · two-finger swipe or drag to look · aim with the centre dot and press **E** to use things ·
 **X** for the phone. Left lift = elevator pitch, right lift = rooftop networking party. On the roof you can talk to
 people, ask for a coffee chat or an introduction to someone they know, get a drink or food, sit down, and recycle.
 
-## Status (26 Nov 2026)
+## Status (27 Nov 2026)
 - Works end to end in **offline demo mode** (no keys): 3D lobby → elevator-pitch lift / rooftop party → conversation (text) → report.
 - The **real ElevenLabs voice** and **real Claude** code paths are written but **not yet tested with real keys**.
-- The review uses a **placeholder rubric** (`data/rubric.json`).
+- The review scores against the team's own rubric, `data/rubric.json` (v1, equal weights). Change weights only with the team's agreement.
+- Demo-day steps for when the keys arrive: [`docs/DEMO_DAY_CHECKLIST.md`](docs/DEMO_DAY_CHECKLIST.md).
 
 ## ElevenLabs features (branch `marcus/elevenlabs-showcase`, NOT LIVE-TESTED unless noted)
 | Feature | What it does | Turn it on |
@@ -60,6 +58,11 @@ people, ask for a coffee chat or an introduction to someone they know, get a dri
 | **Sound effects** | Lift chime, doors and ambience loops, generated once into `static/sfx/`. The app stays silent without them. | `tools/generate_sfx.py` (uses credits) |
 
 Setup order with an ElevenLabs key: `setup_agents.py` (or `setup_agent.py` for a single shared agent), then optionally `tools/generate_sfx.py --dry-run` followed by a real run. Re-run the agent setup with `--force` after changing `engine/voice.py` turn profiles or `data/elevenlabs_analysis.json`.
+
+## Review and profiles (Germaine)
+- **Custom practice**: upload a LinkedIn PDF ("Save to PDF" on LinkedIn) or paste profile text. The extractor reads the PDF in code (works offline) and, with a key, adds talking points and a **prep card** of questions only that person can answer, each tied to a quote from the document.
+- **Report**: built like a chess game review. Every line you said gets a label (brilliant, great, good, miss, mistake, blunder) and a one-line note, the character's interest is the graph, and you can step through your turns. **Receipts** (questions, follow-ups, your share of the words, name use, next step, silences, topic changes, profile facts you used) are counted in code and show even without a key. Group chats: who was there, who said what, and whether you included everyone.
+- Everything the model writes is checked in code: quotes must exist in the transcript, tips must point at a turn, generic sentences are deleted.
 
 ## Requirements
 - **Python 3.10+** (check with `python3 --version`)
@@ -136,7 +139,7 @@ Then start the server, click through what you changed, and keep the browser cons
 server.py            local web server + JSON API (holds the keys)
 engine/              persona prompt, Conversation Manager, sessions, review, ElevenLabs, Claude wrapper
 static/              the web app (plain HTML/CSS/JS; Three.js 3D world)
-data/                characters, placeholder rubric, sample report
+data/                characters, the rubric, sample report
 tools/               helper scripts
 docs/                early planning notes
 ```
