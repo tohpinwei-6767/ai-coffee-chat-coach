@@ -1,0 +1,52 @@
+/* Home page restyle (Germaine). Loaded after style.css; scoped to #dashboard and the topbar brand.
+ * Direction: cream page, one headline, two buttons, the wind-up bubble under them. No middle dots, no helper captions.
+ * Pin Wei: this file plus /home.js are the only additions; see docs/HOME_BRIEF.md. */
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap");
+
+:root {
+  --home-bg: #f6f1e7;
+  --home-ink: #1b1813;
+  --home-muted: #4f4a41;
+  --home-green: #1d6b45;
+  --home-display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
+}
+
+body:has(#dashboard:not(.hidden)) { background: var(--home-bg); color: var(--home-ink); }
+body:has(#dashboard:not(.hidden)) .topbar { background: var(--home-bg); border-bottom-color: rgba(27, 24, 19, 0.08); }
+body:has(#dashboard:not(.hidden)) .nav button { color: var(--home-ink); }
+
+.topbar .brand { display: flex; align-items: center; gap: 8px; font-family: var(--home-display); font-weight: 800; letter-spacing: -0.02em; }
+.topbar .brand .brand-mark { width: 30px; height: 30px; object-fit: cover; mix-blend-mode: multiply; }
+
+#dashboard .hero { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; overflow: visible; }
+#dashboard .hero .hero-sky { display: none; }
+#dashboard .home-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 26px; padding: 56px 16px 0; }
+#dashboard .home-hero h1 { margin: 0; font-family: var(--home-display); font-weight: 800; font-size: clamp(44px, 6vw, 76px); letter-spacing: -0.03em; line-height: 0.98; max-width: 920px; color: var(--home-ink); }
+#dashboard .home-hero h1 .before { color: var(--home-green); }
+#dashboard .home-buttons { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+#dashboard .home-buttons button { font: inherit; cursor: pointer; display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 999px; font-size: 16px; font-weight: 600; box-shadow: none; }
+#dashboard .home-buttons .fill { background: var(--home-green); color: var(--home-bg); border: 0; }
+#dashboard .home-buttons .fill:hover { background: #16553a; }
+#dashboard .home-buttons .line { background: transparent; color: var(--home-ink); border: 1.5px solid var(--home-ink); }
+#dashboard .home-buttons .line:hover { background: rgba(27, 24, 19, 0.05); }
+#dashboard .home-buttons .home-setup { display: none; }
+
+#dashboard .home-figure { position: relative; width: min(600px, 92vw); aspect-ratio: 1 / 1; margin: 8px auto 0; }
+#dashboard .home-figure img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#dashboard .home-figure .key { transform-origin: 79.7% 41.5%; animation: home-wind 7s linear infinite; }
+@keyframes home-wind { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #dashboard .home-figure .key { animation: none; } }
+
+#dashboard .actions { display: none; }
+#dashboard .section-title { font-family: var(--home-display); font-weight: 800; letter-spacing: -0.02em; font-size: 22px; margin-top: 8px; color: var(--home-ink); text-transform: none; }
+#dashboard .roster .guest { background: #fffdf8; color: var(--home-ink); border: 1px solid rgba(27, 24, 19, 0.1); box-shadow: none; }
+#dashboard .roster .guest b, #dashboard .roster .guest .name { color: var(--home-ink); }
+#dashboard .roster .guest span, #dashboard .roster .guest small { color: var(--home-muted); }
+#dashboard .card { background: #fffdf8; border-color: rgba(27, 24, 19, 0.1); box-shadow: none; }
+#dashboard .card h2 { font-family: var(--home-display); font-weight: 800; letter-spacing: -0.02em; }
+#dashboard .disclaimer { color: var(--home-muted); }
+
+@media (max-width: 760px) {
+  #dashboard .home-hero { padding-top: 32px; gap: 20px; }
+  #dashboard .home-buttons button { height: 48px; padding: 0 22px; font-size: 15px; }
+}
