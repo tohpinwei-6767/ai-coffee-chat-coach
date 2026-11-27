@@ -125,7 +125,13 @@ window.Report = (() => {
     .report .next { padding: 8px 4px 0; max-width: 720px; } .report .next h2 { margin: 0 0 10px; font-size: 24px; } .report .next .recs li { font-size: 15px; padding: 7px 0; }
     .report details.more > summary { list-style: none; cursor: pointer; color: var(--green); font-weight: 600; font-size: 15px; padding: 10px 4px 18px; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
     .report details.more > summary::-webkit-details-marker { display: none; } .report details.more[open] > summary { text-decoration: none; }
-    .report .more-body { display: flex; flex-direction: column; gap: 16px; }
+    .report .more-body { display: flex; flex-direction: column; gap: 40px; padding-bottom: 24px; }
+    .report .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .report .tile { background: #fffdf8; border: 1px solid var(--rule); border-radius: 14px; padding: 18px 18px 16px; }
+    .report .tile b { display: block; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: -0.02em; } .report .tile b i { font-style: normal; font-size: 20px; color: var(--mute); }
+    .report .tile span { display: block; margin-top: 8px; font-size: 14px; color: var(--ink); } .report .tile small { display: block; font-size: 13px; color: var(--mute); margin-top: 2px; }
+    .report .flat { max-width: 760px; } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
+    @media (max-width: 900px) { .report .tiles { grid-template-columns: 1fr 1fr; } }
     .report .recs { padding-left: 22px; margin: 0; } .report .recs li { padding: 6px 0; } .report .recs li::marker { color: var(--green); font-weight: 600; }
     .report .flash .txt { animation: rflash 1.2s ease; } @keyframes rflash { 0% { box-shadow: 0 0 0 4px #f1e2a8; } 100% { box-shadow: 0 0 0 0 transparent; } }
     @media (max-width: 900px) { .report .review { grid-template-columns: 1fr; } .report .big3, .report .ledger, .report .grid2 { grid-template-columns: 1fr; } }
@@ -203,7 +209,7 @@ window.Report = (() => {
       <div class="counts">
         ${Object.entries(LABEL).map(([k, L]) => `<span class="k">${L.name}</span><span class="n" style="color:${L.c}">${counts[k] ?? 0}</span><span class="dot" style="background:${L.c}">${L.icon}</span><span class="h">${L.help}</span>`).join("")}
       </div>
-      ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label)}</span><span class="v"><span class="dot" style="background:${V.c};width:20px;height:20px">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
+      ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><span class="dot" style="background:${V.c};width:20px;height:20px">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
       <div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>`;
   }
 
@@ -328,6 +334,22 @@ window.Report = (() => {
       ${hw?.hooks_total ? `<p class="honest">You asked <b>${hw.hooks_used.length} of ${hw.hooks_total}</b> questions from your prep card.${hw.hooks_used.length ? " " + hw.hooks_used.map((h) => `“${esc(h.question)}” ${turnBtn(h.turn)}`).join(", ") : ""}</p>` : ""}
       ${wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}” ${turnBtn(w.turn)}</p><p style="color:var(--mute)">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("")}`;
   }
+  const flat = (title, body) => (body ? `<section class="flat"><h2 class="display">${title}</h2>${body}</section>` : "");
+  function tilesHtml(r) {
+    const a = r.analytics || {}, rc = r.receipts || {}, hw = rc.homework;
+    const share = a.user_word_share;
+    const tile = (big, label, sub = "") => `<div class="tile"><b>${big}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    return `<div class="tiles">
+      ${tile(rc.questions ?? a.user_questions ?? "—", "questions you asked", rc.questions ? `${rc.open_questions ?? 0} open` : "")}
+      ${tile(rc.follow_up_questions ?? "—", "follow-ups on their words")}
+      ${tile(hw && hw.total ? `${hw.used}<i>/${hw.total}</i>` : "—", "profile facts you used")}
+      ${tile(share != null ? Math.round(share * 100) + "%" : "—", "of the words were yours")}
+    </div>`;
+  }
+  function wrongHtml(r) {
+    const wrong = r.wrong_assumptions || [];
+    return wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}” ${turnBtn(w.turn)}</p><p style="color:var(--mute)">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("");
+  }
   const sec = (title, body, open = false) => (body ? `<details class="sec"${open ? " open" : ""}><summary class="display">${title}</summary><div class="body">${body}</div></details>` : "");
 
   // ---------- render ----------
@@ -342,16 +364,15 @@ window.Report = (() => {
     if (r.is_sample) banners.push(`<div class="banner"><b>Sample report.</b> Hand-written for the scripted demo, not generated from a live conversation.</div>`);
     if (!scored) banners.push(`<div class="banner"><b>No AI review for this session.</b> ${esc(r.unavailable_reason || "")} The labels below come from how ${esc(firstC)}'s interest moved, counted in code. <button class="linkish" id="seeSample">See a sample with the full review</button></div>`);
     const backLabel = { lift3d: r.mode === "event" ? "Back to the party" : "Back to the lobby", world: "Back to the event", setup: "Practise again", dashboard: "Home", reports: "All reviews" }[backTo] || "Back";
-    const when = r.generated_at ? new Date(r.generated_at * 1000).toLocaleString([], { dateStyle: "medium" }) : "";
-    const title = r.character?.title ? `${esc(firstC)} is ${/^[aeiou]/i.test(r.character.title) ? "an" : "a"} ${esc(r.character.title.toLowerCase())}${r.character.company ? " at " + esc(r.character.company) : ""}.` : "";
-    const mood = r.personality ? ` They were ${esc(r.personality)}.` : "";
+    const title = r.character?.title ? `${esc(r.character.title)}${r.character.company ? ", " + esc(r.character.company) : ""}` : "";
+    const showBack = !["dashboard", "reports", "report"].includes(backTo);   // the nav already has Home and Reports
     cur = { r, firstC, turns: r.turns || [], step: { on: false, i: 0 }, backTo };
 
     $("reportBody").innerHTML = `
       ${banners.join("")}
       <div class="head">
-        <div><h1 class="display">${esc(MODE[r.mode] || "Conversation")} with ${esc(who)}</h1><p>${esc(when)}${when ? ". " : ""}${title}${isGroup ? "" : mood}</p></div>
-        <button class="ghost" id="reportBack">${backLabel}</button>
+        <div><h1 class="display">${esc(MODE[r.mode] || "Conversation")} with ${esc(who)}</h1>${title && !isGroup ? `<p>${title}</p>` : ""}</div>
+        ${showBack ? `<button class="ghost" id="reportBack">${backLabel}</button>` : ""}
       </div>
       <div class="review">
         <div class="script${(scriptHtml.html = scriptHtml(r, firstC), scriptHtml.group ? " group" : "")}" id="reviewScript">${scriptHtml.html}</div>
@@ -359,20 +380,18 @@ window.Report = (() => {
       </div>
       ${r.next_time?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.next_time.map((t) => `<li>${esc(t.tip)} ${turnBtn(t.turn)}</li>`).join("")}</ol></section>` : r.recommendations?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></section>` : ""}
       <details class="more"><summary>See the full breakdown</summary><div class="more-body">
-      ${sec("Receipts", receiptsHtml(r), true)}
-      ${sec(`What moved the needle for ${esc(firstC)}`, momentsHtml(r, firstC))}
-      ${sec("Who was in the group", groupHtml(r))}
-      ${sec("Homework check", homeworkHtml(r, firstC))}
-      ${scored ? sec("Rubric", `<p class="lede">Every score rests on quotes from your transcript; quotes the engine could not find were thrown out${r.evidence_dropped ? ` (${r.evidence_dropped} dropped this time)` : ""}.</p>${r.criteria.map((c, i) => criterionHtml(c, i === 0)).join("")}`) : ""}
-      ${r.character_impression ? sec(`${esc(firstC)}'s impression of you`, `<blockquote class="imp">${esc(r.character_impression)}</blockquote>`) : ""}
-      ${r.strengths?.length || r.areas_to_improve?.length ? sec("What worked, what to change", `<div class="grid2"><div><p class="lede">What worked</p><ul class="points">${(r.strengths || []).map((p) => `<li>${esc(p.point)} ${turnBtn(p.turn)}</li>`).join("")}</ul></div><div><p class="lede">What to change</p><ul class="points">${(r.areas_to_improve || []).map((p) => `<li>${esc(p.point)} ${turnBtn(p.turn)}</li>`).join("")}</ul></div></div>`) : ""}
-      ${r.better_responses?.length ? sec("Replay these lines", r.better_responses.map((b) => `<div class="better"><div class="b-orig"><span class="lede">You said, turn ${b.turn}</span><p>“${esc(b.original)}”</p></div><div class="b-arrow">→</div><div class="b-sugg"><span class="lede">Try instead</span><p>“${esc(b.suggested)}”</p></div><p class="b-why"><b>Why it works:</b> ${esc(b.why)}</p></div>`).join("")) : ""}
+      ${tilesHtml(r)}
+      ${flat(`What you got wrong about ${esc(firstC)}`, wrongHtml(r))}
+      ${scored ? flat("Rubric", r.criteria.map((c) => criterionHtml(c, false)).join("") + `<p class="honest">Every score rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>`) : ""}
+      ${r.better_responses?.length ? flat("Replay these lines", r.better_responses.map((b) => `<div class="better"><div class="b-orig"><span class="lede">You said</span><p>“${esc(b.original)}”</p></div><div class="b-arrow">→</div><div class="b-sugg"><span class="lede">Try instead</span><p>“${esc(b.suggested)}”</p></div><p class="b-why">${esc(b.why)}</p></div>`).join("")) : ""}
+      ${r.character_impression ? flat(`${esc(firstC)}'s impression of you`, `<blockquote class="imp">${esc(r.character_impression)}</blockquote>`) : ""}
+      ${flat("Who was in the group", groupHtml(r))}
       <div id="reportExtras"></div>
       </div></details>
     `;
     setStep(false);
     window.ReportExtras?.mount(r, $("reportExtras"));
-    $("reportBack").onclick = () => go(backTo === "report" ? "reports" : backTo);
+    if ($("reportBack")) $("reportBack").onclick = () => go(backTo);
     $("seeSample")?.addEventListener("click", () => openReport("sample", { backTo }));
     $("reportBody").querySelectorAll("[data-turn].turn-link, [data-turn].evidence").forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); jumpTo(b.dataset.turn); }));
   }
