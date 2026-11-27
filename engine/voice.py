@@ -8,12 +8,15 @@ streaming text-to-speech are all handled by ElevenLabs).
 from __future__ import annotations
 
 import json
+import logging
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from . import config
+
+log = logging.getLogger("rapport.voice")
 
 API = "https://api.elevenlabs.io"
 
@@ -273,12 +276,15 @@ def profile_gender(profile: dict | None) -> str | None:
     return None
 
 
-def call_voice(character_id: str | None, personality: str, picked: str | None = None, profile: dict | None = None) -> dict:
+def call_voice(character_id: str | None, personality: str, picked: str | None = None, profile: dict | None = None,
+               gender: str | None = None) -> dict:
     """Which voice and speed a call uses. Returns {"voice_id": str|None, "speed": float|None, "source": str}.
     - a world character listed in data/character_voices.json: their designed voice and speed (lift, rooftop, groups);
     - Custom practice: the voice picked in the dropdown; left on "Auto", a designed voice of the PROFILE's gender with
       the closest personality (never a woman's name with a man's voice); gender unknown = the agent's default voice;
       "agent" = the agent's default voice;
+    - someone who isn't a world character (Custom practice, the menu's personalised practice with id "personal"):
+      same as Auto, using `gender` when the user chose one;
     - anyone else (a world character not in the file): the voice the browser picked, else the agent default.
     voice_id None means: send no voice override (the agent's default voice is used)."""
     cv = load_character_voices()
@@ -291,8 +297,8 @@ def call_voice(character_id: str | None, personality: str, picked: str | None = 
         return {"voice_id": None, "speed": speed, "source": "agent default (picked)"}
     if picked:
         return {"voice_id": picked, "speed": speed, "source": "picked"}
-    if not character_id:   # Custom practice on "Auto": the profile's gender, then the closest personality
-        gender = profile_gender(profile)
+    if not character_id or character_id not in _world_personalities():   # Auto: the person's gender, then the closest personality
+        gender = gender if gender in ("female", "male") else profile_gender(profile)
         if not gender:
             return {"voice_id": None, "speed": speed, "source": "agent default (gender unknown)", "gender": None}
         pers = {cid: c.get("personality") for cid, c in _world_personalities().items()}
@@ -472,3 +478,46 @@ def safe_overrides(agent_id: str, overrides: dict) -> tuple[dict, list[str]]:
 
 def get_agent(agent_id: str) -> dict:
     return _request("GET", f"/v1/convai/agents/{urllib.parse.quote(agent_id)}")
+
+
+# ---------------- after a voice call: fill in lines we missed ----------------
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+
+
+def backfill_transcript(s) -> dict:
+    """ElevenLabs keeps its own transcript of every call. A user line can reach us after the call was saved (the 40 s
+    lift ends while their last sentence is still being transcribed), so after a call we read ElevenLabs' transcript
+    (GET /v1/convai/conversations/{id}: free, no credits) and add any USER line we don't have, at its time in the call.
+    Also fixes a near-zero duration from ElevenLabs' call length. Saves the session if anything changed.
+    Returns {"added": n, "done": bool} (done = ElevenLabs has finished with the call, no need to ask again)."""
+    if getattr(s, "channel", None) != "voice" or not getattr(s, "el_conversation_id", None) or not config.ELEVENLABS_API_KEY:
+        return {"added": 0, "done": True}
+    try:
+        conv = _request("GET", f"/v1/convai/conversations/{urllib.parse.quote(s.el_conversation_id)}")
+    except Exception as e:   # never break saving over this
+        log.warning("transcript backfill for %s: %s", s.id, e)
+        return {"added": 0, "done": False}
+    added, changed = 0, False
+    with s.lock:
+        ours = [_norm(l["text"]) for l in s.transcript if l["role"] == "user"]
+        for t in conv.get("transcript") or []:
+            text = (t.get("message") or "").strip()
+            n = _norm(text)
+            if t.get("role") != "user" or not n or any(n == o or n in o or o in n for o in ours if o):
+                continue
+            s.transcript.append({"turn": 0, "role": "user", "text": text, "t_ms": int(float(t.get("time_in_call_secs") or 0) * 1000),
+                                 "source": "elevenlabs_transcript"})
+            ours.append(n); added += 1
+        if added:
+            s.transcript.sort(key=lambda l: l.get("t_ms") or 0)
+            for i, l in enumerate(s.transcript, 1):
+                l["turn"] = i
+            changed = True
+        dur = (conv.get("metadata") or {}).get("call_duration_secs")
+        if dur and s.ended_at is not None and s.ended_at - s.started_at < 1:
+            s.ended_at = s.started_at + float(dur); changed = True
+    if changed:
+        s.save()
+        log.info("session %s: added %d user line(s) from the ElevenLabs transcript", s.id, added)
+    return {"added": added, "done": conv.get("status") in ("done", "failed")}

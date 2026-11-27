@@ -13,6 +13,8 @@ import json
 import logging
 import mimetypes
 import re
+import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -146,7 +148,8 @@ def route(method: str, path: str, body: dict) -> dict:
             # voice + pace: the character's designed voice (data/character_voices.json), else the one picked, else
             # the agent default (engine/voice.py call_voice)
             cid = body.get("character_id") if isinstance(body.get("character_id"), str) else None
-            cv = voice.call_voice(cid, s.personality, body.get("voice_id") if isinstance(body.get("voice_id"), str) else None, prof)
+            cv = voice.call_voice(cid, s.personality, body.get("voice_id") if isinstance(body.get("voice_id"), str) else None, prof,
+                              gender=str(body.get("gender") or "").lower() or None)
             tts = {k: v for k, v in (("voiceId", cv["voice_id"]), ("speed", cv["speed"])) if v}
             if tts:
                 overrides["tts"] = tts
@@ -184,6 +187,9 @@ def route(method: str, path: str, body: dict) -> dict:
             if not text:
                 return {"ok": True}
             s.add_line(role, text, t_ms=body.get("t_ms"))
+            if s.ended_at is not None:   # arrived after the call was saved (e.g. the lift's last line): keep it
+                s.save()
+                return {"ok": True}
             if role == "user":
                 st = s.on_user_turn()
                 return {"stage_direction": st.get("stage_direction", ""), "state": _public_state(st)}
@@ -226,8 +232,21 @@ def route(method: str, path: str, body: dict) -> dict:
             reply = s.text_reply(body.get("text", ""))
             return {"reply": reply, "state": _public_state(s.state), "stage_direction": s.state.get("stage_direction", "")}
         if method == "POST" and action == "end":
-            return s.end(body.get("reason", "user_ended"))
+            out = s.end(body.get("reason", "user_ended"))
+            if s.channel == "voice" and s.el_conversation_id:   # fill in lines ElevenLabs heard but we never got
+                if voice.backfill_transcript(s)["added"]:
+                    out = s.summary()
+                threading.Thread(target=_backfill_later, args=(s,), daemon=True).start()
+            return out
     raise ApiError(404, f"No route for {method} {path}")
+
+
+def _backfill_later(s, delays=(2, 4, 6, 8)):
+    """ElevenLabs may still be finishing the call's transcript right after it ends: ask again a few times."""
+    for d in delays:
+        time.sleep(d)
+        if voice.backfill_transcript(s)["done"]:
+            return
 
 
 def _public_state(st: dict) -> dict:

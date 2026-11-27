@@ -228,8 +228,9 @@ function voiceFor(character, index) {
   // nth character of this gender (not the overall index), so people in one group don't share a voice.
   // Must match engine/voice.py character_voices() (group-chat multi-voice).
   const same = (S.characters || []).filter((c) => c?.voice_hint && (c.voice_hint.gender || "").toLowerCase() === g);
-  const n = same.indexOf(character);
-  return list[(n >= 0 ? n : index) % list.length].voice_id;
+  const n = same.indexOf(character), k = n >= 0 ? n : index;
+  if (k < 0) return null;   // not a world character (the menu's personalised practice): the server picks by gender
+  return list[k % list.length].voice_id;
 }
 
 // ---------------- starting a session (used by custom practice AND the world) ----------------
@@ -239,7 +240,8 @@ async function startConversation({ profile, personality, mode, channel, voice_id
     catch { throw new Error("Microphone permission was blocked. Allow the mic in your browser's address bar and try again."); }
   }
   // character_id: the server sends that character's own designed voice + pace (data/character_voices.json)
-  const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id, character_id: npcId });
+  const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id, character_id: npcId,
+    gender: origin === "setup" ? null : gender });   // Custom practice: the server reads the gender from the profile itself
   Object.assign(S, {
     session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
     ended: false, lastCoffee: null, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
