@@ -172,7 +172,7 @@ window.Report = (() => {
     scriptHtml.group = speakers.size > 1;
     return (r.transcript || []).map((l) => {
       if (l.role === "user") {
-        const t = labelOf[l.turn], L = t ? LABEL[t.label] : null;
+        const t = labelOf[l.turn], L = t && t.rated !== false ? LABEL[t.label] : null;
         return `<div class="line user" id="line-${l.turn}" data-turn="${l.turn}"><span class="txt">${esc(l.text)}</span>
           <span class="tag" style="color:${L ? L.c : "var(--mute)"}">${L ? `${L.icon} ${L.name}` : ""}<small>turn ${l.turn}</small></span></div>`;
       }
@@ -188,7 +188,7 @@ window.Report = (() => {
     if (!traj.length || !turns.length) return "";
     const W = 436, H = 72, n = turns.length;
     const valueAfter = (i) => { let v = traj[0].value; for (const p of traj) if (p.turn <= i) v = p.value; return v; };
-    const pts = turns.map((t, idx) => { const i = idx + 1; const x = n === 1 ? W / 2 : (i - 1) / (n - 1) * (W - 20) + 10; const y = H - 10 - (valueAfter(i) - 1) / 9 * (H - 20); return { x, y, c: LABEL[t.label].c }; });
+    const pts = turns.map((t, idx) => { const i = idx + 1; const x = n === 1 ? W / 2 : (i - 1) / (n - 1) * (W - 20) + 10; const y = H - 10 - (valueAfter(i) - 1) / 9 * (H - 20); return { x, y, c: t.rated === false ? "#b9b2a4" : LABEL[t.label].c }; });
     const start = { x: 0, y: H - 10 - (traj[0].value - 1) / 9 * (H - 20) };
     const path = [start, ...pts].map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
     const area = `${path} L${pts[pts.length - 1].x.toFixed(1)},${H} L0,${H} Z`;
@@ -217,17 +217,17 @@ window.Report = (() => {
         ${Object.entries(LABEL).map(([k, L]) => `<span class="k">${L.name}</span><span class="n" style="color:${L.c}">${counts[k] ?? 0}</span><span class="dot" style="background:${L.c}">${L.icon}</span><span class="h">${L.help}</span>`).join("")}
       </div>
       ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><span class="dot" style="background:${V.c};width:20px;height:20px">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
-      <div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>`;
+      ${(r.turns || []).length ? `<div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>` : ""}`;
   }
 
   // ---------- the panel, step mode ----------
   function prevCharacterLine(r, turn, firstC) {
     const lines = r.transcript || [];
-    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].turn < turn && lines[i].role === "ai") return plain(lines[i].text, firstC);
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].turn < turn && lines[i].role === "ai") return plain(lines[i].text, firstC).replace(/\[[^\]]+\]\s*/g, "").trim();
     return "";
   }
   function stepHtml(r, firstC, i) {
-    const turns = r.turns || [], t = turns[i], L = LABEL[t.label];
+    const turns = r.turns || [], t = turns[i], L = t.rated === false ? { c: "#b9b2a4", icon: "–", name: "Not rated", help: "" } : LABEL[t.label];
     const said = prevCharacterLine(r, t.turn, firstC);
     const hf = r.headline_fix;
     const best = hf && hf.turn === t.turn && hf.try_instead ? hf : null;
@@ -239,7 +239,7 @@ window.Report = (() => {
       <div class="foot">
         <div class="nav">
           <div class="arrows"><button id="stepPrev" aria-label="Previous turn" ${i === 0 ? "disabled" : ""}>‹</button><button id="stepNext" aria-label="Next turn" ${i === turns.length - 1 ? "disabled" : ""}>›</button></div>
-          <div class="dots">${turns.map((x, j) => `<span data-i="${j}" class="${j === i ? "on" : ""}" style="background:${LABEL[x.label].c}"></span>`).join("")}</div>
+          <div class="dots">${turns.map((x, j) => `<span data-i="${j}" class="${j === i ? "on" : ""}" style="background:${x.rated === false ? "#b9b2a4" : LABEL[x.label].c}"></span>`).join("")}</div>
         </div>
         ${LABEL[t.label] && (t.label === "miss" || t.label === "mistake" || t.label === "blunder") ? `<button class="bigbtn display" id="stepRetry">Retry this turn</button><div class="retry-note" id="retryNote"></div>` : ""}
       </div>`;
@@ -247,6 +247,7 @@ window.Report = (() => {
 
   function setStep(on, i = 0) {
     if (!cur) return;
+    if (on && !cur.turns.length) return;
     cur.step = { on, i };
     const panel = $("reviewPanel"), script = $("reviewScript");
     if (!panel || !script) return;
@@ -266,7 +267,7 @@ window.Report = (() => {
     } else {
       panel.innerHTML = summaryHtml(cur.r, cur.firstC);
       const first = cur.turns.findIndex((t) => t.label !== "good" && t.label !== "great" && t.label !== "brilliant");
-      $("stepStart").onclick = () => setStep(true, first >= 0 ? first : 0);
+      if ($("stepStart")) $("stepStart").onclick = () => setStep(true, first >= 0 ? first : 0);
     }
   }
 

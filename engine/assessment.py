@@ -678,12 +678,18 @@ def _validate(raw: dict, rubric: dict, transcript: list[dict], parts: list[dict]
     # the game review: one label per student turn, four phases, one coach line
     turns, phases, coach_line, n4 = _review_fields(raw, transcript)
     slop += n4
-    counts = {k: sum(1 for t in turns if t["label"] == k) for k in LABELS}
-    worst = max(turns, key=lambda t: LABEL_RANK[t["label"]], default=None)
-    # the retry target is the worst-labelled turn; a model fix written for another line is not moved onto it
+    rated = [t for t in turns if t.get("rated", True)]
+    counts = {k: sum(1 for t in rated if t["label"] == k) for k in LABELS}
+    worst = max(rated, key=lambda t: LABEL_RANK[t["label"]], default=None)
+    # the retry target is the worst-labelled turn. A model fix written for another turn stays if that turn is also
+    # a problem (miss or worse); otherwise it moves to the replay list and the worst turn gets the headline.
     if worst and LABEL_RANK[worst["label"]] >= LABEL_RANK["miss"] and (headline is None or headline["turn"] != worst["turn"]):
-        headline = {"turn": worst["turn"], "original": by_turn[worst["turn"]]["text"], "problem": worst["note"],
-                    "try_instead": "", "why": "", "source": "worst turn"}
+        fix_turn = next((t for t in rated if headline and t["turn"] == headline["turn"]), None)
+        if not (fix_turn and LABEL_RANK[fix_turn["label"]] >= LABEL_RANK["miss"]):
+            if headline and headline.get("try_instead") and not any(b["turn"] == headline["turn"] for b in better):
+                better.insert(0, {"turn": headline["turn"], "original": headline["original"], "suggested": headline["try_instead"], "why": headline.get("why", "")})
+            headline = {"turn": worst["turn"], "original": by_turn[worst["turn"]]["text"], "problem": worst["note"],
+                        "try_instead": "", "why": "", "source": "worst turn"}
 
     return {
         "overall_score": overall,
@@ -721,7 +727,7 @@ def _review_fields(raw: dict, transcript: list[dict]) -> tuple[list[dict], list[
             note, n = _deslop(t.get("note", ""), 1)
             slop += n
             given[t["turn"]] = {"turn": t["turn"], "label": t["label"], "note": note}
-    turns = [given.get(u, {"turn": u, "label": "good", "note": ""}) for u in user_turns]
+    turns = [given.get(u, {"turn": u, "label": "good", "note": "", "rated": False}) for u in user_turns]   # unrated, not counted
     seen, phases = set(), []
     for p in raw.get("phases", []) or []:
         if p.get("id") in PHASES and p["id"] not in seen and p.get("verdict") in ("good", "mixed", "bad"):
