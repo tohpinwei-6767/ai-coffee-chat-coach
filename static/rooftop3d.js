@@ -137,7 +137,7 @@ export function buildRooftop(kit) {
     stools.push({ x: X(-9.35), z, yaw: Math.PI / 2, hit, seat, eye: 1.48, kind: "stool", stand: { x: X(-8.75), z } });
   }
   garland(kit, g, [X(-11.72), 2.9, -4.2], [X(-11.72), 2.9, 2.2], { sag: 0.12 });   // along the top of the back bar
-  const bartender = makeAvatar("business_male_03");   // black suit behind the bar (the waiter wears the white shirt)
+  const bartender = makeAvatar("business_male_04");   // bar staff share the waistcoat uniform with the chef
   bartender.root.position.set(X(-11.1), 0, -0.5); bartender.root.rotation.y = Math.PI / 2; g.add(bartender.root);
 
   // food counter (north): a chef carving a roast turkey

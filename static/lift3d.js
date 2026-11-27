@@ -259,7 +259,8 @@ function setArea(a) {
 
 function buildShell() {
   const { minX, maxX, minZ, maxZ, h } = LOBBY, W = maxX - minX, D = maxZ - minZ;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), photo(texMat("marble", 256, 256, W / 2.4, D / 2.4, { roughness: 0.2, metalness: 0.05 }), "marble_01", W / 4, D / 4, { normal: 0.3, roughness: 0.15 }));
+  // the same warm timber deck as the rooftop, so the tower feels like one building
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), photo(m("#6b4630", { roughness: 0.8 }), "wood_floor_deck", W / 2.9, D / 2.9, { normal: 0.8, roughness: 0.7 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), texMat("ceiling", 64, 64, W / 1.2, D / 1.2, { emissive: "#8f8c84", emissiveMap: null }));
   ceil.rotation.x = Math.PI / 2; ceil.position.y = h; scene.add(ceil);
@@ -319,7 +320,7 @@ function buildLobby(g) {
     const back = box(w > d ? w : 0.25, 0.5, w > d ? 0.25 : d, "#1e293b", w > d ? x : x - 0.33, 0.7, w > d ? z - 0.33 : z, g);
     swapIn(g, [sofa, back], "sofa_02", { rotY: w > d ? 0 : Math.PI / 2 });
   });
-  swapIn(g, box(1.2, 0.4, 0.7, C.wood, -6, 0.2, 1.7, g, { collide: "table" }), "modern_coffee_table_02");
+  swapIn(g, box(1.9, 0.45, 1.05, C.wood, -6, 0.225, 1.75, g, { collide: "table" }), "modern_coffee_table_01");   // a proper, full-size coffee table
   [[-8.3, -6.3], [-8.3, 6.2], [8.3, 6.2], [-3.4, -6.3], [3.4, -6.3]].forEach(([x, z]) => plant(g, x, z));
   // red carpet from the entrance all the way to the lifts, with a cross-run in front of both lift doors and gold edging
   const carpetMat = (w, d) => photo(m("#8b1a1a", { roughness: 0.95 }), "velour_velvet", w / 1.5, d / 1.5, { tint: "#c0392b", normal: 0.5, roughness: 0.95 });
@@ -352,7 +353,7 @@ function buildLobby(g) {
   ];
   const paths = [[[-7, 5.5], [4.6, -1.5], [4.6, 3], [-7, 5.5]], [[7.5, 5.5], [-4.5, 4.5], [-4.5, -4], [7.5, 5.5]]];
   walkers = looks.map((lk, i) => {
-    const h = makeAvatar(["business_male_03", "female_adult_07"][i]); const p = paths[i];
+    const h = makeAvatar(["business_male_03", "business_female_01"][i]); const p = paths[i];
     h.root.position.set(p[0][0], 0, p[0][1]); g.add(h.root);
     return { h, path: p, i: 1, pause: 0 };
   });
@@ -623,7 +624,7 @@ function buildRoofExtras() {
   ];
   // two other guests (not part of the game) chatting quietly on the sofa by the bar
   loungeGuests = looks.map((lk, i) => {
-    const h = makeAvatar(["male_adult_20", "female_adult_15"][i]); h.state.sitting = true;
+    const h = makeAvatar(["business_male_03", "female_adult_15"][i]); h.state.sitting = true;
     const st = roof.loungeSeats[i]; st.taken = true;   // on the bar-side sofa, facing the low table
     h.root.position.set(st.x, 0, st.z); h.root.rotation.y = 0;
     roof.group.add(h.root); return h;
@@ -632,7 +633,7 @@ function buildRoofExtras() {
   loungeGuests.forEach((h) => (h.state.mood = "pleasant"));
   waitress.state.mood = "pleasant"; roof.bartender.state.mood = "pleasant"; roof.chef.state.mood = "happy";
   // one more guest wandering about with a drink in hand (not part of the game)
-  rover = makeAvatar("male_adult_07");
+  rover = makeAvatar("business_male_03");
   rover.route = [[2.5, 1.5], [-2.5, 0.8], [-4.2, -2.0], [1.5, -4.8], [6.0, -0.5], [5.0, 3.6]].map(([x, z]) => [RX + x, z]);
   rover.i = 0; rover.pause = 0; rover.state.mood = "pleasant";
   rover.root.position.set(RX + 2.5, 0, 1.5); roof.group.add(rover.root);
@@ -1263,6 +1264,8 @@ function peopleHere(c) {
 // Stand within ~1.5 m of someone and face them: they turn to you and the conversation starts (voice when set up).
 // Walk ~3 m away to end it; turn to someone else nearby for 2 s to switch to them. Each chat is saved like before.
 let approach = null, chatStarting = false, awayT = 0, switchT = 0, pendingSwitch = null, typing = false, lastVol = -1;
+// group chat: walk up to a pair or trio and you talk to all of them; the one you faced leads
+let chatGroup = [], groupSpeaker = null;
 
 /** The guest you'd be talking to right now: close by and the one you're facing most directly. */
 function talkCandidate(exclude = null) {
@@ -1299,14 +1302,26 @@ function updateApproach(dt) {
   if (approach.t >= TALK.dwell) { approach = null; beginChat(c); }
 }
 
+/** Everyone you're talking to: the person you faced plus the rest of their little group (pair or trio) who are close by. */
+function groupFor(guest) {
+  if (!guest.group || guest.group === "solo" || guest.group === "host") return [guest];
+  const near = roofPeople.filter((p) => p !== guest && p.group === guest.group && !p.away && !p.h.leaving && !p.walkOff && !p.leading
+    && Math.hypot(p.h.root.position.x - guest.h.root.position.x, p.h.root.position.z - guest.h.root.position.z) < TALK.end + 1.2);
+  return [guest, ...near];
+}
 async function beginChat(guest, introBy = null) {
+  chatGroup = introBy ? [guest] : groupFor(guest); groupSpeaker = null;
   state = "talking"; focus = guest.h; focusChar = guest.c; invite = null; lastUserAt = performance.now();
   awayT = 0; switchT = 0; lastVol = -1; chatStarting = true;
   crowd?.silence();
-  window.VoiceProximity?.onPlayerNear?.(guest.c.id);
+  window.VoiceProximity?.onPlayerNear?.(guest.c.id, chatGroup.map((p) => p.c.id));
   const channel = S.status?.voice_ready ? "voice" : "text";
   const profile = { ...guest.c.profile, said_tonight: guest.c.ambient_lines || [], people_here: peopleHere(guest.c) };
   if (introBy) profile.introduced_by = { name: introBy.name, relation: introBy.relation };
+  if (chatGroup.length > 1) {   // hand-off for the voice side: who else is in this conversation (see the group chat contract)
+    profile.conversation_group = chatGroup.slice(1).map((p) => ({ id: p.c.id, name: p.c.profile.full_name, first_name: firstName(p.c),
+      title: p.c.profile.current_title, company: p.c.profile.current_company, personality: p.c.personality, said_tonight: p.c.ambient_lines || [] }));
+  }
   try {
     await startConversation({ profile, personality: guest.c.personality, mode: "event", channel,
       voice_id: voiceFor(guest.c, (S.characters || []).indexOf(guest.c)), origin: "lift3d", npcId: guest.c.id, view: "3d", gender: guest.c.look?.body || guest.c.voice_hint?.gender, inWorld: true });
@@ -1320,7 +1335,8 @@ async function beginChat(guest, introBy = null) {
 /** Each frame during a chat: end it when you walk away, switch when you turn to someone else. */
 function updateChatDistance(dt) {
   if (chatStarting || !inChat() || !focus || invite?.stage === "walk" || intro) return;
-  const d = Math.hypot(focus.root.position.x - player.x, focus.root.position.z - player.z);
+  const members = chatGroup.length ? chatGroup.map((p) => p.h) : [focus];
+  const d = Math.min(...members.map((h) => Math.hypot(h.root.position.x - player.x, h.root.position.z - player.z)));
   // their voice fades with distance, like the crowd's
   const vol = Math.round(volumeAt(Math.max(0, d - 0.8)) * 20) / 20;
   if (vol !== lastVol) { lastVol = vol; try { S.conv?.setVolume?.({ volume: vol }); } catch {} }
@@ -1328,12 +1344,14 @@ function updateChatDistance(dt) {
   awayT = d > TALK.end ? awayT + dt : 0;
   if (awayT > TALK.endAfter) return endChat("walked_away");
   const other = talkCandidate(roofPeople.find((p) => p.h === focus));
+  if (other && chatGroup.includes(other)) { switchT = 0; return; }   // turning to someone in your group is just part of the chat
   switchT = other && facingOf(other.h) > 0.8 && facingOf(focus) < 0.35 ? switchT + dt : 0;
   if (switchT > TALK.switchAfter) { pendingSwitch = other; endChat("turned_to_someone_else"); }
 }
 function endChat(reason) {
   awayT = 0; switchT = 0;
   const p = roofPeople.find((x) => x.h === focus); if (p) p.cool = true;
+  chatGroup.forEach((x) => (x.cool = true));
   if (S.session && !S.ended) finish(reason, { quiet: true });
 }
 
@@ -1350,6 +1368,7 @@ function onChatEnded(sessionId, reason, error) {
     else if (Math.hypot(focus.root.position.x - p.home.x, focus.root.position.z - p.home.z) > 0.3) p.returning = true;
   }
   if (invite?.sp) invite.sp.seats.forEach((st) => { if (st !== seat) st.taken = false; });
+  chatGroup.forEach((x) => { x.cool = true; x.h.state.speaking = false; }); chatGroup = []; groupSpeaker = null;
   focus = null; focusChar = null; invite = null; intro = null;
   state = seat ? "seated" : "roam"; UI.floor.classList.add("hidden");
   showToast(error ? `Couldn't save your chat with ${name}: ${error}` : `Your chat with ${name} is saved.`);
@@ -1370,8 +1389,26 @@ function sendTyped() {
 }
 
 // ---- subtitles: small lines under the view, only for your conversation; each fades after a while ----
+/** Split a group reply into speakers: "<Sarah>Hi!</Sarah> <Priya>Welcome.</Priya>" -> [{ who, text }]. Plain text = the lead. */
+function splitSpeakers(text) {
+  const out = [], re = /<([A-Za-z][\w ]{0,30})>([\s\S]*?)<\/\1>/g; let m, last = 0;
+  while ((m = re.exec(text))) { const pre = text.slice(last, m.index).trim(); if (pre) out.push({ who: null, text: pre }); out.push({ who: m[1].trim(), text: m[2].trim() }); last = re.lastIndex; }
+  const rest = text.slice(last).trim(); if (rest) out.push({ who: null, text: rest });
+  return out;
+}
+function memberNamed(name) {
+  if (!name) return null; const n = name.toLowerCase();
+  return chatGroup.find((p) => firstName(p.c).toLowerCase() === n || p.c.id === n || p.c.profile.full_name.toLowerCase() === n) || null;
+}
 function subtitle(role, text, who = null, holdMs = 0) {
   if (!UI.subs) return;
+  if (role !== "user" && who == null && chatGroup.length > 1 && /<[A-Za-z][\w ]{0,30}>/.test(text)) {
+    for (const seg of splitSpeakers(text)) {
+      const m = memberNamed(seg.who) || chatGroup[0];
+      groupSpeaker = m; subtitle(role, seg.text, firstName(m.c), holdMs);
+    }
+    return;
+  }
   const c = area === "roof" ? focusChar : npcChar;
   const clean = String(text).replace(/\[([a-z][a-z ]{0,20})\]/gi, "($1)").trim();
   if (!clean) return;
@@ -1385,7 +1422,7 @@ function subtitle(role, text, who = null, holdMs = 0) {
   setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 700); }, ms);
 }
 
-// ---------------- introductions: "could you introduce me to Jermaine?" ----------------
+// ---------------- introductions: "could you introduce me to Germaine?" ----------------
 // Whether they agree is decided in code on the server (manager._intro_decision). If they do, the conversation is saved,
 // they walk you over, introduce you, and you start a new conversation with that person (who starts a little warmer).
 function startIntroWalk() {
@@ -1622,12 +1659,13 @@ function updateTalkHud() {
     else { s = "listen"; label = "Microphone on. Listening"; }
     if (S.channel === "text" && (S.aiSpeaking || window.speechSynthesis?.speaking)) { s = "them"; label = `${name} is speaking`; }
   }
-  const key = s + "|" + label + "|" + (c?.id || "");
+  const key = s + "|" + label + "|" + (c?.id || "") + "|" + chatGroup.length;
   if (key === hudKey) return;
   hudKey = key;
   UI.voice.classList.toggle("hidden", s === "off"); UI.voice.dataset.s = s; UI.voiceLabel.textContent = label;
   UI.plate.classList.toggle("hidden", !c);
-  if (c) { UI.plateName.textContent = c.profile.full_name; UI.plateRole.textContent = [c.profile.current_title, c.profile.current_company].filter(Boolean).join(", "); }
+  if (c && chatGroup.length > 1) { UI.plateName.textContent = chatGroup.map((p) => p.c.profile.full_name).join(", "); UI.plateRole.textContent = `Group conversation with ${chatGroup.length} people`; }
+  else if (c) { UI.plateName.textContent = c.profile.full_name; UI.plateRole.textContent = [c.profile.current_title, c.profile.current_company].filter(Boolean).join(", "); }
 }
 
 // ---------------- per-frame update ----------------
@@ -1815,7 +1853,12 @@ function tick() {
     const talking = inChat();
     const speaking = talking && (S.aiSpeaking || now < textSpeakUntil);
     const listening = talking && (S.userSpeaking || now - lastUserAt < 2500);
-    f.state.speaking = speaking;
+    f.state.speaking = speaking && (!groupSpeaker || groupSpeaker.h === f);
+    for (const p of chatGroup) if (p.h !== f) {   // the rest of the group: face you, and talk when it's their line
+      p.h.state.speaking = speaking && groupSpeaker === p;
+      p.h.state.phoneOut = false;
+      if (!p.h.state.sitting) p.h.turnToward(Math.atan2(player.x - p.h.root.position.x, player.z - p.h.root.position.z), dt);
+    }
     const iv = S.interest ?? 5;   // their face follows how the conversation is going
     f.state.mood = iv >= 8 ? "happy" : iv >= 6 ? "pleasant" : iv >= 4 ? "neutral" : iv >= 3 ? "bored" : "annoyed";
     const bored = (S.interest ?? 4) <= 4 && !speaking && !listening && now - lastUserAt > 6000;
@@ -2142,6 +2185,6 @@ window.Lift3D = {
   _debug: () => ({ state, area, running, hovered, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,
     roof: roofPeople.map((p) => p.c.id), focus: focusChar?.id, sitting: focus?.state.sitting,
     phone: npc?.state.phoneOut, speaking: npc?.state.speaking, lookAt: !!npc?.state.lookAt, holdDoor: npc?.state.holdDoor }),
-  _teleport: (x, z, yaw = 0, pitch = 0) => { player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; },
+  _teleport: (x, z, yaw = 0, pitch = 0) => { if (guide && state === "guided") { guide = null; state = "lobby"; UI.guide.classList.add("hidden"); } player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; },
   _press: (code, ms = 300) => { keys.add(code); setTimeout(() => keys.delete(code), ms); if (code === "KeyE") interact(); },
 };

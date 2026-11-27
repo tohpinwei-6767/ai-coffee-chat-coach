@@ -389,7 +389,43 @@ export function marinaBay(kit, parent, x, groundY, z, { scale = 1, ry = 0 } = {}
   const refl = new THREE.Group(); refl.scale.y = -1; refl.position.y = 0.8; g.add(refl);
   const reflMat = new THREE.MeshBasicMaterial({ color: "#8a5a30", transparent: true, opacity: 0.18, depthWrite: false });
   [-62, 0, 62].forEach((tx) => { const r = new THREE.Mesh(new THREE.BoxGeometry(W, H * 0.6, 4), reflMat); r.position.set(tx, H * 0.3, 44); refl.add(r); });
-  return { update(t) { const k = 0.78 + 0.06 * Math.sin(t * 0.35); towerMats.forEach((mt) => (mt.emissiveIntensity = k)); } };
+  // the newer curved tower beside the three (on the side away from the SkyPark bow): a slim glass slab that narrows at
+  // the waist and flares out near the top, crowned with a flat oval sky deck
+  const T4 = { x: -128, z: -4, h: 170 };
+  for (let k = 0, n = 34; k < n; k++) {
+    const y0 = (k / n) * T4.h, y1 = ((k + 1) / n) * T4.h, u = (y0 + y1) / 2 / T4.h;
+    const flare = 1 - 0.16 * Math.sin(Math.min(1, u / 0.85) * Math.PI) + (u > 0.82 ? (u - 0.82) * 1.6 : 0);
+    const mat = faceMat(9, (y1 - y0) / 9); mat.color.set("#d9dee4"); mat.metalness = 0.35; mat.roughness = 0.35; mat.emissiveIntensity = 0.32;   // pale silvery glass, softly lit
+    const slice = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, y1 - y0 + 0.05, 28, 1, true), mat);
+    slice.scale.set(17 * flare, 1, 8.5 * flare); slice.position.set(T4.x, (y0 + y1) / 2, T4.z); g.add(slice);
+  }
+  const t4Top = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3, 32), deckMat); t4Top.scale.set(24, 1, 13); t4Top.position.set(T4.x, T4.h + 1.5, T4.z); g.add(t4Top);
+  const t4Rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 6, 40), new THREE.MeshStandardMaterial({ color: "#f3c98b", emissive: "#e0a15a", emissiveIntensity: 0.7 }));
+  t4Rim.rotation.x = Math.PI / 2; t4Rim.scale.set(24, 13, 13); t4Rim.position.set(T4.x, T4.h + 3, T4.z); g.add(t4Rim);
+  const t4Refl = new THREE.Mesh(new THREE.BoxGeometry(30, T4.h * 0.55, 4), reflMat); t4Refl.position.set(T4.x, T4.h * 0.27, 44); refl.add(t4Refl);
+
+  // an observation wheel on the far side of the bow, slowly turning, its rim and capsules lit
+  const FW = { x: -250, z: -40, r: 56, hub: 72 };
+  const wheel = new THREE.Group(); wheel.position.set(FW.x, FW.hub, FW.z); wheel.rotation.y = 0.35; g.add(wheel);
+  const rotor = new THREE.Group(); wheel.add(rotor);
+  const steel = new THREE.MeshStandardMaterial({ color: "#9aa3ad", emissive: "#4a5a6a", emissiveIntensity: 0.25, roughness: 0.5, metalness: 0.4 });
+  const lit = new THREE.MeshStandardMaterial({ color: "#dfe9ff", emissive: "#bcd2ff", emissiveIntensity: 1.1 });
+  rotor.add(new THREE.Mesh(new THREE.TorusGeometry(FW.r, 0.9, 6, 96), lit));
+  rotor.add(new THREE.Mesh(new THREE.TorusGeometry(FW.r - 4, 0.45, 6, 96), steel));
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.25, FW.r, 0.25), steel); spoke.position.set(Math.cos(a) * FW.r / 2, Math.sin(a) * FW.r / 2, 0); spoke.rotation.z = a - Math.PI / 2; rotor.add(spoke);
+    const cap = new THREE.Mesh(new THREE.CapsuleGeometry(1.3, 3.2, 4, 8), lit); cap.rotation.z = Math.PI / 2; cap.position.set(Math.cos(a) * (FW.r + 2.2), Math.sin(a) * (FW.r + 2.2), 0); rotor.add(cap);
+  }
+  const hubM = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 3, 16), steel); hubM.rotation.x = Math.PI / 2; rotor.add(hubM);
+  for (const sx of [-1, 1]) {   // the A-frame legs and the terminal building below
+    const legM = new THREE.Mesh(new THREE.BoxGeometry(1.6, FW.hub + 6, 1.6), steel);
+    legM.position.set(FW.x + sx * 16 * Math.cos(0.35), (FW.hub - 2) / 2, FW.z - sx * 16 * Math.sin(0.35) * -1); legM.rotation.z = sx * 0.22; g.add(legM);
+  }
+  const terminal = new THREE.Mesh(new THREE.BoxGeometry(70, 10, 26), new THREE.MeshStandardMaterial({ color: "#2a2f38", emissive: "#3a3020", emissiveIntensity: 0.4, roughness: 0.6 }));
+  terminal.position.set(FW.x, 5, FW.z + 6); g.add(terminal);
+
+  return { update(t) { const k = 0.78 + 0.06 * Math.sin(t * 0.35); towerMats.forEach((mt) => (mt.emissiveIntensity = k)); rotor.rotation.z = t * 0.01; } };
 }
 
 /** Dusk sky dome (gradient), drawn without fog. */

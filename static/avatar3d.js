@@ -30,12 +30,13 @@ function tex(url, srgb) {
 
 // The people we use (folders in avatars/). full = facial blendshapes + 1024 px textures with normal maps (people you talk to);
 // otherwise a lighter version for staff and background guests. opacity = has a hair/eyelash cut-out texture.
+// Everyone at the party is in business formal (suits and blazers); no casual wear.
 export const AVATARS = {
-  business_male_02: { full: 1, opacity: 1 }, male_adult_02: { full: 1, opacity: 1 }, male_adult_10: { full: 1, opacity: 1 },
-  female_adult_03: { full: 1, opacity: 1 }, business_female_04: { full: 1, opacity: 1 }, female_adult_11: { full: 1, opacity: 1 },
-  business_male_06: {}, business_male_04: {}, chef_female_01: {}, male_adult_20: {},
-  female_adult_12: { opacity: 1 }, female_adult_09: { opacity: 1 }, male_adult_07: { opacity: 1 }, female_adult_15: { opacity: 1 },
-  business_female_03: { opacity: 1 }, business_male_03: { opacity: 1 }, female_adult_07: { opacity: 1 }, medical_female_01: { opacity: 1 },
+  business_male_01: { full: 1, opacity: 1 }, business_male_02: { full: 1, opacity: 1 }, business_male_05: { full: 1 },
+  business_female_01: { full: 1, opacity: 1 }, business_female_02: { full: 1, opacity: 1 }, business_female_04: { full: 1, opacity: 1 },
+  business_male_06: {}, business_male_04: {}, chef_female_01: {},
+  female_adult_09: { opacity: 1 }, female_adult_15: { opacity: 1 },
+  business_female_03: { opacity: 1 }, business_male_03: { opacity: 1 }, medical_female_01: { opacity: 1 },
 };
 // shared animation clips in avatars/anims/ (m_ for men, f_ for women); which clip plays for which state
 const CLIPS = { idle: "idle_neutral_01", talk: "gestic_talk_neutral_01", walk: "walk_neutral_01", sit: "sit_chair_idle_neutral_01", phone: "cell_phone_textmessage" };
@@ -121,7 +122,7 @@ export function makeAvatar(id) {
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
       const mats = (Array.isArray(o.material) ? o.material : [o.material]).map((mt) => {
         const n = (mt.name || "").toLowerCase();
-        if (n.includes("opacity")) return cfg.opacity ? new THREE.MeshStandardMaterial({ map: t("opacity.png", true), transparent: true, alphaTest: 0.35, roughness: 0.6, side: THREE.DoubleSide })
+        if (n.includes("opacity")) return cfg.opacity ? new THREE.MeshStandardMaterial({ map: t(n.includes("glasses") ? "glasses_opacity.png" : "opacity.png", true), transparent: true, alphaTest: 0.35, roughness: 0.6, side: THREE.DoubleSide })
           : new THREE.MeshBasicMaterial({ visible: false });
         const part = n.includes("head") ? "head" : "body";
         return new THREE.MeshStandardMaterial({ map: t(`${part}_color.jpg`, true), normalMap: cfg.full ? t(`${part}_normal.jpg`, false) : null, roughness: part === "head" ? 0.55 : 0.8, metalness: 0 });
