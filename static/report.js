@@ -132,7 +132,12 @@ window.Report = (() => {
     .report .tile { background: #fffdf8; border: 1px solid var(--rule); border-radius: 14px; padding: 18px 18px 16px; }
     .report .tile b { display: block; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: -0.02em; } .report .tile b i { font-style: normal; font-size: 20px; color: var(--mute); }
     .report .tile span { display: block; margin-top: 8px; font-size: 14px; color: var(--ink); } .report .tile small { display: block; font-size: 13px; color: var(--mute); margin-top: 2px; }
-    .report .flat { max-width: 760px; } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
+    .report .flat { max-width: 760px; }
+    .report .coach-script { margin: 0 0 14px; padding: 0 0 0 14px; border-left: 3px solid var(--green); background: none; border-radius: 0; font-size: 16px; line-height: 1.55; }
+    .report .coach-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .report .coach-play { font: inherit; font-weight: 600; font-size: 15px; height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--green); color: #fff; cursor: pointer; } .report .coach-play:disabled { opacity: .45; cursor: default; }
+    .report .coach-msg { font-size: 14px; color: var(--mute); }
+    .report .tile.na b { color: var(--mute); } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
     @media (max-width: 900px) { .report .tiles { grid-template-columns: 1fr 1fr; } }
     .report .recs { padding-left: 22px; margin: 0; } .report .recs li { padding: 6px 0; } .report .recs li::marker { color: var(--green); font-weight: 600; }
     .report .flash .txt { animation: rflash 1.2s ease; } @keyframes rflash { 0% { box-shadow: 0 0 0 4px #f1e2a8; } 100% { box-shadow: 0 0 0 0 transparent; } }

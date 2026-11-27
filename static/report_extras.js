@@ -8,12 +8,10 @@ window.ReportExtras = (() => {
   const id = (r) => (r.is_sample ? "sample" : r.session_id);
 
   function coachHtml() {
-    return `<section class="card coach" id="coachCard">
-      <h2>🎧 Your coach, out loud</h2>
-      <p class="muted small">A coach voice (ElevenLabs Text to Speech) reads your top takeaways and one fix. It only reads what this evidence-checked report says. No voice cloning.</p>
-      <div id="coachBanner"></div>
-      <blockquote class="coach-script" id="coachScript">Loading the script…</blockquote>
-      <div class="coach-actions"><button class="primary" id="coachPlay" disabled>▶ Play coach</button><span class="muted small" id="coachMsg"></span></div>
+    return `<section class="flat coach-out" id="coachCard">
+      <h2 class="display">Hear it from the coach</h2>
+      <p class="coach-script" id="coachScript">Loading the script…</p>
+      <div class="coach-actions"><button class="coach-play" id="coachPlay" disabled>Play coach</button><span class="coach-msg" id="coachMsg"></span></div>
     </section>`;
   }
 
@@ -22,10 +20,9 @@ window.ReportExtras = (() => {
     let card;
     try { card = await api(`/api/report/${sid}/coach`, { speak: false }); }
     catch (e) { $("coachScript").textContent = "Couldn't build the coach script: " + e.message; return; }
-    $("coachScript").innerHTML = tagHtml(card.script);
+    $("coachScript").textContent = (card.script || "").replace(/\[[a-z ]+\]\s*/gi, "");   // the audio tags are for the voice, not the eye
     const noKey = !card.live && /SAMPLE/.test(card.label);
-    $("coachBanner").innerHTML = noKey ? `<div class="demo-banner">SAMPLE – voice plays live. ${esc(card.label.replace(/^SAMPLE – voice plays live ?/, ""))}</div>` : "";
-    $("coachMsg").textContent = noKey ? "" : card.label;
+    $("coachMsg").textContent = noKey ? "Sample script. The voice plays once the ElevenLabs key is in." : card.label;
     const btn = $("coachPlay");
     btn.disabled = noKey;
     let audio = card.audio_b64 ? new Audio("data:audio/mpeg;base64," + card.audio_b64) : null;
@@ -74,17 +71,15 @@ window.ReportExtras = (() => {
 
   // ---------- speech metrics (Scribe) ----------
   function soundedHtml(a) {
-    const st = (label, v) => (v == null ? `<div class="stat na"><b>Not measured</b><span>${label}</span></div>` : `<div class="stat"><b>${esc(String(v))}</b><span>${label}</span></div>`);
-    return `<section class="card"><h2>🗣 How you sounded</h2>
-      <p class="muted small">From your microphone, via ElevenLabs Scribe word timestamps. Accent and pronunciation are never measured or judged.</p>
-      <div class="stats">${st("Speaking pace (words/min)", a.speaking_pace_wpm)}${st("Filler words (um, uh…)", a.filler_words)}
-        ${st("Fillers per 100 words", a.filler_per_100_words)}${st("Hesitations (1–2.5 s gaps)", a.hesitations)}
-        ${st("Sounds detected", a.audio_events?.length ? a.audio_events.join(", ") : a.audio_events ? "none" : null)}</div></section>`;
+    const tile = (v, label) => v == null ? `<div class="tile na"><b>—</b><span>${label}</span><small>Not measured</small></div>` : `<div class="tile"><b>${esc(String(v))}</b><span>${label}</span></div>`;
+    return `<section class="flat"><h2 class="display">How you sounded</h2>
+      <div class="tiles">${tile(a.speaking_pace_wpm, "words a minute")}${tile(a.filler_words, "filler words")}${tile(a.filler_per_100_words, "fillers per 100 words")}${tile(a.hesitations, "hesitations")}</div>
+      <p class="honest">From your microphone. Accent and pronunciation are never measured or judged.</p></section>`;
   }
 
   function mount(r, el) {
     if (!el) return;
-    el.innerHTML = coachHtml() + (r.channel === "voice" ? soundedHtml(r.analytics || {}) : "") + (r.channel === "voice" || r.is_sample ? secondOpinionHtml() : "");
+    el.innerHTML = (r.channel === "voice" ? soundedHtml(r.analytics || {}) : "") + coachHtml() + (r.channel === "voice" ? secondOpinionHtml() : "");
     mountCoach(r);
     if ($("elOpinion")) mountOpinion(r);
   }
