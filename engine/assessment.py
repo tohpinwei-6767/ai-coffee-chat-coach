@@ -325,6 +325,19 @@ def _previous(session_data: dict) -> dict | None:
 # 2. THE REVIEW — the model, kept honest and short
 # =====================================================================================
 
+# Turn labels, like a chess game review. Order = best to worst.
+LABELS = {
+    "brilliant": "a line only this person could draw, and it moved them",
+    "great": "changed where the conversation went",
+    "good": "kept it moving",
+    "miss": "an opening you walked past",
+    "mistake": "cost you their interest, or wasted a turn",
+    "blunder": "made them look for the exit",
+}
+LABEL_RANK = {k: i for i, k in enumerate(LABELS)}
+PHASES = {"opening": "Opening", "questions": "Questions", "pitch": "Your pitch", "close": "Close"}
+
+
 def _schema(rubric: dict) -> dict:
     ids = [c["id"] for c in rubric["criteria"]]
     evidence = {
@@ -398,9 +411,37 @@ def _schema(rubric: dict) -> dict:
                     "required": ["turn", "quote", "what_profile_says"], "additionalProperties": False,
                 },
             },
+            "coach_line": {"type": "string", "description": "One plain sentence, max 18 words, what a coach would say first. Second person."},
+            "turns": {
+                "type": "array",
+                "description": "One entry per STUDENT turn, in order, like a chess game review.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "turn": {"type": "integer"},
+                        "label": {"type": "string", "enum": list(LABELS)},
+                        "note": {"type": "string", "description": "One plain sentence on why, max 20 words."},
+                    },
+                    "required": ["turn", "label", "note"], "additionalProperties": False,
+                },
+            },
+            "phases": {
+                "type": "array",
+                "description": "The four phases of the conversation, each with a verdict and a few words.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "string", "enum": list(PHASES)},
+                        "verdict": {"type": "string", "enum": ["good", "mixed", "bad"]},
+                        "note": {"type": "string", "description": "A few words, max 10."},
+                    },
+                    "required": ["id", "verdict", "note"], "additionalProperties": False,
+                },
+            },
         },
         "required": ["overall_summary", "what_you_were_asking_for", "criteria", "character_impression", "strengths",
-                     "areas_to_improve", "headline_fix", "better_responses", "next_time", "wrong_assumptions"],
+                     "areas_to_improve", "headline_fix", "better_responses", "next_time", "wrong_assumptions",
+                     "coach_line", "turns", "phases"],
         "additionalProperties": False,
     }
 
@@ -416,6 +457,10 @@ Rules:
 - Interruptions are not automatically bad: judge them in context (a short relevant clarifying question can be good; repeatedly cutting the other person off is not).
 - Use the MEASUREMENTS only as given. If a number is missing, it was not measured; don't invent it. Don't repeat a number unless you say what it meant for this conversation.
 - wrong_assumptions: compare what the student claimed or implied about the person with the PROFILE. Only list real contradictions, quoted verbatim. Questions are not assumptions.
+- turns: label EVERY student turn, in order, like a chess game review. brilliant = a line only this person could draw, and it moved them. great = changed where the conversation went. good = kept it moving. miss = an opening you walked past (something they said that you did not pick up, or a question their profile already answers). mistake = cost you their interest or wasted a turn. blunder = made them look for the exit. Most turns in a decent conversation are "good". The note is one plain sentence a friend would say, with the quote or the thing that happened.
+- phases: opening (how you introduced yourself), questions (what you asked), pitch (did you say what you want and why), close (did you ask for a next step). verdict good, mixed or bad, with a few words.
+- coach_line: the first thing a coach would say after the conversation, one sentence, max 18 words, plain words, second person. Example: "Good opener, she noticed you had done your homework. Then you told her what you want but not why."
+- headline_fix must sit on the worst-labelled student turn.
 - character_impression: 2–3 sentences in the FIRST PERSON from the character's point of view ("I thought..."), consistent with the interest moments you are given. In a group chat, write it from the lead character's point of view and mention how the others seemed to take it.
 - GROUP CHATS: character lines are labelled with each speaker's name. Always say who said what by name. If the rubric has an inclusion criterion, judge whether the student brought everyone in (addressed people by name, asked each person something, picked up what the quieter ones said) or talked to one person while the others stood there. Use the GROUP INCLUSION counts as evidence, then quote the turns.
 - headline_fix: the single change with the biggest payoff, tied to the student turn where it shows most. try_instead is spoken, in the student's voice, max 35 words.
@@ -629,6 +674,16 @@ def _validate(raw: dict, rubric: dict, transcript: list[dict], parts: list[dict]
     impression, n3 = _deslop(raw.get("character_impression", ""), 3, first_person=True)
     slop += n1 + n2 + n3
 
+    # the game review: one label per student turn, four phases, one coach line
+    turns, phases, coach_line, n4 = _review_fields(raw, transcript)
+    slop += n4
+    counts = {k: sum(1 for t in turns if t["label"] == k) for k in LABELS}
+    worst = max(turns, key=lambda t: LABEL_RANK[t["label"]], default=None)
+    # the retry target is the worst-labelled turn; a model fix written for another line is not moved onto it
+    if worst and LABEL_RANK[worst["label"]] >= LABEL_RANK["miss"] and (headline is None or headline["turn"] != worst["turn"]):
+        headline = {"turn": worst["turn"], "original": by_turn[worst["turn"]]["text"], "problem": worst["note"],
+                    "try_instead": "", "why": "", "source": "worst turn"}
+
     return {
         "overall_score": overall,
         "overall_band": _band(rubric, overall),
@@ -646,9 +701,90 @@ def _validate(raw: dict, rubric: dict, transcript: list[dict], parts: list[dict]
         "next_time": tips,
         "recommendations": [t["tip"] for t in tips],   # same tips as plain strings (spoken coach card reads this)
         "wrong_assumptions": wrong,
+        "coach_line": coach_line,
+        "turns": turns,
+        "phases": phases,
+        "counts": counts,
         "evidence_dropped": dropped,
         "slop_removed": slop,
     }
+
+
+def _review_fields(raw: dict, transcript: list[dict]) -> tuple[list[dict], list[dict], str, int]:
+    """Validated turns (one per student turn, in order), phases (the four ids) and the coach line."""
+    user_turns = [l["turn"] for l in transcript if l["role"] == "user"]
+    given = {}
+    slop = 0
+    for t in raw.get("turns", []) or []:
+        if t.get("turn") in user_turns and t.get("label") in LABELS and t["turn"] not in given:
+            note, n = _deslop(t.get("note", ""), 1)
+            slop += n
+            given[t["turn"]] = {"turn": t["turn"], "label": t["label"], "note": note}
+    turns = [given.get(u, {"turn": u, "label": "good", "note": ""}) for u in user_turns]
+    seen, phases = set(), []
+    for p in raw.get("phases", []) or []:
+        if p.get("id") in PHASES and p["id"] not in seen and p.get("verdict") in ("good", "mixed", "bad"):
+            seen.add(p["id"])
+            phases.append({"id": p["id"], "label": PHASES[p["id"]], "verdict": p["verdict"], "note": " ".join(str(p.get("note", "")).split()[:10])})
+    phases.sort(key=lambda p: list(PHASES).index(p["id"]))
+    coach, n = _deslop(raw.get("coach_line", ""), 2)
+    slop += n
+    return turns, phases, coach, slop
+
+
+def review_from_receipts(session_data: dict, rc: dict) -> dict:
+    """Offline (no model): the same review fields, derived in code from what was measured. Honest and plain:
+    turn labels come from how the character's interest moved, phases from the counts."""
+    transcript = session_data.get("transcript") or []
+    profile = session_data.get("profile") or {}
+    name = _first_name(profile) or "they"
+    user_turns = [l for l in transcript if l["role"] == "user"]
+    by_turn = {m["turn"]: m for m in rc.get("moments") or []}
+    turns = []
+    for l in user_turns:
+        m = by_turn.get(l["turn"])
+        if not m:
+            turns.append({"turn": l["turn"], "label": "good", "note": ""})
+            continue
+        d = m["delta"]
+        label = "brilliant" if d >= 2 else "good" if d >= 0 else "miss" if d == -1 else "mistake"
+        note = m.get("reason", "")
+        if note.lower().startswith(("offline mock", "starting level")):   # the offline manager's placeholder reasons say nothing useful
+            note = ""
+        note = (note[0].upper() + note[1:]) if note else ""
+        turns.append({"turn": l["turn"], "label": label, "note": note})
+    hw = rc.get("homework") or {}
+    phases = [
+        {"id": "opening", "label": PHASES["opening"],
+         "verdict": "good" if rc.get("used_their_name") and rc.get("shared_about_self") else "mixed",
+         "note": "used their name" if rc.get("used_their_name") else "did not use their name"},
+        {"id": "questions", "label": PHASES["questions"],
+         "verdict": "good" if rc.get("follow_up_questions") else ("bad" if not rc.get("questions") else "mixed"),
+         "note": f"{rc.get('questions', 0)} asked, {rc.get('follow_up_questions', 0)} built on what {name} said"},
+        {"id": "pitch", "label": PHASES["pitch"],
+         "verdict": "mixed" if rc.get("shared_about_self") else "bad",
+         "note": "said something about yourself" if rc.get("shared_about_self") else "never said what you want"},
+        {"id": "close", "label": PHASES["close"],
+         "verdict": "good" if rc.get("asked_next_step") else "bad",
+         "note": {"accepted": "asked for a next step, they said yes", "declined": "asked, they declined"}.get(rc.get("coffee"), "asked for a next step" if rc.get("asked_next_step") else "no next step asked")},
+    ]
+    counts = {k: sum(1 for t in turns if t["label"] == k) for k in LABELS}
+    bits = []
+    if counts["brilliant"]:
+        bits.append(f"{counts['brilliant']} line{'s' if counts['brilliant'] > 1 else ''} really landed with {name}")
+    if rc.get("follow_up_questions"):
+        bits.append(f"you built on what {name} said")
+    if not rc.get("asked_next_step"):
+        bits.append("you left without asking for a next step")
+    elif counts["miss"] + counts["mistake"]:
+        bits.append(f"{counts['miss'] + counts['mistake']} turn{'s' if counts['miss'] + counts['mistake'] > 1 else ''} cost you")
+    coach = (". ".join(b[0].upper() + b[1:] for b in bits[:2]) + "." if bits else f"Counted from the transcript. Add a key for the full review of what you said to {name}.")
+    worst = max(turns, key=lambda t: LABEL_RANK[t["label"]], default=None)
+    headline = None
+    if worst and LABEL_RANK[worst["label"]] >= LABEL_RANK["miss"]:
+        line = next(l for l in user_turns if l["turn"] == worst["turn"])
+        headline = {"turn": worst["turn"], "original": line["text"], "problem": worst["note"], "try_instead": "", "why": "", "source": "receipts"}
+    return {"coach_line": coach, "turns": turns, "phases": phases, "counts": counts, "headline_fix": headline}
 
 
 def _base(session_data: dict, rubric: dict) -> dict:
@@ -707,7 +843,8 @@ def assess(session_data: dict) -> dict:
         reason = ("The Assessment Engine needs an LLM key (Claude or OpenAI); offline demo mode gives no scored review." if config.MOCK_MODE
                   else "The conversation was too short to assess (fewer than 2 things said).")
         return {**base, "status": "unavailable", "unavailable_reason": reason,
-                **_validate({"criteria": []}, rubric, transcript, parts)}
+                **_validate({"criteria": []}, rubric, transcript, parts),
+                **review_from_receipts(session_data, base["receipts"])}
 
     a = session_data.get("analytics", {}) or {}
     rc = base["receipts"]
