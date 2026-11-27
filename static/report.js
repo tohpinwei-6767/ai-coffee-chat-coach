@@ -27,6 +27,8 @@ window.Report = (() => {
     .report { --paper: #f6f1e7; --ink: #1b1813; --mute: #6b655a; --rule: #e2dacb; --green: #1d6b45; --panel-bg: #2b2926; --panel-ink: #f0ece4; --panel-mute: #b9b2a4; --panel-rule: #3a3733;
               max-width: 1180px; gap: 16px; background: var(--paper); color: var(--ink); padding: 8px 0 32px; font-family: Inter, system-ui, sans-serif; }
     .report .display { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.03em; }
+    .report details { border: 0; border-radius: 0; padding: 0; margin: 0; background: none; }   /* style.css draws dashed boxes around every details */
+    .report details summary { color: inherit; font-size: inherit; font-weight: inherit; }
     .report .banner { border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 8px; padding: 10px 14px; font-size: 14px; color: var(--mute); background: #fffdf8; }
     .report .banner b { color: var(--ink); } .report .banner .linkish { color: var(--green); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; font-size: inherit; }
     .report .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 6px 4px 0; }
@@ -96,7 +98,7 @@ window.Report = (() => {
     .report details.sec > summary::-webkit-details-marker { display: none; } .report details.sec > summary::after { content: "+"; color: var(--mute); font-size: 20px; } .report details.sec[open] > summary::after { content: "–"; }
     .report details.sec .body { padding: 0 20px 20px; font-size: 14px; }
     .report details.sec h2 { display: none; }
-    .report .lede, .report .honest { font-size: 13px; color: var(--mute); margin: 0 0 12px; } .report .honest { margin: 12px 0 0; }
+    .report .lede, .report .honest { font-size: 14px; color: var(--mute); margin: 0 0 12px; } .report .honest { margin: 12px 0 0; }
     .report .big3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 4px 0 16px; }
     .report .big { border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; } .report .big b { display: block; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; } .report .big span { display: block; font-size: 12px; color: var(--mute); margin-top: 6px; }
     .report .ledger { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin: 0; padding: 0; list-style: none; }
@@ -111,17 +113,17 @@ window.Report = (() => {
     .report .person .p-stats { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--mute); } .report .person .warn { color: #b5462c; }
     .report .facts { display: flex; flex-wrap: wrap; gap: 6px; } .report .fact { font-size: 13px; border-radius: 4px; padding: 4px 9px; border: 1px solid var(--rule); color: var(--mute); } .report .fact.hit { border-color: var(--green); color: var(--ink); } .report .fact.hit::before { content: "\\2713 "; color: var(--green); } .report .fact i { font-style: normal; opacity: .7; margin-right: 4px; }
     .report .wrong { margin-top: 12px; border-left: 3px solid #b5462c; padding: 6px 12px; font-size: 14px; } .report .wrong p { margin: 4px 0; }
-    .report .crit { border: 1px solid var(--rule); border-radius: 8px; margin-top: 8px; } .report .crit summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; } .report .crit summary::-webkit-details-marker { display: none; }
-    .report .crit-name { flex: 1; font-weight: 600; font-size: 14px; } .report .crit-bar { width: 110px; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; } .report .crit-bar span { display: block; height: 100%; background: var(--green); } .report .crit-score { width: 30px; text-align: right; font-weight: 600; }
-    .report .crit-na { font-size: 12px; color: var(--mute); background: var(--rule); padding: 3px 8px; border-radius: 4px; } .report .crit-body { padding: 0 14px 14px; font-size: 14px; } .report .crit-body p { margin: 8px 0; }
-    .report .ev-count { font-size: 11px; color: var(--mute); margin-right: 10px; white-space: nowrap; } .report .ev-list { display: flex; flex-direction: column; gap: 6px; }
-    .report .evidence { text-align: left; background: #fffdf8; border: 0; border-left: 2px solid var(--green); border-radius: 0 4px 4px 0; padding: 8px 10px; font-size: 13px; font-style: italic; cursor: pointer; color: var(--ink); } .report .ev-turn { display: block; font-style: normal; font-size: 11px; color: var(--mute); } .report .ev-note { display: block; font-style: normal; color: var(--mute); font-size: 12px; margin-top: 2px; }
+    .report .crit { border-top: 1px solid var(--rule); } .report .crit:last-of-type { border-bottom: 1px solid var(--rule); } .report .crit summary { display: flex; align-items: center; gap: 16px; padding: 14px 4px; cursor: pointer; list-style: none; } .report .crit summary::-webkit-details-marker { display: none; }
+    .report .crit-name { flex: 1; font-weight: 600; font-size: 15px; } .report .crit-bar { width: 140px; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; } .report .crit-bar span { display: block; height: 100%; background: var(--green); } .report .crit-score { width: 30px; text-align: right; font-weight: 700; font-size: 16px; }
+    .report .crit-na { font-size: 13px; color: var(--mute); } .report .crit-body { padding: 0 4px 16px; font-size: 15px; } .report .crit-body p { margin: 0 0 10px; } .report .crit-body .ev-list { margin: 0 0 12px; }
+    .report .ev-list { display: flex; flex-direction: column; gap: 8px; }
+    .report .evidence { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid var(--rule); border-radius: 0; padding: 4px 12px; font-size: 15px; font-style: italic; cursor: pointer; color: var(--ink); } .report .evidence:hover { border-left-color: var(--green); } .report .ev-note { display: block; font-style: normal; color: var(--mute); font-size: 14px; margin-top: 2px; }
     .report .tag { border-radius: 4px; background: #e8f1ec; color: var(--green); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; }
     .report .points { list-style: none; padding: 0; margin: 0; } .report .points li { padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; } .report .points li:last-child { border-bottom: 0; }
     .report .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
     .report blockquote.imp { margin: 0; border-left: 2px solid var(--green); padding: 4px 16px; font-size: 16px; line-height: 1.55; font-style: italic; }
-    .report .better { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; padding: 12px 0; border-top: 1px solid var(--rule); } .report .better:first-child { border-top: 0; padding-top: 0; }
-    .report .b-orig, .report .b-sugg { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; } .report .b-sugg { border-color: var(--green); background: #f1f6f3; } .report .b-arrow { color: var(--green); align-self: center; } .report .b-why { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--mute); }
+    .report .swap { padding: 14px 0; border-top: 1px solid var(--rule); } .report .swap:first-child { border-top: 0; padding-top: 0; } .report .swap p { margin: 0; font-size: 15px; }
+    .report .swap-orig { color: var(--mute); } .report .swap-new { margin: 6px 0 !important; padding-left: 14px; border-left: 3px solid var(--green); font-size: 17px !important; } .report .swap-why { color: var(--mute); }
     .report .next { padding: 8px 4px 0; max-width: 720px; } .report .next h2 { margin: 0 0 10px; font-size: 24px; } .report .next .recs li { font-size: 15px; padding: 7px 0; }
     .report details.more > summary { list-style: none; cursor: pointer; color: var(--green); font-weight: 600; font-size: 15px; padding: 10px 4px 18px; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
     .report details.more > summary::-webkit-details-marker { display: none; } .report details.more[open] > summary { text-decoration: none; }
@@ -265,18 +267,16 @@ window.Report = (() => {
 
   // ---------- secondary sections (measured in code, the rubric, the extras) ----------
   function evidenceHtml(ev) {
-    const who = ev.speaker === "user" ? "You" : ev.speaker_name ? esc(ev.speaker_name) : "Them";
-    return `<button class="evidence" data-turn="${ev.turn}" title="Show in transcript"><span class="ev-turn">${who}, turn ${ev.turn}</span>“${esc(ev.quote)}”${ev.note ? `<span class="ev-note">${esc(ev.note)}</span>` : ""}</button>`;
+    return `<button class="evidence" data-turn="${ev.turn}" title="Show in transcript">“${esc(ev.quote)}”${ev.note ? `<span class="ev-note">${esc(ev.note)}</span>` : ""}</button>`;
   }
   function criterionHtml(c, open) {
-    const insufficient = c.score == null, n = c.evidence_count ?? c.evidence.length;
+    const insufficient = c.score == null;
     return `<details class="crit"${open ? " open" : ""}><summary>
-        <span class="crit-name">${esc(c.name)}${c.weight != null ? `<span style="color:var(--mute);font-weight:400;font-size:12px"> ${c.weight}%</span>` : ""}</span>
-        ${n ? `<span class="ev-count">${n} quote${n === 1 ? "" : "s"}</span>` : ""}
+        <span class="crit-name">${esc(c.name)}</span>
         ${insufficient ? `<span class="crit-na">Insufficient evidence</span>` : `<span class="crit-bar"><span style="width:${c.score}%"></span></span><b class="crit-score">${c.score}</b>`}
-      </summary><div class="crit-body">${c.band ? `<span class="tag">${esc(c.band)}</span>` : ""}<p>${esc(c.explanation)}</p>
+      </summary><div class="crit-body"><p>${esc(c.explanation)}</p>
         ${c.evidence.length ? `<div class="ev-list">${c.evidence.map(evidenceHtml).join("")}</div>` : ""}
-        ${c.improvement ? `<p><b>Do this:</b> ${esc(c.improvement)}</p>` : ""}</div></details>`;
+        ${c.improvement ? `<p>${esc(c.improvement)}</p>` : ""}</div></details>`;
   }
   function balanceBar(share) {
     if (share == null) return "";
@@ -383,8 +383,7 @@ window.Report = (() => {
       ${tilesHtml(r)}
       ${flat(`What you got wrong about ${esc(firstC)}`, wrongHtml(r))}
       ${scored ? flat("Rubric", r.criteria.map((c) => criterionHtml(c, false)).join("") + `<p class="honest">Every score rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>`) : ""}
-      ${r.better_responses?.length ? flat("Replay these lines", r.better_responses.map((b) => `<div class="better"><div class="b-orig"><span class="lede">You said</span><p>“${esc(b.original)}”</p></div><div class="b-arrow">→</div><div class="b-sugg"><span class="lede">Try instead</span><p>“${esc(b.suggested)}”</p></div><p class="b-why">${esc(b.why)}</p></div>`).join("")) : ""}
-      ${r.character_impression ? flat(`${esc(firstC)}'s impression of you`, `<blockquote class="imp">${esc(r.character_impression)}</blockquote>`) : ""}
+      ${r.swap_responses?.length ? flat("Try these instead", r.swap_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}” ${turnBtn(b.turn)}</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p></div>`).join("")) : ""}
       ${flat("Who was in the group", groupHtml(r))}
       <div id="reportExtras"></div>
       </div></details>
