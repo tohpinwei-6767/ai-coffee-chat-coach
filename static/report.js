@@ -137,7 +137,10 @@ window.Report = (() => {
     .report .coach-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
     .report .coach-play { font: inherit; font-weight: 600; font-size: 15px; height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--green); color: #fff; cursor: pointer; } .report .coach-play:disabled { opacity: .45; cursor: default; }
     .report .coach-msg { font-size: 14px; color: var(--mute); }
-    .report .tile.na b { color: var(--mute); } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
+    .report .tile.na b { color: var(--mute); }
+    .report .hear { font: inherit; font-size: 14px; font-weight: 600; margin-top: 8px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--green); background: transparent; color: var(--green); cursor: pointer; width: fit-content; }
+    .report .hear:hover { background: rgba(29, 107, 69, .08); } .report .hear:disabled { opacity: .6; cursor: default; }
+    .report .panel .hear { border-color: #2fbf8f; color: #2fbf8f; align-self: flex-start; } .report .panel .hear:hover { background: rgba(47, 191, 143, .12); } .report .flat h2 { margin: 0 0 12px; font-size: 24px; }
     @media (max-width: 900px) { .report .tiles { grid-template-columns: 1fr 1fr; } }
     .report .recs { padding-left: 22px; margin: 0; } .report .recs li { padding: 6px 0; } .report .recs li::marker { color: var(--green); font-weight: 600; }
     .report .flash .txt { animation: rflash 1.2s ease; } @keyframes rflash { 0% { box-shadow: 0 0 0 4px #f1e2a8; } 100% { box-shadow: 0 0 0 0 transparent; } }
@@ -235,7 +238,7 @@ window.Report = (() => {
       <div class="ptitle display"><button class="back" id="stepBack">← Summary</button><span class="star">★</span> Turn ${i + 1} of ${turns.length}</div>
       <div class="coach"><div class="face">Coach</div><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
       ${said ? `<div class="note-block"><div class="t">What ${esc(firstC)} had just said</div><div class="b">“${esc(said)}”</div></div>` : ""}
-      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#2fbf8f;width:20px;height:20px">★</span>Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}</div>` : ""}
+      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#2fbf8f;width:20px;height:20px">★</span>Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}</div>` : ""}
       <div class="foot">
         <div class="nav">
           <div class="arrows"><button id="stepPrev" aria-label="Previous turn" ${i === 0 ? "disabled" : ""}>‹</button><button id="stepNext" aria-label="Next turn" ${i === turns.length - 1 ? "disabled" : ""}>›</button></div>
@@ -256,6 +259,7 @@ window.Report = (() => {
     if (on) {
       const t = cur.turns[i];
       panel.innerHTML = stepHtml(cur.r, cur.firstC, i);
+      bindHear(panel);
       const el = script.querySelector(`.line.user[data-turn="${t.turn}"]`);
       if (el) { el.classList.add("focus"); el.scrollIntoView({ behavior: "smooth", block: "center" }); }
       $("stepBack").onclick = () => setStep(false);
@@ -340,6 +344,25 @@ window.Report = (() => {
       ${hw?.hooks_total ? `<p class="honest">You asked <b>${hw.hooks_used.length} of ${hw.hooks_total}</b> questions from your prep card.${hw.hooks_used.length ? " " + hw.hooks_used.map((h) => `“${esc(h.question)}” ${turnBtn(h.turn)}`).join(", ") : ""}</p>` : ""}
       ${wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}” ${turnBtn(w.turn)}</p><p style="color:var(--mute)">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("")}`;
   }
+  // "Hear it in your voice": the suggested line spoken in the presenter's own cloned voice (tools/clone_voice.py)
+  const ownVoice = () => typeof S !== "undefined" && !!(S.status && S.status.own_voice_ready);
+  const hearBtn = (turn) => ownVoice() ? `<button class="hear" data-hear="${turn}">Hear it in your voice</button>` : "";
+  const hearAudio = {};
+  function bindHear(root) {
+    root.querySelectorAll("button[data-hear]").forEach((b) => (b.onclick = async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const turn = +b.dataset.hear, key = `${cur.r.is_sample ? "sample" : cur.r.session_id}-${turn}`;
+      if (hearAudio[key]) { hearAudio[key].currentTime = 0; hearAudio[key].play(); return; }
+      b.disabled = true; const was = b.textContent; b.textContent = "Making the audio…";
+      try {
+        const res = await api(`/api/report/${cur.r.is_sample ? "sample" : cur.r.session_id}/say`, { turn });
+        hearAudio[key] = new Audio("data:audio/mpeg;base64," + res.audio_b64);
+        hearAudio[key].play();
+        b.textContent = was;
+      } catch (err) { b.textContent = err.message || "Couldn't play it"; }
+      finally { b.disabled = false; }
+    }));
+  }
   const flat = (title, body) => (body ? `<section class="flat"><h2 class="display">${title}</h2>${body}</section>` : "");
   function tilesHtml(r) {
     const a = r.analytics || {}, rc = r.receipts || {}, hw = rc.homework;
@@ -389,7 +412,7 @@ window.Report = (() => {
       ${tilesHtml(r)}
       ${flat(`What you got wrong about ${esc(firstC)}`, wrongHtml(r))}
       ${scored ? flat("Rubric", r.criteria.map((c) => criterionHtml(c, false)).join("") + `<p class="honest">Every score rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>`) : ""}
-      ${r.better_responses?.length ? flat("Try these instead", r.better_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}” ${turnBtn(b.turn)}</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p></div>`).join("")) : ""}
+      ${r.better_responses?.length ? flat("Try these instead", r.better_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}” ${turnBtn(b.turn)}</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p>${hearBtn(b.turn)}</div>`).join("") + (ownVoice() ? `<p class="honest">Your own voice, cloned with your consent for this demo and deleted after it.</p>` : "")) : ""}
       ${flat("Who was in the group", groupHtml(r))}
       <div id="reportExtras"></div>
       </div></details>
@@ -399,6 +422,7 @@ window.Report = (() => {
     if ($("reportBack")) $("reportBack").onclick = () => go(backTo);
     $("seeSample")?.addEventListener("click", () => openReport("sample", { backTo }));
     $("reportBody").querySelectorAll("[data-turn].turn-link, [data-turn].evidence").forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); jumpTo(b.dataset.turn); }));
+    bindHear($("reportBody"));
   }
 
   function jumpTo(turn) {

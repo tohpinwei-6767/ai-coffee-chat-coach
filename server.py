@@ -17,7 +17,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import assessment, character, coach_voice, config, documents, el_analysis, llm, manager, profile, session, speech_metrics, voice
+from engine import assessment, character, coach_voice, config, documents, el_analysis, llm, manager, own_voice, profile, session, speech_metrics, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rapport.server")
@@ -42,6 +42,7 @@ def status_payload() -> dict:
         "llm_label": config.LLM_LABEL,
         "claude_model": config.CLAUDE_MODEL,
         "voice_llm": config.VOICE_LLM,
+        "own_voice_ready": own_voice.ready(),   # "Hear it in your voice": the presenter's own clone (tools/clone_voice.py)
         "personalities": {k: {"label": v["label"], "blurb": v["blurb"]} for k, v in character.PERSONALITIES.items()},
         "modes": {k: {"label": v["label"], "minutes": v["minutes"]} for k, v in character.MODES.items()},
     }
@@ -83,6 +84,16 @@ def route(method: str, path: str, body: dict) -> dict:
             return el_analysis.for_session(m.group(1))
         except FileNotFoundError as e:
             raise ApiError(404, "No saved session with that id.") from e
+    m = re.fullmatch(r"/api/report/([\w-]+)/say", path)
+    if m and method == "POST":   # a suggested line from the saved report, in the presenter's own cloned voice
+        try:
+            return own_voice.say(m.group(1), int(body.get("turn", 0)))
+        except FileNotFoundError as e:
+            raise ApiError(404, "No saved report with that id.") from e
+        except voice.VoiceError as e:
+            raise ApiError(502, str(e)) from e
+        except (TypeError, ValueError) as e:
+            raise ApiError(400, "turn must be a number.") from e
     m = re.fullmatch(r"/api/report/([\w-]+)/coach", path)
     if m and method == "POST":   # spoken report card (ElevenLabs TTS); audio only when speak=true
         try:

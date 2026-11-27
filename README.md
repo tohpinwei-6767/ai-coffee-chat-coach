@@ -64,6 +64,8 @@ Setup order with an ElevenLabs key: `setup_agents.py` (or `setup_agent.py` for a
 - **Report**: built like a chess game review. Every line you said gets a label (brilliant, great, good, miss, mistake, blunder) and a one-line note, the character's interest is the graph, and you can step through your turns. **Receipts** (questions, follow-ups, your share of the words, name use, next step, silences, topic changes, profile facts you used) are counted in code and show even without a key. Group chats: who was there, who said what, and whether you included everyone.
 - Everything the model writes is checked in code: quotes must exist in the transcript, tips must point at a turn, generic sentences are deleted.
 
+**Hear it in your voice.** With the presenter's own Instant Voice Clone (`tools/clone_voice.py add <recording>`, their consent, deleted after the event with `delete`), the report's suggested lines get a "Hear it in your voice" button: the stronger version of your weak line, in your own voice. Only lines already in the saved report can be spoken; nothing is faked when no clone exists.
+
 ## Requirements
 - **Python 3.10+** (check with `python3 --version`)
 - A modern browser (**Chrome** recommended) and an internet connection (3D and voice libraries load from a CDN)

@@ -27,6 +27,15 @@ Each live voice minute costs about 950 credits on the free plan. Test once, brie
 4. Do one 40-second lift pitch with the mic. Check: the character speaks, you can interrupt, the report has "How you sounded" numbers, and the spoken coach card plays.
 5. Optional, uses credits: `.venv/bin/python tools/generate_sfx.py --dry-run`, then without `--dry-run`, for the lift chime and ambience.
 
+## "Hear it in your voice" (the presenter's own cloned voice)
+
+Needs an ElevenLabs plan with Instant Voice Cloning (Starter or above) and a key with Voices read and write.
+
+1. Record 1–3 minutes of the presenter talking (Voice Memos, phone mic, quiet room, the voice they use when networking). Keep the file outside the repo, e.g. on the Desktop.
+2. `.venv/bin/python tools/clone_voice.py add ~/Desktop/<file>.m4a --name "<Name> (Rapport demo)"`. It saves `MY_VOICE_ID` in `.env`.
+3. Restart the server. Open a report: "Try this instead" in the step panel and "Try these instead" in the breakdown get a "Hear it in your voice" button. Each line costs about 200 credits the first time, then it is cached.
+4. **After the event**: `.venv/bin/python tools/clone_voice.py delete`. Only the presenter's own voice, with their consent; never clone anyone else.
+
 ## If something fails on the day
 
 - "Address already in use": `PORT=8766 .venv/bin/python server.py` and open http://localhost:8766.
