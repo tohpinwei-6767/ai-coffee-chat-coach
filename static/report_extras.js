@@ -10,8 +10,8 @@ window.ReportExtras = (() => {
   function coachHtml() {
     return `<section class="flat coach-out" id="coachCard">
       <h2 class="display">Hear it from the coach</h2>
-      <p class="coach-script" id="coachScript">Loading the script…</p>
-      <div class="coach-actions"><button class="coach-play" id="coachPlay" disabled>Play coach</button><span class="coach-msg" id="coachMsg"></span></div>
+      <div class="coach-actions"><button class="coach-play" id="coachPlay" disabled>Play the debrief</button><span class="coach-msg" id="coachMsg"></span></div>
+      <details class="coach-read"><summary>Read it instead</summary><p id="coachScript">Loading the script…</p></details>
     </section>`;
   }
 
@@ -22,16 +22,16 @@ window.ReportExtras = (() => {
     catch (e) { $("coachScript").textContent = "Couldn't build the coach script: " + e.message; return; }
     $("coachScript").textContent = (card.script || "").replace(/\[[a-z ]+\]\s*/gi, "");   // the audio tags are for the voice, not the eye
     const noKey = !card.live && /SAMPLE/.test(card.label);
-    $("coachMsg").textContent = noKey ? "Sample script. The voice plays once the ElevenLabs key is in." : card.label;
+    $("coachMsg").textContent = noKey ? "Sample script. The voice plays once the ElevenLabs key is in." : "About thirty seconds, spoken.";
     const btn = $("coachPlay");
     btn.disabled = noKey;
     let audio = card.audio_b64 ? new Audio("data:audio/mpeg;base64," + card.audio_b64) : null;
     btn.onclick = async () => {
       if (audio) { audio.currentTime = 0; audio.play(); return; }
-      btn.disabled = true; $("coachMsg").textContent = "Generating the coach voice…";
+      btn.disabled = true; $("coachMsg").textContent = "Making the audio…";
       try {
         const res = await api(`/api/report/${sid}/coach`, { speak: true });
-        $("coachMsg").textContent = res.label;
+        $("coachMsg").textContent = "";
         if (res.audio_b64) { audio = new Audio("data:audio/mpeg;base64," + res.audio_b64); audio.play(); }
       } catch (e) { $("coachMsg").textContent = e.message; }
       finally { btn.disabled = false; }
@@ -41,24 +41,21 @@ window.ReportExtras = (() => {
   // ---------- ElevenLabs second opinion ----------
   const RESULT = { success: ["✓", "ok"], failure: ["✗", "bad"], unknown: ["?", "na"] };
   function secondOpinionHtml() {
-    return `<section class="card el-opinion" id="elOpinion">
-      <h2>🔎 ElevenLabs second opinion</h2>
-      <p class="muted small">ElevenLabs' own post-call analysis of this voice call (success evaluation + data collection). It is <b>not</b> used for your score and its judgements are <b>not quote-checked</b>. The Assessment Engine above is the only scorer.</p>
-      <div id="elBody" class="muted small">Checking…</div>
+    return `<section class="flat el-opinion" id="elOpinion">
+      <h2 class="display">What ElevenLabs heard</h2>
+      <div id="elBody" class="honest">Checking…</div>
+      <p class="honest">ElevenLabs' own read of the call. It is not part of your score.</p>
     </section>`;
   }
   function opinionBody(d) {
-    if (d.status === "unavailable") return `<p class="muted small">Not available: ${esc(d.reason)}</p>`;
-    if (d.status === "processing") return `<p class="muted small">${esc(d.reason)}</p><button class="ghost" id="elRetry">Check again</button>`;
+    if (d.status === "unavailable") return `<p class="honest">Not available: ${esc(d.reason)}</p>`;
+    if (d.status === "processing") return `<p class="honest">${esc(d.reason)}</p><button class="hear" id="elRetry">Check again</button>`;
     const crit = (d.criteria || []).map((c) => { const [icon, cls] = RESULT[c.result] || RESULT.unknown;
-      return `<li class="el-crit ${cls}"><b>${icon} ${esc(c.name)}</b>${c.rationale ? `<span class="muted small"> · ${esc(c.rationale)}</span>` : ""}</li>`; }).join("");
-    const data = (d.data || []).map((x) => `<li><b>${esc(x.id.replace(/_/g, " "))}:</b> ${esc(x.value == null ? "—" : String(x.value))}</li>`).join("");
-    const sentiment = d.sentiment == null ? "Not measured (turn on Sentiment analysis in the agent's Analysis tab)"
-      : typeof d.sentiment === "object" ? JSON.stringify(d.sentiment).slice(0, 200) : String(d.sentiment);
-    return `${d.summary ? `<p>${esc(d.summary)}</p>` : ""}
-      ${crit ? `<h3>Success criteria</h3><ul class="el-list">${crit}</ul>` : ""}
-      ${data ? `<h3>What ElevenLabs picked up</h3><ul class="el-list">${data}</ul>` : ""}
-      <p class="muted small"><b>Sentiment:</b> ${esc(sentiment)}${d.conversation_id ? ` · conversation ${esc(d.conversation_id)}` : ""}</p>`;
+      return `<li class="${cls}"><span class="mark">${icon}</span><span>${esc(c.name)}${c.rationale ? ` <span class="why">${esc(c.rationale)}</span>` : ""}</span></li>`; }).join("");
+    const mood = d.sentiment && typeof d.sentiment === "object" && d.sentiment.overall_label ? String(d.sentiment.overall_label) : typeof d.sentiment === "string" ? d.sentiment : "";
+    return `${d.summary ? `<p style="font-size:15px;margin:0 0 12px">${esc(d.summary)}</p>` : ""}
+      ${crit ? `<ul class="el-list">${crit}</ul>` : ""}
+      ${mood ? `<p class="honest">Mood of the call, as ElevenLabs read it: ${esc(mood)}.</p>` : ""}`;
   }
   async function mountOpinion(r, tries = 0) {
     let d;
