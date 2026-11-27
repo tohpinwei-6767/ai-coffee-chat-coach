@@ -63,8 +63,61 @@ SILENCE_MS = 4000          # a pause longer than this before the student answers
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
 
+_SPEAKER_TAG = re.compile(r"<([A-Za-z][\w' -]{0,30})>(.*?)</\1>", re.S)   # group chats: <Sarah>…</Sarah><Priya>…</Priya>
+
+
 def _clean(text: str) -> str:
-    return character.strip_tags(text or "").strip()
+    return character.strip_tags(_SPEAKER_TAG.sub(lambda m: " " + m.group(2) + " ", text or "")).strip()
+
+
+def participants(session_data: dict) -> list[dict]:
+    """Everyone the student talked to: the lead character first, then the rest of a group chat (profile.conversation_group)."""
+    profile = session_data.get("profile") or {}
+    out = [{"id": "lead", "name": profile.get("full_name") or "Character", "first_name": _first_name(profile),
+            "title": profile.get("current_title", ""), "company": profile.get("current_company", ""), "lead": True}]
+    for m in profile.get("conversation_group") or []:
+        name = (m.get("name") or m.get("first_name") or "").strip()
+        if name:
+            out.append({"id": m.get("id"), "name": name, "first_name": m.get("first_name") or name.split()[0],
+                        "title": m.get("title", ""), "company": m.get("company", ""), "lead": False})
+    return out
+
+
+def speaker_segments(text: str, parts: list[dict]) -> list[tuple[str, str]]:
+    """Splits a character line into (first name, words). Untagged words belong to the lead character."""
+    lead = parts[0]["first_name"] if parts else "Them"
+    segs, pos = [], 0
+    for m in _SPEAKER_TAG.finditer(text or ""):
+        before = text[pos:m.start()].strip()
+        if before:
+            segs.append((lead, before))
+        segs.append((m.group(1).strip(), m.group(2).strip()))
+        pos = m.end()
+    tail = (text or "")[pos:].strip()
+    if tail:
+        segs.append((lead, tail))
+    return segs or [(lead, text or "")]
+
+
+def _group(parts: list[dict], transcript: list[dict]) -> dict | None:
+    """Group chats only: who spoke how much, and whom the student addressed by name or asked a question."""
+    if len(parts) < 2:
+        return None
+    users = [l for l in transcript if l["role"] == "user"]
+    rows, total = [], 0
+    for p in parts:
+        words = sum(len(_words(txt)) for l in transcript if l["role"] == "ai"
+                    for who, txt in speaker_segments(l["text"], parts) if who.lower() == p["first_name"].lower())
+        pat = re.compile(rf"\b{re.escape(p['first_name'])}\b", re.I)
+        addressed = [l["turn"] for l in users if pat.search(_clean(l["text"]))]
+        questions_to = sum(1 for l in users for q in _questions(l["text"]) if pat.search(q))
+        rows.append({**p, "words": words, "addressed": len(addressed), "addressed_turns": addressed[:6], "questions_to": questions_to})
+        total += words
+    for r in rows:
+        r["share"] = round(r["words"] / total, 2) if total else None
+    left_out = [r["first_name"] for r in rows if not r["addressed"]]
+    return {"participants": rows, "size": len(rows), "everyone_addressed": not left_out, "left_out": left_out,
+            "note": "Addressed = you used their name. The review judges whether you actually brought each person in."}
 
 
 def _words(text: str) -> list[str]:
@@ -119,6 +172,10 @@ def _homework(profile: dict, user_lines: list[dict]) -> dict | None:
         facts.append(("Highlight", h))
     for h in (profile.get("hobbies") or [])[:3]:
         facts.append(("Interest", h))
+    for m in profile.get("conversation_group") or []:          # the others in a group chat
+        who = m.get("first_name") or (m.get("name") or "").split(" ")[0]
+        if who and m.get("company"):
+            facts.append((f"{who}'s company", m["company"]))
     seen, out = set(), []
     for kind, fact in facts:
         key = _norm(fact)
@@ -211,6 +268,7 @@ def receipts(session_data: dict) -> dict:
             last_ai_end = None
     if not speaking_events:
         notes.append("Silences need voice mode; not measured in text mode.")
+    parts = participants(session_data)
     topic_changes = [e for e in events if e["type"] == "conversation_topic_changed"]
     has_manager = any(e["type"] in ("interest_changed", "conversation_topic_changed", "phase_changed") for e in events)
     if not has_manager and len(users) >= 2:
@@ -232,6 +290,8 @@ def receipts(session_data: dict) -> dict:
         "interruptions": sum(1 for e in events if e["type"] == "user_interrupted_ai"),
         "homework": _homework(profile, users),
         "moments": _moments(state, users),
+        "participants": parts,
+        "group": _group(parts, transcript),
         "notes": notes,
     }
 
@@ -356,7 +416,8 @@ Rules:
 - Interruptions are not automatically bad: judge them in context (a short relevant clarifying question can be good; repeatedly cutting the other person off is not).
 - Use the MEASUREMENTS only as given. If a number is missing, it was not measured; don't invent it. Don't repeat a number unless you say what it meant for this conversation.
 - wrong_assumptions: compare what the student claimed or implied about the person with the PROFILE. Only list real contradictions, quoted verbatim. Questions are not assumptions.
-- character_impression: 2–3 sentences in the FIRST PERSON from the character's point of view ("I thought..."), consistent with the interest moments you are given.
+- character_impression: 2–3 sentences in the FIRST PERSON from the character's point of view ("I thought..."), consistent with the interest moments you are given. In a group chat, write it from the lead character's point of view and mention how the others seemed to take it.
+- GROUP CHATS: character lines are labelled with each speaker's name. Always say who said what by name. If the rubric has an inclusion criterion, judge whether the student brought everyone in (addressed people by name, asked each person something, picked up what the quieter ones said) or talked to one person while the others stood there. Use the GROUP INCLUSION counts as evidence, then quote the turns.
 - headline_fix: the single change with the biggest payoff, tied to the student turn where it shows most. try_instead is spoken, in the student's voice, max 35 words.
 - strengths and areas_to_improve: 2 or 3 each, each tied to a turn number, each a concrete behaviour, not a trait.
 - better_responses: 1–2 moments. Use the student's turn number; write a stronger version of what they could have said and explain why it is better.
@@ -406,13 +467,40 @@ def _deslop(text: str, max_sentences: int | None = None, first_person: bool = Fa
     return out, removed
 
 
-def _transcript_text(transcript: list[dict], char_name: str) -> str:
+def _transcript_text(transcript: list[dict], char_name: str, parts: list[dict] | None = None) -> str:
     rows = []
+    group = parts is not None and len(parts) > 1
     for l in transcript:
-        who = "STUDENT" if l["role"] == "user" else char_name.upper()
         cut = " [was interrupted here]" if l.get("interrupted") else ""
-        rows.append(f"[turn {l['turn']}] {who} ({l['t_ms'] // 1000}s): {character.strip_tags(l['text'])}{cut}")
+        if l["role"] == "user":
+            rows.append(f"[turn {l['turn']}] STUDENT ({l['t_ms'] // 1000}s): {_clean(l['text'])}{cut}")
+        elif group:
+            for who, txt in speaker_segments(l["text"], parts):
+                rows.append(f"[turn {l['turn']}] {who.upper()} ({l['t_ms'] // 1000}s): {character.strip_tags(txt)}")
+            if cut:
+                rows[-1] += cut
+        else:
+            rows.append(f"[turn {l['turn']}] {char_name.upper()} ({l['t_ms'] // 1000}s): {_clean(l['text'])}{cut}")
     return "\n".join(rows)
+
+
+def _speaker_of(quote: str, line: dict, parts: list[dict] | None) -> str:
+    """Which person in a group chat said the quoted words (the lead, if untagged)."""
+    if not parts:
+        return ""
+    q = _norm(character.strip_tags(quote).strip(" .…\"'"))
+    for who, txt in speaker_segments(line.get("text_full", line["text"]), parts):
+        if q and q in _norm(character.strip_tags(txt)):
+            return who
+    return parts[0]["first_name"]
+
+
+def rubric_for(rubric: dict, session_data: dict) -> dict:
+    """The rubric that applies to this session: the base criteria, plus the group-chat criteria for group chats.
+    Criteria stay data (rubric.json); nothing is hard-coded here."""
+    if len(participants(session_data)) > 1 and rubric.get("group_criteria"):
+        return {**rubric, "criteria": rubric["criteria"] + rubric["group_criteria"]}
+    return rubric
 
 
 def _quote_ok(quote: str, line_text: str) -> bool:
@@ -429,9 +517,10 @@ def _band(rubric: dict, score: float | None) -> str | None:
     return None
 
 
-def _validate(raw: dict, rubric: dict, transcript: list[dict]) -> dict:
+def _validate(raw: dict, rubric: dict, transcript: list[dict], parts: list[dict] | None = None) -> dict:
     """Turns the model's answer into the report body, keeping only what the transcript supports."""
     by_turn = {l["turn"]: l for l in transcript}
+    group = parts is not None and len(parts) > 1
     user_turns = {l["turn"] for l in transcript if l["role"] == "user"}
     short = len(user_turns) < 5
     weights = {c["id"]: c for c in rubric["criteria"]}
@@ -447,7 +536,8 @@ def _validate(raw: dict, rubric: dict, transcript: list[dict]) -> dict:
         for ev in c.get("evidence", []):
             line = by_turn.get(ev.get("turn"))
             if line and _quote_ok(ev.get("quote", ""), line.get("text_full", line["text"])):
-                good_ev.append({**ev, "speaker": line["role"]})
+                good_ev.append({**ev, "speaker": line["role"],
+                                "speaker_name": _speaker_of(ev.get("quote", ""), line, parts) if group and line["role"] == "ai" else ""})
             else:
                 dropped += 1
         status = c.get("evidence_status", "insufficient")
@@ -583,6 +673,17 @@ def _moments_text(rc: dict) -> str:
                      for m in rc["moments"])
 
 
+def _group_text(rc: dict) -> str:
+    g = rc.get("group")
+    if not g:
+        return ""
+    rows = "\n".join(f"  - {p['name']} ({p['title']} at {p['company']}){' [lead]' if p['lead'] else ''}: spoke {p['words']} words"
+                     f"{f' ({round(p['share'] * 100)}% of the characters)' if p['share'] is not None else ''}; the student addressed them by name "
+                     f"{p['addressed']} time(s) and asked them {p['questions_to']} question(s)" for p in g["participants"])
+    left = f"Never addressed by name: {', '.join(g['left_out'])}." if g["left_out"] else "The student addressed everyone by name at least once."
+    return f"GROUP CHAT: {g['size']} people were in this conversation.\nGROUP INCLUSION (counted in code):\n{rows}\n{left}\n\n"
+
+
 def _homework_text(rc: dict) -> str:
     hw = rc.get("homework")
     if not hw:
@@ -595,17 +696,18 @@ def _homework_text(rc: dict) -> str:
 
 def assess(session_data: dict) -> dict:
     """session_data = the saved JSON file of a finished session."""
-    rubric = load_rubric()
+    rubric = rubric_for(load_rubric(), session_data)
     transcript = session_data["transcript"]
     profile = session_data.get("profile", {}) or {}
     char_name = profile.get("full_name") or "Character"
     base = _base(session_data, rubric)
+    parts = base["receipts"]["participants"]
     user_turns = [l for l in transcript if l["role"] == "user"]
     if config.MOCK_MODE or len(user_turns) < 2:
         reason = ("The Assessment Engine needs an LLM key (Claude or OpenAI); offline demo mode gives no scored review." if config.MOCK_MODE
                   else "The conversation was too short to assess (fewer than 2 things said).")
         return {**base, "status": "unavailable", "unavailable_reason": reason,
-                **_validate({"criteria": []}, rubric, transcript)}
+                **_validate({"criteria": []}, rubric, transcript, parts)}
 
     a = session_data.get("analytics", {}) or {}
     rc = base["receipts"]
@@ -619,14 +721,15 @@ def assess(session_data: dict) -> dict:
         f"(so a cooler reception is partly by design; judge the student's behaviour, not the character's mood).\n"
         + (_coffee_note(session_data) if session_data.get("mode") == "event" else "") + "\n\n"
         f"THE PERSON'S PROFILE (the only facts the character could state; use it for wrong_assumptions):\n{character.profile_facts(profile)}\n\n"
-        f"MEASUREMENTS (counted in code; null = not measured):\n{json.dumps(measured, indent=1)}\n\n"
+        + _group_text(rc)
+        + f"MEASUREMENTS (counted in code; null = not measured):\n{json.dumps(measured, indent=1)}\n\n"
         f"HOMEWORK CHECK (counted in code):\n{_homework_text(rc)}\n\n"
         f"INTEREST MOMENTS (from the Conversation Manager, 1–10; each tied to the student line that caused it):\n{_moments_text(rc)}\n\n"
-        f"TRANSCRIPT:\n<transcript>\n{_transcript_text(transcript, char_name)}\n</transcript>\n\n"
+        f"TRANSCRIPT:\n<transcript>\n{_transcript_text(transcript, char_name, parts)}\n</transcript>\n\n"
         "Write the assessment."
     )
     raw = llm.structured(SYSTEM, prompt, _schema(rubric), effort="medium", max_tokens=9000, timeout=240, purpose="assess")
-    return {**base, "status": "ok", **_validate(raw, rubric, transcript)}
+    return {**base, "status": "ok", **_validate(raw, rubric, transcript, parts)}
 
 
 def _coffee_note(session_data: dict) -> str:

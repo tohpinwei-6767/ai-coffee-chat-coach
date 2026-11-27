@@ -43,6 +43,14 @@ window.Report = (() => {
     .ev-count { font-size: 11px; color: var(--muted); margin-right: 8px; white-space: nowrap; }
     .recs li { margin: 8px 0; }
     .honest { font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+    .person { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .person.left-out { border-color: var(--danger); }
+    .person .p-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .person .p-bar { height: 8px; background: var(--line); border-radius: 4px; margin: 10px 0 8px; overflow: hidden; }
+    .person .p-bar span { display: block; height: 100%; background: var(--ai); border-radius: 4px; }
+    .person .p-stats { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+    .person .warn { color: var(--danger); }
     @media (max-width: 760px) { .onefix .fix-grid, .report-grid { grid-template-columns: 1fr; } }
   `;
   function ensureCss() {
@@ -63,8 +71,41 @@ window.Report = (() => {
   const turnBtn = (t) => (t == null ? "" : `<button class="turn-link" data-turn="${t}">turn ${t}</button>`);
 
   function evidenceHtml(ev) {
+    const who = ev.speaker === "user" ? "You" : ev.speaker_name ? esc(ev.speaker_name) : "Them";
     return `<button class="evidence" data-turn="${ev.turn}" title="Show in transcript">
-      <span class="ev-turn">${ev.speaker === "ai" ? "Them" : "You"} · turn ${ev.turn}</span>“${esc(ev.quote)}”${ev.note ? `<span class="ev-note">${esc(ev.note)}</span>` : ""}</button>`;
+      <span class="ev-turn">${who} · turn ${ev.turn}</span>“${esc(ev.quote)}”${ev.note ? `<span class="ev-note">${esc(ev.note)}</span>` : ""}</button>`;
+  }
+
+  // ---------- group chats ----------
+  const SPEAKER_TAG = /<([A-Za-z][\w' -]{0,30})>([\s\S]*?)<\/\1>/g;
+  /** Splits a character line into [speaker, words]; untagged words belong to the lead character. */
+  function segments(text, lead) {
+    const out = []; let pos = 0, m;
+    SPEAKER_TAG.lastIndex = 0;
+    while ((m = SPEAKER_TAG.exec(text || ""))) {
+      const before = text.slice(pos, m.index).trim(); if (before) out.push([lead, before]);
+      out.push([m[1].trim(), m[2].trim()]); pos = m.index + m[0].length;
+    }
+    const tail = (text || "").slice(pos).trim(); if (tail) out.push([lead, tail]);
+    return out.length ? out : [[lead, text || ""]];
+  }
+  function groupCaption(l, lead) {
+    return segments(l.text, lead).map(([who, txt], i) =>
+      `<div class="line ai${l.interrupted && i === 0 ? " cut" : ""}"${i === 0 ? ` id="line-${l.turn}"` : ""}><span class="meta">${esc(who)} · turn ${l.turn}</span><span class="txt">${tagHtml(txt)}</span></div>`).join("");
+  }
+  function groupHtml(r) {
+    const g = r.receipts?.group;
+    if (!g) return "";
+    const rows = g.participants.map((p) => `<div class="person${p.addressed ? "" : " left-out"}">
+        <div class="p-head"><b>${esc(p.name)}</b>${p.lead ? `<span class="tag">you walked up to</span>` : ""}<span class="muted small">${esc(p.title)}${p.company ? " · " + esc(p.company) : ""}</span></div>
+        <div class="p-bar" title="share of what the characters said"><span style="width:${Math.round((p.share || 0) * 100)}%"></span></div>
+        <div class="p-stats"><span>spoke ${p.share != null ? Math.round(p.share * 100) + "%" : "—"}</span>
+          <span>${p.addressed ? `you addressed them ${p.addressed}× ${p.addressed_turns.map(turnBtn).join(" ")}` : `<b class="warn">never addressed by name</b>`}</span>
+          <span>${p.questions_to} question${p.questions_to === 1 ? "" : "s"} to them</span></div></div>`).join("");
+    return `<section class="card group"><h2>Who was in the group</h2>
+      <p class="muted small">${g.size} people. ${g.everyone_addressed ? "You spoke to everyone by name." : `You never spoke to <b>${g.left_out.map(esc).join(" or ")}</b> by name.`} Counted in code; the rubric's "Including everyone" criterion judges how well you brought each person in.</p>
+      <div class="people">${rows}</div>
+      <p class="honest">${esc(g.note)}</p></section>`;
   }
 
   function criterionHtml(c, open) {
@@ -195,7 +236,7 @@ window.Report = (() => {
     if (!hw && !wrong.length) return "";
     const facts = hw ? hw.facts.map((f) => `<span class="fact${f.mentioned ? " hit" : ""}" title="${esc(f.kind)}">${f.mentioned ? "✓" : "·"} <i>${esc(f.kind)}:</i>${esc(f.fact)}${f.mentioned ? ` ${turnBtn(f.turn)}` : ""}</span>`).join("") : "";
     return `<section class="card homework"><h2>Homework check</h2>
-      <p class="muted small">${hw ? `You brought up <b>${hw.used} of ${hw.total}</b> things from ${esc(firstC)}'s profile.` : ""} ${wrong.length ? `The review found <b>${wrong.length}</b> thing${wrong.length === 1 ? "" : "s"} you got wrong about them.` : r.status === "ok" ? "Nothing you said about them contradicted their profile." : ""}</p>
+      <p class="muted small">${hw ? `You brought up <b>${hw.used} of ${hw.total}</b> things from ${r.receipts?.group ? "their profiles" : esc(firstC) + "'s profile"}.` : ""} ${wrong.length ? `The review found <b>${wrong.length}</b> thing${wrong.length === 1 ? "" : "s"} you got wrong about them.` : r.status === "ok" ? "Nothing you said about them contradicted their profile." : ""}</p>
       <div class="facts">${facts}</div>
       ${hw?.hooks_total ? `<p class="muted small" style="margin-top:12px">You asked <b>${hw.hooks_used.length} of ${hw.hooks_total}</b> questions from your prep card.${hw.hooks_used.length ? " " + hw.hooks_used.map((h) => `“${esc(h.question)}” ${turnBtn(h.turn)}`).join(" · ") : ""}</p>` : ""}
       ${wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}” ${turnBtn(w.turn)}</p><p class="muted">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("")}
@@ -208,6 +249,9 @@ window.Report = (() => {
     const a = r.analytics || {};
     const evTurns = new Set(r.criteria.flatMap((c) => c.evidence.map((e) => e.turn)));
     const firstC = r.character?.preferred_name || r.character?.name?.split(" ")[0] || "Them";
+    const parts = r.receipts?.participants || [];
+    const isGroup = parts.length > 1;
+    const title = isGroup ? parts.map((p) => p.name).join(", ").replace(/, ([^,]*)$/, " and $1") : (r.character?.name || "—");
     const banners = [];
     if (r.is_sample) banners.push(`<div class="demo-banner">SAMPLE REPORT — illustrative, hand-written for the scripted demo. Not generated from a live conversation.</div>`);
     if (r.rubric?.is_placeholder) banners.push(`<div class="demo-banner subtle">Scored with a PLACEHOLDER rubric. The official hackathon rubric will replace it.</div>`);
@@ -220,8 +264,8 @@ window.Report = (() => {
       ${banners.join("")}
       <div class="report-head">
         <button class="ghost" id="reportBack">${backLabel}</button>
-        <div><h1>Conversation with ${esc(r.character?.name || "—")}</h1>
-        <p class="muted">${esc(r.character?.title || "")}${r.character?.company ? " · " + esc(r.character.company) : ""} · ${esc(MODE[r.mode] || r.mode || "")}${r.coffee === "accepted" ? " → coffee chat ☕" : r.coffee === "declined" ? " (coffee chat declined)" : ""} · ${esc(r.personality || "")} · ${esc(when)}</p></div>
+        <div><h1>Conversation with ${esc(title)}</h1>
+        <p class="muted">${isGroup ? `group of ${parts.length}` : `${esc(r.character?.title || "")}${r.character?.company ? " · " + esc(r.character.company) : ""}`} · ${esc(MODE[r.mode] || r.mode || "")}${r.coffee === "accepted" ? " → coffee chat ☕" : r.coffee === "declined" ? " (coffee chat declined)" : ""} · ${esc(r.personality || "")} · ${esc(when)}</p></div>
       </div>
 
       <section class="card hero-score">
@@ -241,6 +285,8 @@ window.Report = (() => {
           ${momentsHtml(r, firstC)}
         </div>
       </div>
+
+      ${groupHtml(r)}
 
       ${homeworkHtml(r, firstC)}
 
@@ -269,10 +315,11 @@ window.Report = (() => {
 
       <section class="card"><h2>Transcript</h2><p class="muted small">Highlighted lines are quoted above.</p>
         <div class="captions full" id="reportTranscript">${(r.transcript || []).map((l) =>
-          captionHtml(l.role, l.text, l.interrupted, l.turn).replace('class="line', `class="line${evTurns.has(l.turn) ? " ev" : ""}`)).join("")}</div></section>
+          (isGroup && l.role === "ai" ? groupCaption(l, firstC) : captionHtml(l.role, l.text, l.interrupted, l.turn))
+            .replace('class="line', `class="line${evTurns.has(l.turn) ? " ev" : ""}`)).join("")}</div></section>
     `;
-    // the transcript speaker label should be the character's first name
-    $("reportTranscript").querySelectorAll(".line.ai .meta").forEach((m) => (m.textContent = m.textContent.replace(/^[^·]+/, firstC + " ")));
+    // the transcript speaker label should be the character's first name (group lines already carry each speaker's name)
+    if (!isGroup) $("reportTranscript").querySelectorAll(".line.ai .meta").forEach((m) => (m.textContent = m.textContent.replace(/^[^·]+/, firstC + " ")));
 
     window.ReportExtras?.mount(r, $("reportExtras"));   // ElevenLabs extras: spoken coach card, second opinion
     $("reportBack").onclick = () => go(backTo === "report" ? "reports" : backTo);

@@ -70,5 +70,21 @@
         "90": "A crisp intro with a reason and a proof point, and a close that asks for a specific next step the person agreed to."
       }
     }
+  ],
+  "group_criteria_note": "Applied in code only when the conversation had more than one character (a group chat at the rooftop party). Added on top of the criteria above; the overall score is weighted over whatever criteria were scored.",
+  "group_criteria": [
+    {
+      "id": "inclusion",
+      "name": "Including everyone",
+      "weight": 20,
+      "applies_to": "group",
+      "description": "In a group, brings every person into the conversation: addresses people by name, asks each person something, picks up what the quieter ones said, and does not talk to one person while the others stand there.",
+      "signals": ["addresses each person by name at least once", "asks a question to someone other than the lead", "picks up a point a quieter person made", "every question goes to the same person (negative)", "someone is never spoken to (negative)"],
+      "anchors": {
+        "40": "Talked to one person; at least one other person was never addressed or asked anything.",
+        "70": "Everyone was addressed by name, but one person got most of the questions and the others got a token mention.",
+        "90": "Questions and follow-ups were spread across the group, a quieter person's point was picked up, and the conversation felt shared."
+      }
+    }
   ]
 }

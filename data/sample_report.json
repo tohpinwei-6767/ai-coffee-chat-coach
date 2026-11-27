@@ -1,6 +1,6 @@
 {
   "session_id": "sample",
-  "generated_at": 1795721992.2173078,
+  "generated_at": 1795762050.294581,
   "is_sample": true,
   "rubric": {
     "name": "PLACEHOLDER rubric (not official)",
@@ -243,6 +243,17 @@
         "quote": "Sorry, can I ask, how would you practise that?"
       }
     ],
+    "participants": [
+      {
+        "id": "lead",
+        "name": "Sarah Lim",
+        "first_name": "Sarah",
+        "title": "Vice President, Investment Banking",
+        "company": "Meridian Capital Asia",
+        "lead": true
+      }
+    ],
+    "group": null,
     "notes": [
       "Silences need voice mode; not measured in text mode."
     ]
@@ -268,13 +279,15 @@
           "turn": 4,
           "quote": "what made you go from a boutique back to a bigger bank",
           "note": "Specific, researched question.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         },
         {
           "turn": 6,
           "quote": "did you do an MBA",
           "note": "Closed question, answerable from the profile.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         }
       ],
       "evidence_count": 2,
@@ -293,13 +306,15 @@
           "turn": 10,
           "quote": "how would you practise that",
           "note": "Follow-up on what she said.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         },
         {
           "turn": 6,
           "quote": "That makes sense",
           "note": "Brief acknowledgement, then a topic change.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         }
       ],
       "evidence_count": 2,
@@ -318,13 +333,15 @@
           "turn": 2,
           "quote": "Thanks so much for making the time",
           "note": "Warm opener.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         },
         {
           "turn": 12,
           "quote": "I know you're busy, so I won't keep you",
           "note": "Read her time pressure.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         }
       ],
       "evidence_count": 2,
@@ -343,7 +360,8 @@
           "turn": 8,
           "quote": "I'm hoping to break into M&A, maybe through a summer analyst internship",
           "note": "Clear but hedged.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         }
       ],
       "evidence_count": 1,
@@ -362,13 +380,15 @@
           "turn": 2,
           "quote": "I'm Jun, I'm a second-year finance student at NTU",
           "note": "Basic introduction.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         },
         {
           "turn": 12,
           "quote": "Would it be okay to connect on LinkedIn",
           "note": "Clear next step.",
-          "speaker": "user"
+          "speaker": "user",
+          "speaker_name": ""
         }
       ],
       "evidence_count": 2,
