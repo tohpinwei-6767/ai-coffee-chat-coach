@@ -78,9 +78,15 @@ EXPRESSIVE_TAGS = ("laughs", "sighs", "whispers", "slow", "excited")
 TAG_RE = re.compile(r"\[(?:" + "|".join(EXPRESSIVE_TAGS) + r")\]\s*", re.I)
 
 
+# Group chats: each speaker's words come wrapped in their first name, "<Sarah>Hi.</Sarah>" (ElevenLabs multi-voice;
+# static/lift3d.js splitSpeakers() uses the same pattern for per-speaker subtitles).
+SPEAKER_RE = re.compile(r"<([A-Za-z][\w ]{0,30})>([\s\S]*?)</\1>")
+
+
 def strip_tags(text: str) -> str:
-    """The words without audio tags (used for word counts, quotes and the Assessment Engine)."""
-    return re.sub(r"\s{2,}", " ", TAG_RE.sub("", text or "")).strip()
+    """The words without audio tags or group-chat speaker tags (used for word counts, quotes and the Assessment Engine)."""
+    text = SPEAKER_RE.sub(lambda m: " " + m.group(2) + " ", text or "")
+    return re.sub(r"\s{2,}", " ", TAG_RE.sub("", text)).strip()
 
 
 MODES: dict[str, dict] = {
@@ -103,11 +109,11 @@ MODES: dict[str, dict] = {
     },
     "lift": {
         "label": "Elevator Pitch (lift)",
-        "minutes": 2,
+        "minutes": 0.7,   # the 3D lift ride is 40 s (lift3d.js); 42 s here so the wrap-up cues land just before the doors open
         "scene": (
             "SCENE: You are riding the lift in your office tower, heading up to your office on one of the top floors after a "
             "meeting. You are looking at your phone. A stranger stepped in just before the doors closed. You did not plan to "
-            "talk to anyone. The ride takes about two minutes, then you step out at your floor."
+            "talk to anyone. The ride takes about forty seconds, then you step out at your floor."
         ),
         "rules": (
             "- Do NOT start the conversation. Wait for the other person to speak first. If they say nothing, you stay on your phone.\n"
@@ -164,7 +170,9 @@ def _bullets(items: list, fmt) -> str:
 
 
 def profile_facts(profile: dict) -> str:
-    """Render ONLY the facts the user supplied. Missing = 'not provided'."""
+    """Render ONLY the facts the user supplied. Missing = 'not provided'.
+    Extra fields from Germaine's extractor (engine/profile.py) are shown only when present. `hooks` are deliberately
+    left out: they are the student's prep questions, and the character mustn't know them in advance."""
     def job(j):
         parts = [j.get("title", ""), f"at {j['company']}" if j.get("company") else "", f"({j['dates']})" if j.get("dates") else ""]
         return " ".join(p for p in parts if p)
@@ -182,7 +190,43 @@ def profile_facts(profile: dict) -> str:
         f"Education:\n{_bullets(profile.get('education', []), edu)}\n"
         f"Notable experiences / highlights:\n{_bullets(profile.get('highlights', []), str)}"
         + (f"\nHobbies / interests outside work:\n{_bullets(profile.get('hobbies', []), str)}" if profile.get("hobbies") else "")
+        + _extra_facts(profile)
     )
+
+
+def _point(t) -> str:
+    """A talking point: a plain string, or {point, source} (the source is a verbatim quote from their profile)."""
+    if isinstance(t, str):
+        return t
+    if not isinstance(t, dict) or not t.get("point"):
+        return ""
+    return t["point"] + (f' (you wrote: "{t["source"]}")' if t.get("source") else "")
+
+
+def _extra_facts(profile: dict) -> str:
+    def text(k):
+        v = profile.get(k)
+        return str(v).strip() if isinstance(v, (str, int, float)) and str(v).strip() else ""
+
+    def items(k):
+        v = profile.get(k)
+        return [x for x in v if x] if isinstance(v, list) else []
+
+    out = ""
+    if text("headline"):
+        out += f"\nYour LinkedIn headline: {text('headline')}"
+    if text("years_experience"):
+        out += f"\nYears of experience: {text('years_experience')}"
+    if text("summary"):
+        out += f"\nYour About section (in your own words): {text('summary')}"
+    for key, title in (("skills", "Skills"), ("languages", "Languages you speak"), ("certifications", "Certifications")):
+        if items(key):
+            out += f"\n{title}: " + ", ".join(str(x) for x in items(key))
+    pts = [l for l in (_point(t) for t in items("talking_points")) if l]
+    if pts:
+        out += ("\nThings you'd happily talk about if they come up (don't force them in):\n"
+                + "\n".join(f"  - {l}" for l in pts))
+    return out
 
 
 def first_name(profile: dict) -> str:
@@ -206,6 +250,69 @@ def todays_news() -> str:
             + "\n".join(f"  - {n['headline']} ({n['source']}): {n['summary']}" for n in items)
             + "\nIf the topic comes up, chat about them like a normal person and share your opinion. Only use the details above; "
               "don't invent extra numbers, names or facts.")
+
+
+def _world_characters() -> dict[str, dict]:
+    """data/characters.json by id (the full profiles of the 3D guests)."""
+    try:
+        import json
+        from . import config
+        return {c["id"]: c for c in json.loads((config.DATA_DIR / "characters.json").read_text()).get("characters", [])}
+    except Exception:
+        return {}
+
+
+def group_members(profile: dict) -> list[dict]:
+    """The OTHER people in a 3D group chat (profile.conversation_group, sent by lift3d.js), each with their own full
+    profile from data/characters.json when we know them, else just what the 3D side sent. The lead is not included."""
+    group = profile.get("conversation_group")
+    if not isinstance(group, list):
+        return []
+    known, out, seen = _world_characters(), [], {first_name(profile)}
+    for g in group:
+        if not isinstance(g, dict):
+            continue
+        c = known.get(g.get("id")) or {}
+        prof = dict(c.get("profile") or {}) or {"full_name": g.get("name") or g.get("first_name") or "",
+                                                 "current_title": g.get("title") or "", "current_company": g.get("company") or ""}
+        first = (g.get("first_name") or "").strip() or first_name(prof)
+        if not first or first == "there" or first in seen:
+            continue
+        seen.add(first)
+        out.append({"first": first, "profile": prof, "personality": g.get("personality") or c.get("personality") or "friendly",
+                    "said_tonight": g.get("said_tonight") or c.get("ambient_lines") or []})
+    return out[:8]   # ElevenLabs multi-voice: at most 10 voices per agent
+
+
+def _group_block(profile: dict, members: list[dict], channel: str) -> str:
+    lead = first_name(profile)
+    names = [lead] + [m["first"] for m in members]
+    tags = "".join(f"<{n}>…</{n}>" for n in names[:2])
+    lines = [f"\nGROUP CONVERSATION: the person walked up to a small group, not just you. You voice EVERY person in it:",
+             f"  - {lead} ({profile.get('full_name') or lead}): the main character described in this prompt."]
+    for m in members:
+        p = PERSONALITIES.get(m["personality"], PERSONALITIES["friendly"])
+        role = ", ".join(x for x in (m["profile"].get("current_title"), m["profile"].get("current_company")) if x)
+        lines.append(f"  - {m['first']} ({m['profile'].get('full_name') or m['first']}{', ' + role if role else ''}): "
+                     f"{p['label'].lower()}. {p['behaviour']}")
+    for m in members:
+        facts = profile_facts(m["profile"]).replace("\n", "\n    ")
+        lines.append(f"\nWHO {m['first'].upper()} IS (the ONLY facts {m['first']} knows about their own background; same honesty rules):\n    {facts}")
+        if m["said_tonight"]:
+            lines.append(f"    Earlier tonight {m['first']} said things like: " + " / ".join(f'"{l}"' for l in m["said_tonight"]))
+    lines.append(f"""
+HOW TO VOICE A GROUP (very important):
+- Wrap every word each person says in their first-name tag, exactly like {tags}. Never write anything outside a tag.
+  The only names allowed are: {", ".join(names)} (case-sensitive). Never nest tags, always close them.
+- Usually one or two people speak per reply. Whoever was addressed answers; the others now and then add a short remark,
+  react to each other or tease each other a little, like people who know each other at a party.
+- Everyone keeps their own personality and their own interest: one can be keen while another is bored.
+- Each person only knows their own background. They can mention each other only as far as the facts above go.
+- If the person only talks to one of you for a long time, the others drift a little (a short aside, or one goes quiet).
+- Keep it short: the whole reply is 1–3 sentences in total, rarely 4.
+- Stage directions (interest, time, leaving) are about {lead} unless they name someone else; when {lead} leaves, the
+  group goes together.""" + ("\n- Audio tags go INSIDE the speaker's tag, right before the words they colour." if channel == "voice" else ""))
+    return "\n".join(lines)
 
 
 def build_system_prompt(profile: dict, personality: str, mode: str, channel: str = "text") -> str:
@@ -238,9 +345,13 @@ def build_system_prompt(profile: dict, personality: str, mode: str, channel: str
                    "If they go quiet or seem unsure, do what a real person would: after a moment, a small, easy nudge "
                    "(\"So, what brings you here tonight?\"), not an interview question.")
     name = profile.get("full_name") or "the professional"
+    members = group_members(profile) if mode == "event" else []
+    group = _group_block(profile, members, channel) if members else ""
+    if members:
+        name += " (and, in this conversation, " + ", ".join(m["profile"].get("full_name") or m["first"] for m in members) + ", standing with them)"
     return f"""You are role-playing {name} in a realistic, spoken networking conversation. This is a practice simulator: the person talking to you is practising their networking skills. Stay fully in character as a real human professional — never as an assistant, coach, interviewer or chatbot.
 
-{m['scene']}{time_line}{said_tonight}{people}{todays_news()}
+{m['scene']}{time_line}{said_tonight}{people}{group}{todays_news()}
 
 WHO YOU ARE (the ONLY facts you know about your own background):
 {profile_facts(profile)}
