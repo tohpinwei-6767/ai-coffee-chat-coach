@@ -10,16 +10,17 @@ window.ProfilePrep = (() => {
   let extra = {};
 
   const CSS = `
-    .prep { border: 1px solid var(--ai); background: linear-gradient(180deg, var(--ai-soft), var(--panel) 60%); margin-top: 16px; }
-    .prep h2 { color: var(--ai); }
-    .prep .prep-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
-    .prep h3 { font-size: 13px; margin: 10px 0 6px; color: var(--muted); }
-    .prep ol, .prep ul { margin: 0; padding-left: 18px; } .prep li { margin: 6px 0; font-size: 14px; }
-    .prep .src { display: block; font-size: 12px; color: var(--muted); font-style: italic; }
+    .prep { --gold: #a8862f; --gold-soft: color-mix(in srgb, #a8862f 12%, transparent); border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: 8px; box-shadow: none; margin-top: 16px; }
+    @media (prefers-color-scheme: dark) { .prep { --gold: #d4b574; --gold-soft: color-mix(in srgb, #d4b574 12%, transparent); } }
+    .prep h2 { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+    .prep .prep-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; margin-top: 10px; }
+    .prep h3 { font-size: 12px; margin: 12px 0 6px; color: var(--gold); font-weight: 600; letter-spacing: .04em; }
+    .prep ol, .prep ul { margin: 0; padding-left: 20px; } .prep li { margin: 8px 0; font-size: 14px; line-height: 1.45; } .prep ol li::marker { color: var(--gold); font-weight: 600; }
+    .prep .src { display: block; font-size: 12px; color: var(--muted); font-style: italic; margin-top: 2px; }
     .prep .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-    .prep .chip { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; background: var(--panel); }
-    .prep .about { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
-    .prep .honest { font-size: 12px; color: var(--muted); margin-top: 12px; }
+    .prep .chip { font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; }
+    .prep .about { font-size: 13px; color: var(--muted); margin: 6px 0 0; line-height: 1.5; }
+    .prep .honest { font-size: 12px; color: var(--muted); margin-top: 14px; }
     @media (max-width: 760px) { .prep .prep-grid { grid-template-columns: 1fr; } }
   `;
   function ensureCss() {

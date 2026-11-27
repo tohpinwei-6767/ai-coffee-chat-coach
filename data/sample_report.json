@@ -1,11 +1,11 @@
 {
   "session_id": "sample",
-  "generated_at": 1795762050.294581,
+  "generated_at": 1795762708.5998201,
   "is_sample": true,
   "rubric": {
-    "name": "PLACEHOLDER rubric (not official)",
-    "is_placeholder": true,
-    "source": "Built only from the report items listed in the project brief so the Assessment Engine can be built and tested. REPLACE this file with the official hackathon rubric: same structure, keep the criteria ids unique, weights should add up to 100. 'anchors' describe what a 40, 70 and 90 look like so scores are calibrated; 'signals' are the observable behaviours the engine must quote before it can score."
+    "name": "Rapport networking rubric v1",
+    "is_placeholder": false,
+    "source": "The team's own rubric for a practice networking conversation (elevator pitch, coffee chat, rooftop party). Built from what a good networking conversation looks like to the other person: they felt heard, they learned who you are and what you want, and they would say yes to a follow-up. Five criteria weighted equally (change weights only with the team's agreement). 'signals' are the observable behaviours the engine must quote before it can score; 'anchors' describe what 40, 70 and 90 look like so scores are calibrated across sessions."
   },
   "mode": "coffee",
   "personality": "busy",
@@ -369,7 +369,7 @@
     },
     {
       "id": "self_presentation",
-      "name": "Professional self-presentation",
+      "name": "Pitch and close",
       "weight": 20,
       "evidence_status": "sufficient",
       "score": 58,

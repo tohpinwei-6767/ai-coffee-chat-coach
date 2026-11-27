@@ -1,7 +1,7 @@
 {
-  "is_placeholder": true,
-  "name": "PLACEHOLDER rubric (not official)",
-  "source": "Built only from the report items listed in the project brief so the Assessment Engine can be built and tested. REPLACE this file with the official hackathon rubric: same structure, keep the criteria ids unique, weights should add up to 100. 'anchors' describe what a 40, 70 and 90 look like so scores are calibrated; 'signals' are the observable behaviours the engine must quote before it can score.",
+  "is_placeholder": false,
+  "name": "Rapport networking rubric v1",
+  "source": "The team's own rubric for a practice networking conversation (elevator pitch, coffee chat, rooftop party). Built from what a good networking conversation looks like to the other person: they felt heard, they learned who you are and what you want, and they would say yes to a follow-up. Five criteria weighted equally (change weights only with the team's agreement). 'signals' are the observable behaviours the engine must quote before it can score; 'anchors' describe what 40, 70 and 90 look like so scores are calibrated across sessions.",
   "scale": {"min": 0, "max": 100},
   "bands": [
     {"label": "Excellent", "min": 85},
@@ -14,7 +14,7 @@
       "id": "questions",
       "name": "Quality of questions",
       "weight": 20,
-      "description": "Asks relevant, specific, open questions that show preparation and curiosity, including follow-ups on what the other person said.",
+      "description": "Asks specific, open questions that only this person could answer and that show preparation, and follows up on what they said.",
       "signals": ["a question only this person could answer", "a follow-up that reuses something they just said", "a question answerable from their profile (negative)", "a yes/no question with no follow-up (negative)"],
       "anchors": {
         "40": "Mostly generic or yes/no questions (\"do you like your job?\"), or questions already answered by the profile.",
@@ -38,7 +38,7 @@
       "id": "rapport",
       "name": "Building rapport",
       "weight": 20,
-      "description": "Creates a natural, friendly connection: finds common ground, shows genuine interest, keeps a balanced two-way conversation, and respects the other person's time.",
+      "description": "Creates a natural two-way connection: finds common ground, shows genuine interest, keeps the talking balanced, reads the other person's cues and respects their time.",
       "signals": ["uses their name", "finds a shared interest or experience", "reads a cue that they are busy", "talks for more than 60% of the words (negative)"],
       "anchors": {
         "40": "One-sided: either an interview or a monologue; no reaction to the person's mood or time.",
@@ -50,7 +50,7 @@
       "id": "clarity",
       "name": "Communication clarity",
       "weight": 20,
-      "description": "Expresses ideas clearly and concisely, with a sensible structure, at a length suited to the situation.",
+      "description": "Makes one clear point per turn, at a length that fits a busy listener, without rambling or hedging.",
       "signals": ["an intro under 25 words", "one idea per turn", "a turn over 80 words (negative)", "hedging words such as 'maybe', 'kind of', 'I guess' (negative)"],
       "anchors": {
         "40": "Rambling turns, several ideas at once, or so hedged that the point is unclear.",
@@ -60,9 +60,9 @@
     },
     {
       "id": "self_presentation",
-      "name": "Professional self-presentation",
+      "name": "Pitch and close",
       "weight": 20,
-      "description": "Introduces themselves and their background and goals clearly and credibly; appropriate professionalism; closes the conversation well (e.g. a clear next step).",
+      "description": "Says who they are, why they are talking to this person and one proof point, then closes with a specific next step.",
       "signals": ["states who they are and why they are talking to this person", "gives one proof point (a project, club, internship)", "asks for a specific next step", "never says what they want (negative)"],
       "anchors": {
         "40": "Name only, or no reason given for the conversation; no close.",
