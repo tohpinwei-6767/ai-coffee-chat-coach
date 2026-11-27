@@ -1,0 +1,79 @@
+/* Home page restyle (Germaine). Loaded after style.css; scoped to #dashboard and the topbar brand.
+ * Direction: cream page, one headline, two buttons, the wind-up bubble under them. No middle dots, no helper captions.
+ * Pin Wei: this file plus /home.js are the only additions; see docs/HOME_BRIEF.md. */
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap");
+
+:root {
+  --home-bg: #f6f1e7;
+  --home-ink: #1b1813;
+  --home-muted: #4f4a41;
+  --home-green: #1d6b45;
+  --home-display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
+}
+
+body:has(#dashboard:not(.hidden)) { background: var(--home-bg); color: var(--home-ink); }
+body:has(#dashboard:not(.hidden)) .topbar { background: var(--home-bg); border-bottom-color: rgba(27, 24, 19, 0.08); }
+body:has(#dashboard:not(.hidden)) .nav button { color: var(--home-ink); }
+
+.topbar .brand { display: flex; align-items: center; font-family: var(--home-display); font-weight: 800; letter-spacing: -0.02em; font-size: 20px; }
+.topbar .brand .logo { display: none; }
+
+#dashboard .hero { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; overflow: visible; }
+#dashboard .hero .hero-sky, #dashboard .hero .hero-in { display: none; }
+#dashboard .home-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 24px; padding: 48px 16px 0; }
+#dashboard .home-hero h1 { margin: 0; font-family: var(--home-display); font-weight: 800; font-size: clamp(44px, 6vw, 76px); letter-spacing: -0.03em; line-height: 0.98; max-width: 920px; color: var(--home-ink); }
+#dashboard .home-hero h1 .before { color: var(--home-green); }
+#dashboard .home-buttons { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+#dashboard .home-buttons button { font: inherit; cursor: pointer; display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 999px; font-size: 16px; font-weight: 600; box-shadow: none; }
+#dashboard .home-buttons .fill { background: var(--home-green); color: var(--home-bg); border: 0; }
+#dashboard .home-buttons .fill:hover { background: #16553a; }
+#dashboard .home-buttons .line { background: transparent; color: var(--home-ink); border: 1.5px solid var(--home-ink); }
+#dashboard .home-buttons .line:hover { background: rgba(27, 24, 19, 0.05); }
+#dashboard .home-buttons .home-setup { display: none; }
+
+#dashboard .home-figure { position: relative; width: min(420px, 80vw); aspect-ratio: 1 / 1; margin: -40px auto 0; }
+#dashboard .home-figure img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* The stem runs from the bubble (79.7%, 41.5%) up to the loops at about -28deg. The key turns around that stem,
+ * so the loops swing towards and away from the viewer like a real wind-up key: align the stem with the x axis,
+ * spin around x, put the tilt back. */
+#dashboard .home-figure .key { transform-origin: 79.7% 41.5%; animation: home-wind 6s linear infinite; }
+@keyframes home-wind {
+  from { transform: perspective(900px) rotate(-28deg) rotateX(0deg) rotate(28deg); }
+  to   { transform: perspective(900px) rotate(-28deg) rotateX(360deg) rotate(28deg); }
+}
+@media (prefers-reduced-motion: reduce) { #dashboard .home-figure .key { animation: none; } }
+
+#dashboard .actions, #dashboard .grid2 { display: none; }
+#dashboard .section-title { font-family: var(--home-display); font-weight: 800; letter-spacing: -0.02em; font-size: 28px; margin: 72px 0 18px; color: var(--home-ink); text-transform: none; }
+#dashboard .roster { gap: 14px; }
+#dashboard .roster .guest { background: #fffdf8; color: var(--home-ink); border: 1px solid rgba(27, 24, 19, 0.1); border-radius: 14px; box-shadow: none; padding: 18px; }
+#dashboard .roster .guest:hover { border-color: rgba(27, 24, 19, 0.3); }
+#dashboard .roster .guest b { color: var(--home-ink); font-size: 16px; }
+#dashboard .roster .guest .muted { color: var(--home-muted); font-size: 14px; }
+#dashboard .roster .guest .tag { background: rgba(29, 107, 69, 0.1); color: var(--home-green); border: 0; }
+#dashboard .roster .guest .met { color: var(--home-green); }
+#dashboard .disclaimer { color: var(--home-muted); font-size: 14px; margin-top: 56px; }
+
+/* Custom practice, Reports and the report keep the same cream page instead of falling back to the dark game theme.
+ * The 3D screens (#lift3d, #world) and the live conversation stay dark: they belong with the tower. */
+body:has(:is(#dashboard, #setup, #reports, #report):not(.hidden)) {
+  --bg: var(--home-bg); --panel: #fffdf8; --text: var(--home-ink); --muted: var(--home-muted); --line: #e2dacb;
+  --accent: var(--home-green); --accent-soft: rgba(29, 107, 69, 0.1); --ok: var(--home-green); --shadow: none;
+  color-scheme: light; background: var(--home-bg); color: var(--home-ink);
+}
+body:has(:is(#dashboard, #setup, #reports, #report):not(.hidden)) .topbar { background: var(--home-bg); backdrop-filter: none; border-bottom-color: rgba(27, 24, 19, 0.08); }
+body:has(:is(#dashboard, #setup, #reports, #report):not(.hidden)) .nav button { color: var(--home-ink); }
+body:has(:is(#dashboard, #setup, #reports, #report):not(.hidden)) .nav button.active { box-shadow: inset 0 -2px 0 var(--home-green); }
+body:has(:is(#dashboard, #setup, #reports, #report):not(.hidden)) .primary { background: var(--home-green); color: var(--home-bg); }
+body:has(:is(#dashboard, #setup, #reports, #report):not(.hidden)) .primary:hover { background: #16553a; }
+body:has(:is(#dashboard, #setup, #reports, #report):not(.hidden)) .ghost { color: var(--home-green); border-color: #e2dacb; }
+body:has(:is(#dashboard, #setup, #reports, #report):not(.hidden)) .disclaimer { color: var(--home-muted); }
+body:has(:is(#setup, #reports):not(.hidden)) .hero h1,
+body:has(:is(#setup, #reports):not(.hidden)) .card h2 { font-family: var(--home-display); font-weight: 800; letter-spacing: -0.02em; }
+body:has(:is(#setup, #reports):not(.hidden)) .hero h1 { font-size: clamp(32px, 4vw, 44px); }
+body:has(:is(#setup, #reports):not(.hidden)) .card h2 { font-size: 20px; }
+
+@media (max-width: 760px) {
+  #dashboard .home-hero { padding-top: 32px; gap: 20px; }
+  #dashboard .home-buttons button { height: 48px; padding: 0 22px; font-size: 15px; }
+}

@@ -107,6 +107,21 @@ RAW = {
         {"tip": "Reflect one detail back before you change topic.", "turn": 6},
     ],
     "wrong_assumptions": [],
+    "coach_line": "Good opener, she noticed you had done your homework. Then you told her what you want but not why.",
+    "turns": [
+        {"turn": 2, "label": "good", "note": "You used her name and thanked her for the time, which a busy person notices."},
+        {"turn": 4, "label": "brilliant", "note": "Only Sarah could answer this, and she said \"you did your homework\"."},
+        {"turn": 6, "label": "miss", "note": "She had just called her move \"a hard call\" and you asked about an MBA her profile already answers."},
+        {"turn": 8, "label": "mistake", "note": "You said you want M&A and stopped there, no reason and nothing you have done."},
+        {"turn": 10, "label": "good", "note": "A short question about how to practise, and she took it well."},
+        {"turn": 12, "label": "good", "note": "You read that she was busy and asked for one specific next step."},
+    ],
+    "phases": [
+        {"id": "opening", "verdict": "good", "note": "name, course, thanked her"},
+        {"id": "questions", "verdict": "mixed", "note": "one brilliant, one you could have looked up"},
+        {"id": "pitch", "verdict": "bad", "note": "what you want, not why"},
+        {"id": "close", "verdict": "good", "note": "asked for LinkedIn, she said yes"},
+    ],
 }
 
 rubric = assessment.load_rubric()
@@ -125,6 +140,10 @@ validated = assessment._validate(RAW, rubric, transcript)
 assert validated["evidence_dropped"] == 0, f"{validated['evidence_dropped']} sample quotes don't match the transcript"
 assert validated["headline_fix"] and validated["headline_fix"]["source"] == "model", "headline fix was rejected"
 assert validated["slop_removed"] == 0, f"{validated['slop_removed']} sample sentences were flagged as generic; rewrite them"
+assert [t["label"] for t in validated["turns"]] == ["good", "brilliant", "miss", "mistake", "good", "good"], validated["turns"]
+assert [p["id"] for p in validated["phases"]] == ["opening", "questions", "pitch", "close"], validated["phases"]
+assert validated["headline_fix"]["turn"] == 8 and validated["headline_fix"]["try_instead"], "the retry target should be the mistake at turn 8"
+assert validated["coach_line"], "coach line missing"
 base = assessment._base(session_data, rubric)
 base["previous"] = None     # the sample never compares against a real session
 report = {**base, "generated_at": time.time(), "is_sample": True, "status": "ok", **validated}
