@@ -4,7 +4,7 @@
  *              ride is the pitch; at their floor they hold the door (impressed) or leave → report.
  * RIGHT lift = Networking session: a glass express lift up through the clouds to "Skyline Networking Night",
  *              a rooftop party: one guest alone at the bar, a pair at a standing table, three on the sofas.
- *              Walk up, press E, talk. Bar: E for a drink, E to sip, E to put it down; E on a stool to sit. How long they stay depends
+ *              Walk up to someone, face them and just talk (no E, no chat box; subtitles only). Bar: E for a drink, E to sip, E to put it down; E on a stool to sit. How long they stay depends
  *              on their personality and interest; ask for a coffee chat and (if they agree) you both
  *              move to the café corner. When they need to go, they say goodbye → report.
  *
@@ -29,12 +29,15 @@ const EYE = 1.62, SEATED_EYE = 1.12, PLAYER_R = 0.28, SPEED = 2.6;
 const RIDE_S = 120;                          // elevator ride = pitch length
 const FLOOR_H = 3.6;
 const C = { wall: "#efece6", steel: "#aab2bb", dark: "#1f2937", wood: "#a47148" };
-const WALKABLE = ["lobby", "calling", "open", "callingB", "openB", "roam", "lobbyArrive", "roofArrive", "roofOpen", "roofCalling", "seated"];
+const WALKABLE = ["lobby", "calling", "open", "callingB", "openB", "roam", "lobbyArrive", "roofArrive", "roofOpen", "roofCalling", "seated", "talking"];
 const MAX_PIXEL_RATIO = 1.5;                    // sharp but light enough for a typical laptop (full res on normal screens, capped on Retina)
 const RUN = 1.9;                                // double-tap W to run: speed multiplier
 const CLOUD = "#a99cc0";                        // the lift "goes through the (dusk) clouds" between lobby and rooftop
 const DUSK = { bg: "#14204a", fog: "#2b305e" };  // one evening sky for the whole tower: lobby street, lift windows, rooftop
-const HEAR = { full: 2.5, silent: 5 };          // voices: full volume within ~2.5 m, fading out, silent beyond 5 m
+const HEAR = { full: 2.5, silent: 5 };
+// walk-up talking: within ~1.5 m (2.2 m seated) and facing them for a moment starts a chat; walking ~3 m away ends it;
+// turning to someone else nearby for 2 s switches to them.
+const TALK = { reach: 1.6, reachSeated: 2.2, face: 0.72, dwell: 0.7, end: 3.2, endAfter: 1.2, switchAfter: 2 };          // voices: full volume within ~2.5 m, fading out, silent beyond 5 m
 const CZ_B = -7 - 0.3 - 2.2 / 2;               // centre z of the lobby's right-hand lift car
 
 let renderer, scene, camera, clock, started = false;
@@ -150,6 +153,8 @@ function ding() {
   } catch {}
 }
 const visible = () => typeof S !== "undefined" && (S.screen === "lift3d" || (S.screen === "live" && S.view === "3d"));
+/** A conversation is running with someone in the 3D world. */
+const inChat = () => typeof S !== "undefined" && !!S.session && !S.ended && S.view === "3d" && (S.screen === "live" || S.inWorld);
 const firstName = (c) => c.profile.preferred_name || c.profile.full_name.split(" ")[0];
 
 // ---------------- building the world ----------------
@@ -924,9 +929,9 @@ function collides(x, z) {
 }
 
 function movePlayer(dt) {
-  if (!WALKABLE.includes(state)) return;
-  if (state === "seated") {   // walking keys get you up off the stool
-    if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k))) standUp();
+  if (!WALKABLE.includes(state) || invite?.stage === "walk" || typing) return;
+  if (state === "seated" || (state === "talking" && seat)) {   // walking keys get you up off the stool (and you keep talking)
+    if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k))) { const was = state; standUp(); if (was === "talking") state = "talking"; }
     return;
   }
   let f = 0, s = 0;
@@ -953,18 +958,6 @@ function aimAt(objects, maxDist) {
   return hit && hit.distance <= maxDist ? hit.object : null;
 }
 
-/** The guest your crosshair is on (works standing or seated): the person whose body is closest to the centre of your view. */
-function aimedGuest() {
-  const fwd = camera.getWorldDirection(new THREE.Vector3()), eye = camera.getWorldPosition(new THREE.Vector3());
-  let best = null, bestA = Infinity;
-  for (const p of roofPeople) {
-    const r = p.h.root.position, chest = new THREE.Vector3(r.x, r.y + (p.h.state.sitting ? 0.95 : 1.35), r.z);
-    const to = chest.sub(eye), d = to.length(); if (d > 4) continue;
-    const ang = fwd.angleTo(to.normalize()), tol = Math.atan2(0.45, d);   // about half a body's width either side
-    if (ang < tol && ang < bestA) { best = p; bestA = ang; }
-  }
-  return best;
-}
 // ---- the receptionist explains how to play ----
 function nearReception() {
   if (area !== "lobby") return false;
@@ -979,24 +972,12 @@ function askReceptionist() {
   $("helpClose").onclick = () => $("helpPanel").classList.add("hidden");
 }
 
-function nearestGuest() {
-  const aimed = aimedGuest(); if (aimed || state === "seated") return aimed;
-  let best = null, bestD = Infinity;
-  for (const p of roofPeople) {
-    const dx = p.h.root.position.x - player.x, dz = p.h.root.position.z - player.z, d = Math.hypot(dx, dz);
-    const facing = Math.cos(Math.atan2(-dx, -dz) - player.yaw);
-    if (d < 2.4 && facing > 0.55 && d < bestD) { best = p; bestD = d; }
-  }
-  return best;
-}
-
 function interact() {
   if (state === "lobby" && !hovered && nearReception()) return askReceptionist();
   if (state === "lobby" && hovered === "A") return callLift("A");
   if (state === "lobby" && hovered === "B") return callLift("B");
   if (state === "roam" && hovered?.startsWith("down")) return callRoofLift(+hovered.slice(4));
   if (state === "roam" || state === "seated") {
-    const g = nearestGuest(); if (g) return openRoofPanel(g);
     if (held && !held.pending && nearMachine() && state === "roam") return recycle();
     if (held && !held.pending) return held.drank ? putDown() : drink();
     if (held) return;
@@ -1021,7 +1002,6 @@ function resetButton(id) { buttons[id].mesh.material.color.set("#e5e7eb"); butto
 function board() {
   state = "boarding"; boardT = 0;
   closeDoors("A");
-  document.exitPointerLock?.();
   focus = npc; focusChar = npcChar;
   glanceUntil = performance.now() + 3500;   // they look up at you, then back at the phone
   hint("");
@@ -1079,7 +1059,7 @@ function openOntoRoof(withLiftPerson) {
   roofPrepared = null;
   ding(); roof.lifts[roofCar].doors.target = 1;
   showTitle("Networking Event");
-  setTimeout(() => actTip("Walk up to someone and press E to talk"), 3200);
+  setTimeout(() => actTip("Walk up to someone, face them and just start talking"), 3200);
   state = "roofArrive"; openT = 0;
 }
 
@@ -1181,6 +1161,17 @@ function showPanel(c, vibe, onStart, closable) {
   UI.panel.classList.remove("hidden");
 }
 
+/** Elevator pitch: once the doors close and you're beside them, the conversation starts by itself (voice if set up). */
+async function startPitch() {
+  state = "riding"; lastUserAt = performance.now();
+  const channel = S.status?.voice_ready ? "voice" : "text";
+  window.VoiceProximity?.onPlayerNear?.(npcChar.id);
+  try {
+    await startConversation({ profile: npcChar.profile, personality: npcChar.personality, mode: "lift", channel,
+      voice_id: voiceFor(npcChar, (S.characters || []).indexOf(npcChar)), origin: "lift3d", npcId: npcChar.id, view: "3d", gender: npcChar.look?.body || npcChar.voice_hint?.gender, inWorld: true });
+    actTip(channel === "voice" ? "They glance up from their phone… You have until their floor." : "Voice isn't set up: press Enter to type what you'd say", 4500);
+  } catch (e) { showStartPanel(); UI.msg.textContent = e.message; }   // fallback: the old start panel
+}
 function showStartPanel() {
   state = "ready";
   showPanel(npcChar, "You recognise them. They glance up from their phone… then back down. You have until their floor — it's your move.", async (channel) => {
@@ -1200,22 +1191,129 @@ function peopleHere(c) {
   }).filter(Boolean);
 }
 
-function openRoofPanel(guest, introBy = null) {
-  state = "roofReady";
-  focus = guest.h; focusChar = guest.c; invite = null;
-  document.exitPointerLock?.();
-  const vibe = introBy ? `${introBy.first} has just introduced you, and ${firstName(guest.c)} turns to you. It's your move.`
-    : "They stop mid-conversation and turn to you. Nobody will tell you how long they have — read the room.";
-  showPanel(guest.c, vibe, async (channel) => {
-    state = "talking"; lastUserAt = performance.now();
-    crowd?.silence();
-    const profile = { ...guest.c.profile, said_tonight: guest.c.ambient_lines || [], people_here: peopleHere(guest.c) };
-    if (introBy) profile.introduced_by = { name: introBy.name, relation: introBy.relation };
-    try {
-      await startConversation({ profile, personality: guest.c.personality, mode: "event", channel,
-        voice_id: voiceFor(guest.c, (S.characters || []).indexOf(guest.c)), origin: "lift3d", npcId: guest.c.id, view: "3d", gender: guest.c.look?.body || guest.c.voice_hint?.gender });
-    } catch (e) { state = "roofReady"; throw e; }
-  }, true);
+// ---------------- walk-up talking (no E, no chat box) ----------------
+// Stand within ~1.5 m of someone and face them: they turn to you and the conversation starts (voice when set up).
+// Walk ~3 m away to end it; turn to someone else nearby for 2 s to switch to them. Each chat is saved like before.
+let approach = null, chatStarting = false, awayT = 0, switchT = 0, pendingSwitch = null, typing = false, lastVol = -1;
+
+/** The guest you'd be talking to right now: close by and the one you're facing most directly. */
+function talkCandidate(exclude = null) {
+  const fwd = camera.getWorldDirection(new THREE.Vector3()); fwd.y = 0; fwd.normalize();
+  const reach = seat ? TALK.reachSeated : TALK.reach;
+  let best = null, bestS = Infinity;
+  for (const p of roofPeople) {
+    if (p === exclude || p.away || p.cool || p.h.leaving || p.walkOff) continue;
+    const dx = p.h.root.position.x - player.x, dz = p.h.root.position.z - player.z, d = Math.hypot(dx, dz);
+    if (d > reach || d < 0.01) continue;
+    const facing = (fwd.x * dx + fwd.z * dz) / d;
+    if (facing < TALK.face) continue;
+    const score = d * (2 - facing);
+    if (score < bestS) { best = p; bestS = score; }
+  }
+  return best;
+}
+/** How directly you're facing someone (1 = straight at them). */
+function facingOf(h) {
+  const fwd = camera.getWorldDirection(new THREE.Vector3()); fwd.y = 0; fwd.normalize();
+  const dx = h.root.position.x - player.x, dz = h.root.position.z - player.z, d = Math.hypot(dx, dz) || 1;
+  return (fwd.x * dx + fwd.z * dz) / d;
+}
+
+/** Each frame while roaming: start a chat once you've stood facing someone for a moment. */
+function updateApproach(dt) {
+  for (const p of roofPeople) if (p.cool && Math.hypot(p.h.root.position.x - player.x, p.h.root.position.z - player.z) > TALK.end + 0.5) p.cool = false;
+  if (phone.open || held?.pending || drinkAnim || (typeof S !== "undefined" && S.session && !S.ended) || !$("helpPanel")?.classList.contains("hidden")) { approach = null; return; }
+  const c = talkCandidate();
+  if (!c) { approach = null; return; }
+  if (approach?.p !== c) approach = { p: c, t: 0 };
+  approach.t += dt;
+  c.h.state.lookAt = new THREE.Vector3(player.x, player.eye, player.z); c.h.state.phoneOut = false;   // they notice you
+  if (approach.t >= TALK.dwell) { approach = null; beginChat(c); }
+}
+
+async function beginChat(guest, introBy = null) {
+  state = "talking"; focus = guest.h; focusChar = guest.c; invite = null; lastUserAt = performance.now();
+  awayT = 0; switchT = 0; lastVol = -1; chatStarting = true;
+  crowd?.silence();
+  window.VoiceProximity?.onPlayerNear?.(guest.c.id);
+  const channel = S.status?.voice_ready ? "voice" : "text";
+  const profile = { ...guest.c.profile, said_tonight: guest.c.ambient_lines || [], people_here: peopleHere(guest.c) };
+  if (introBy) profile.introduced_by = { name: introBy.name, relation: introBy.relation };
+  try {
+    await startConversation({ profile, personality: guest.c.personality, mode: "event", channel,
+      voice_id: voiceFor(guest.c, (S.characters || []).indexOf(guest.c)), origin: "lift3d", npcId: guest.c.id, view: "3d", gender: guest.c.look?.body || guest.c.voice_hint?.gender, inWorld: true });
+    if (channel === "text") actTip("Voice isn't set up: press Enter to type what you'd say", 4000);
+  } catch (e) {
+    actTip(e.message, 6000); guest.cool = true;
+    if (state === "talking") { focus = null; focusChar = null; state = seat ? "seated" : "roam"; }
+  } finally { chatStarting = false; }
+}
+
+/** Each frame during a chat: end it when you walk away, switch when you turn to someone else. */
+function updateChatDistance(dt) {
+  if (chatStarting || !inChat() || !focus || invite?.stage === "walk" || intro) return;
+  const d = Math.hypot(focus.root.position.x - player.x, focus.root.position.z - player.z);
+  // their voice fades with distance, like the crowd's
+  const vol = Math.round(volumeAt(Math.max(0, d - 0.8)) * 20) / 20;
+  if (vol !== lastVol) { lastVol = vol; try { S.conv?.setVolume?.({ volume: vol }); } catch {} }
+  if (focus.leaving) return;
+  awayT = d > TALK.end ? awayT + dt : 0;
+  if (awayT > TALK.endAfter) return endChat("walked_away");
+  const other = talkCandidate(roofPeople.find((p) => p.h === focus));
+  switchT = other && facingOf(other.h) > 0.8 && facingOf(focus) < 0.35 ? switchT + dt : 0;
+  if (switchT > TALK.switchAfter) { pendingSwitch = other; endChat("turned_to_someone_else"); }
+}
+function endChat(reason) {
+  awayT = 0; switchT = 0;
+  const p = roofPeople.find((x) => x.h === focus); if (p) p.cool = true;
+  if (S.session && !S.ended) finish(reason, { quiet: true });
+}
+
+/** Called by app.js once a 3D chat is saved. */
+function onChatEnded(sessionId, reason, error) {
+  lastPitchId = sessionId || lastPitchId;
+  window.VoiceProximity?.onPlayerLeave?.(focusChar?.id || npcChar?.id);
+  closeTyping();
+  if (area !== "roof" || state !== "talking") return;   // the lift ending and introductions handle themselves
+  const p = roofPeople.find((x) => x.h === focus), name = focusChar ? firstName(focusChar) : "them";
+  if (p) {
+    p.cool = true; focus.state.speaking = false; focus.state.phoneOut = false;
+    if (focus.leaving) { focus.leaving = false; p.walkOff = performance.now(); }   // they carry on to the bar, then wander back later
+    else if (Math.hypot(focus.root.position.x - p.home.x, focus.root.position.z - p.home.z) > 0.3) p.returning = true;
+  }
+  if (invite?.sp) invite.sp.seats.forEach((st) => { if (st !== seat) st.taken = false; });
+  focus = null; focusChar = null; invite = null; intro = null;
+  state = seat ? "seated" : "roam"; UI.floor.classList.add("hidden");
+  showToast(error ? `Couldn't save your chat with ${name}: ${error}` : `Your chat with ${name} is saved.`);
+  if (pendingSwitch) { const g = pendingSwitch; pendingSwitch = null; g.cool = false; beginChat(g); }
+}
+
+// ---- text fallback (only when voice isn't set up): Enter opens a small type line; what you type shows as your subtitle ----
+function openTyping() {
+  if (typing || !inChat() || S.channel !== "text") return;
+  typing = true; keys.clear(); document.exitPointerLock?.();
+  UI.type.classList.remove("hidden"); UI.typeIn.value = ""; UI.typeIn.focus();
+}
+function closeTyping() { if (!typing) return; typing = false; UI.type?.classList.add("hidden"); UI.typeIn?.blur(); }
+function sendTyped() {
+  const text = UI.typeIn.value.trim(); closeTyping();
+  if (!text || !inChat()) return;
+  $("textInput").value = text; $("textForm").requestSubmit();
+}
+
+// ---- subtitles: small lines under the view, only for your conversation; each fades after a while ----
+function subtitle(role, text) {
+  if (!UI.subs) return;
+  const c = area === "roof" ? focusChar : npcChar;
+  const clean = String(text).replace(/\[([a-z][a-z ]{0,20})\]/gi, "($1)").trim();
+  if (!clean) return;
+  const el = document.createElement("div");
+  el.className = "sub3d " + (role === "user" ? "me" : "them");
+  el.innerHTML = `<b>${role === "user" ? "You" : esc(c ? firstName(c) : "Them")}:</b> ${esc(clean)}`;
+  UI.subs.appendChild(el);
+  while (UI.subs.children.length > 2) UI.subs.firstChild.remove();
+  const ms = Math.min(10000, 2600 + clean.split(/\s+/).length * 380);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 700); }, ms);
 }
 
 // ---------------- introductions: "could you introduce me to Jermaine?" ----------------
@@ -1259,7 +1357,7 @@ function updateIntro(dt) {
     if (intro.t > 4.4) {
       const by = { name: A.c.profile.full_name, first: firstName(A.c), relation: intro.rel };
       A.returning = true; intro = null;
-      openRoofPanel(B, by);
+      beginChat(B, by);
     }
   }
 }
@@ -1312,9 +1410,9 @@ function tick() {
   requestAnimationFrame(tick);
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); window.Sfx?.ambience(null); return; }
-  window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", S.screen === "live" ? 0.12 : 0.3);   // ElevenLabs SFX if generated, else silent
+  window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", inChat() ? 0.12 : 0.3);   // ElevenLabs SFX if generated, else silent
   // café music: normal in the lobby, very soft at the rooftop party, softer still while you're talking to someone
-  music.setVolume(!musicOn ? 0 : area === "lobby" ? (S.screen === "live" ? 0.35 : 1) : (S.screen === "live" || state === "roofReady" ? 0.07 : 0.16), 1.5);
+  music.setVolume(!musicOn ? 0 : area === "lobby" ? (inChat() ? 0.35 : 1) : (inChat() || state === "roofReady" ? 0.07 : 0.16), 1.5);
   movePlayer(dt);
   updateDecor(t); updateFog(dt); updateDrink(dt); updateCups(dt);
   const now = performance.now();
@@ -1345,7 +1443,7 @@ function tick() {
     }
   } else if (state === "boarding") {
     boardT += dt;
-    if (boardT > 1.6) showStartPanel();
+    if (boardT > 1.6) startPitch();
   } else if (state === "ridingB") {
     rideT += dt;
     if (rideT > 0.6) warmStep();
@@ -1362,7 +1460,7 @@ function tick() {
     }
   } else if (state === "lobbyArrive") {
     if (player.z > LOBBY.minZ + 0.7 && doors.B.target === 1) { closeDoors("B"); state = "lobby"; }
-  } else if (state === "riding" && S.screen === "live" && !S.ended) {
+  } else if (state === "riding" && inChat()) {
     const el = (Date.now() - S.startedAt) / 1000;
     const f = Math.min(targetFloor, 1 + Math.floor((el / RIDE_S) * (targetFloor - 1)));
     if (f !== curFloor) { curFloor = f; setDisplay("in", f, "▲"); UI.floor.textContent = `▲ ${f}`; }
@@ -1426,8 +1524,7 @@ function tick() {
       const hit = state === "roam" ? aimAt(roof.lifts.map((l) => l.hit), 2.4) : null;
       hovered = hit ? "down" + roof.lifts.findIndex((l) => l.hit === hit) : null;
       roof.lifts.forEach((l, i) => { if (state !== "roofCalling" || i !== roofCar) l.button.material.emissive.set(hovered === "down" + i ? "#3730a3" : "#000000"); });
-      const g = hovered ? null : nearestGuest();
-      const busy = !!(hovered || g);
+      const busy = !!hovered;
       const glass = !busy && held && !held.pending && !drinkAnim;
       const thing = heldName();
       const tray = !busy && !held && nearWaitress();
@@ -1436,13 +1533,13 @@ function tick() {
       const carvery = !busy && !held && !stool && !tray && nearFood();
       const machine = !busy && state === "roam" && nearMachine();
       if (machineMsgUntil && performance.now() > machineMsgUntil) setMachineScreen(null);
-      hint(hovered ? "E  ·  Back to the lobby" : g ? `E  ·  Talk to ${firstName(g.c)}` : machine && glass ? `E  ·  Recycle the ${thing}` : glass ? (held.drank ? `E  ·  Put the ${thing} down` : thing === "plate" ? "E  ·  Eat" : "E  ·  Drink")
+      hint(hovered ? "E  ·  Back to the lobby" : machine && glass ? `E  ·  Recycle the ${thing}` : glass ? (held.drank ? `E  ·  Put the ${thing} down` : thing === "plate" ? "E  ·  Eat" : "E  ·  Drink")
         : tray ? "E  ·  Take a drink from the tray" : bar ? "E  ·  Get a drink" : stool ? (stool.kind === "stool" ? "E  ·  Sit at the bar" : "E  ·  Sit down") : carvery ? `E  ·  Get some ${carvery.kind}`
-        : machine ? "♻  Bottle return machine" : state === "seated" ? "E  ·  Stand up" : tips("Walk up to someone to talk · swipe or drag to look"));
-    } else if (state === "talking" && S.screen === "live" && !S.ended) {
-      const el = Math.floor((Date.now() - S.startedAt) / 1000);
-      UI.floor.textContent = `⏱ ${String(Math.floor(el / 60)).padStart(2, "0")}:${String(el % 60).padStart(2, "0")}`;
-      UI.floor.classList.remove("hidden");
+        : machine ? "♻  Bottle return machine" : state === "seated" ? "E  ·  Stand up" : tips("Walk up to someone and just talk · swipe or drag to look"));
+      updateApproach(dt);
+    } else if (state === "talking" && inChat()) {
+      hint("");
+      updateChatDistance(dt);
       if (invite?.stage === "pending" && now - invite.at > 1400 && !S.aiSpeaking && !window.speechSynthesis?.speaking) startInviteWalk();
       if (invite?.stage === "walk") updateInviteWalk(dt);
       if (intro?.stage === "pending" && now - intro.at > 1400 && !S.aiSpeaking && !window.speechSynthesis?.speaking) startIntroWalk();
@@ -1453,6 +1550,10 @@ function tick() {
     for (const p of roofPeople) {
       if (p.returning && goTo(p.h, p.home.x, p.home.z, dt, 1.0)) {   // back to where they were after an introduction
         p.returning = false; p.away = false; p.h.root.position.y = p.home.y || 0; p.h.root.rotation.y = p.home.yaw; p.h.state.sitting = !!p.home.sitting;
+      }
+      if (p.walkOff && p.h !== focus) {
+        goTo(p.h, RX - 8.6, -4.6, dt, 1.2);
+        if (performance.now() - p.walkOff > 15000) { p.walkOff = 0; p.returning = true; }
       }
       if (p.group === "solo" && p.h !== focus && !p.away) {   // on their own at the bar: checks their phone now and then, looks up when you come close
         const near = Math.hypot(player.x - p.h.root.position.x, player.z - p.h.root.position.z) < 3.2;
@@ -1470,7 +1571,7 @@ function tick() {
   if (convo) {
     const f = area === "lobby" ? npc : focus;
     const eye = new THREE.Vector3(player.x, player.eye, player.z);
-    const talking = S.screen === "live" && S.view === "3d" && !S.ended;
+    const talking = inChat();
     const speaking = talking && (S.aiSpeaking || now < textSpeakUntil);
     const listening = talking && (S.userSpeaking || now - lastUserAt < 2500);
     f.state.speaking = speaking;
@@ -1512,7 +1613,7 @@ function tick() {
   const seated = player.eye < EYE - 0.1;
   camera.position.y = player.eye + (seated ? 0 : Math.sin(player.bob) * 0.035) + (state === "riding" ? Math.sin(t * 7) * 0.002 : 0);
   camera.position.x = player.x; camera.position.z = player.z;
-  const faceTarget = convo ? (area === "lobby" ? npc : focus) : null;
+  const faceTarget = convo && area === "lobby" ? npc : null;
   if (faceTarget && !(faceTarget.leaving)) {
     faceTarget.head.getWorldPosition(camLook); camLook.y += 0.05;
     const yaw = Math.atan2(-(camLook.x - player.x), -(camLook.z - player.z));
@@ -1533,7 +1634,7 @@ function turnToFace(yaw, dt) {
 function arrive() {
   state = "arriving"; arriveT = 0; outcome = null; npc.said = false; npc.routeI = 0;
   setDisplay("in", targetFloor, "");
-  hint("");
+  hint(""); UI.floor.classList.add("hidden");
   lastPitchId = S.session?.session_id || null;
   // the conversation ends here; the report is saved and the 3D view goes full screen for the ending
   if (!S.ended) finish("lift_arrived", { quiet: true });
@@ -1555,6 +1656,8 @@ function resize() {
 
 /** Full reset to the lobby entrance (Restart button, or after the elevator pitch). */
 function reset() {
+  if (inChat() && S.inWorld) finish("restart", { quiet: true });
+  approach = null; pendingSwitch = null; closeTyping();
   setArea("lobby");
   state = "lobby"; Object.assign(player, { x: 0, z: 5.5, yaw: 0, pitch: -0.02, eye: EYE });
   doors.A.open = doors.A.target = 0; doors.B.open = doors.B.target = 0;
@@ -1595,6 +1698,7 @@ function onKey(e, down) {
   if (down) keys.add(e.code); else keys.delete(e.code);
   if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
   if (down && e.code === "KeyE") interact();
+  if (down && e.code === "Enter") openTyping();
   // double-tap W to run; let go of W and you're back to walking
   if (e.code === "KeyW" || e.code === "ArrowUp") {
     if (down && !e.repeat) { const now = performance.now(); running = now - lastWDown < 320; lastWDown = now; }
@@ -1680,7 +1784,7 @@ function togglePhone(force) {
   }
   $("phone").classList.toggle("open", want);
   $("phone").setAttribute("aria-hidden", String(!want));
-  if (S.screen === "live" && S.session && !S.ended) logEvent(want ? "user_checked_phone" : "user_put_phone_away", "user");
+  if (inChat()) logEvent(want ? "user_checked_phone" : "user_put_phone_away", "user");
 }
 
 // ---------------- public API ----------------
@@ -1691,7 +1795,7 @@ window.Lift3D = {
       Object.assign(UI, {
         view: $("lift3dView"), hint: $("l3Hint"), panel: $("l3Panel"), who: $("l3Name"), whoTitle: $("l3Title"), avatar: $("l3Avatar"),
         start: $("l3Start"), msg: $("l3Msg"), note: $("l3Note"), floor: $("l3Floor"), vibe: $("l3Vibe"), close: $("l3Close"), fade: $("fade3d"),
-        title: $("title3d"), say: $("say3d"), choice: $("l3Choice"), toast: $("toast3d"), hud: document.querySelector("#lift3d .hud"), act: $("act3d"),
+        title: $("title3d"), say: $("say3d"), choice: $("l3Choice"), toast: $("toast3d"), hud: document.querySelector("#lift3d .hud"), act: $("act3d"), subs: $("subs3d"), type: $("type3d"), typeIn: $("type3dIn"),
         channelBtns: [...document.querySelectorAll("#l3Channel button")],
       });
       build();
@@ -1725,6 +1829,10 @@ window.Lift3D = {
       document.addEventListener("keydown", (e) => onKey(e, true));
       document.addEventListener("keyup", (e) => onKey(e, false));
       $("l3Back").onclick = () => reset();
+      UI.typeIn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); sendTyped(); }
+        else if (e.key === "Escape") { e.preventDefault(); closeTyping(); }
+      });
       const paintMusic = () => { $("l3Music").textContent = musicOn ? "♪ Music: on" : "♪ Music: off"; };
       paintMusic();
       $("l3Music").onclick = () => { musicOn = !musicOn; paintMusic(); try { localStorage.setItem("rapport.music", musicOn ? "on" : "off"); } catch {} if (musicOn) music.start(); };
@@ -1754,9 +1862,10 @@ window.Lift3D = {
   },
   resume() { if (renderer) mount(UI.view); },
   mountInLive() { if (renderer) { mount($("stage3d")); UI.floor.textContent = area === "roof" ? "⏱ 00:00" : `▲ ${curFloor}`; } },
-  leave() { keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); togglePhone(false); crowd?.silence(); },
+  leave() { if (inChat() && S.inWorld) finish("left_the_party", { quiet: true }); closeTyping(); keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); togglePhone(false); crowd?.silence(); },
   togglePhone,
   onCaption(role, text) {
+    subtitle(role, text);
     if (role === "user") lastUserAt = performance.now();
     else if (S.channel === "text" && !document.getElementById("readAloud")?.checked) textSpeakUntil = performance.now() + Math.min(9000, 700 + text.split(/\s+/).length * 330);
   },
@@ -1765,6 +1874,7 @@ window.Lift3D = {
   onInviteAccepted(place) { if (area === "roof" && state === "talking" && !invite && roof.spots[place]) invite = { place, at: performance.now(), stage: "pending" }; },
   onIntroAccepted(to) { if (area === "roof" && !intro && state === "talking") intro = { to, at: performance.now(), stage: "pending" }; },
   onLeave() { if (area === "roof" && focus) focus.leaving = true; },
+  onChatEnded,
   // test helpers (used for automated checks; harmless in normal use)
   _look: (dx, dy) => applyLook(dx, dy),
   _phone: () => ({ open: phone.open, faces: Object.keys(phone.faces).length }),

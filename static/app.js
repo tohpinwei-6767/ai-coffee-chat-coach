@@ -191,7 +191,7 @@ function voiceFor(character, index) {
 }
 
 // ---------------- starting a session (used by custom practice AND the world) ----------------
-async function startConversation({ profile, personality, mode, channel, voice_id = null, origin = "setup", npcId = null, view = "2d", gender = "female" }) {
+async function startConversation({ profile, personality, mode, channel, voice_id = null, origin = "setup", npcId = null, view = "2d", gender = "female", inWorld = false }) {
   if (channel === "voice") {
     try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); }
     catch { throw new Error("Microphone permission was blocked. Allow the mic in your browser's address bar and try again."); }
@@ -201,18 +201,19 @@ async function startConversation({ profile, personality, mode, channel, voice_id
     session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
     ended: false, lastCoffee: null, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
     aiSpeaking: false, userSpeaking: false, muted: false,
+    inWorld,   // 3D walk-up chat: stay in the 3D world (subtitles only), no conversation screen
   });
   enterLive(profile);
   if (channel === "voice") {
     try { await startVoice(res); }
-    catch (e) { S.ended = true; clearInterval(S.timerId); stopMicRecording(false); show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
+    catch (e) { S.ended = true; clearInterval(S.timerId); stopMicRecording(false); if (S.inWorld) throw e; show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
   } else startText(res);
 }
 
 function enterLive(profile) {
-  show("live");
+  if (!S.inWorld) show("live");
   $("live").classList.toggle("live-3d", S.view === "3d");
-  if (S.view === "3d") window.Lift3D?.mountInLive();
+  if (S.view === "3d" && !S.inWorld) window.Lift3D?.mountInLive();
   $("whoName").textContent = profile.full_name;
   $("whoName").dataset.first = profile.preferred_name || profile.full_name.split(/\s+/)[0];
   $("whoTitle").textContent = [profile.current_title, profile.current_company].filter(Boolean).join(" · ");
@@ -359,7 +360,7 @@ function startText(res) {
   if (res.first_message) { addCaption("ai", res.first_message); speakReply(res.first_message); }
   setOrb("listening");
   $("textInput").value = "";
-  $("textInput").focus();
+  if (!S.inWorld) $("textInput").focus();   // in the 3D world, Enter opens a small type line instead
   $("textForm").onsubmit = async (e) => {
     e.preventDefault();
     const text = $("textInput").value.trim();
@@ -471,12 +472,13 @@ async function finish(reason, { quiet = false } = {}) {
   try {
     const summary = await api(`/api/session/${S.session.session_id}/end`, { reason });
     if (S.origin === "world" && S.npcId) window.World?.recordMeeting(S.npcId, summary.final_state?.interest);
-    if (quiet) {  // 3D lift ending: saved; the report is opened later from the game or the Reports page
+    if (quiet || S.inWorld) {  // 3D: saved; the report is opened later from the game or the Reports page
       if (summary.final_state?.interest != null) S.interest = summary.final_state.interest;
+      if (S.inWorld) { window.Lift3D?.onChatEnded?.(S.session.session_id, reason); return; }
       show("lift3d"); window.Lift3D?.resume(); return;
     }
     await openReport(S.session.session_id, { backTo: S.origin });
-  } catch (e) { setStatus("Couldn't save: " + e.message); }
+  } catch (e) { setStatus("Couldn't save: " + e.message); if (S.inWorld) window.Lift3D?.onChatEnded?.(S.session.session_id, reason, e.message); }
 }
 
 /** Shows the report screen and asks the Assessment Engine for the report. */
