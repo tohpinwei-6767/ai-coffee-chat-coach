@@ -177,8 +177,9 @@ def character_voices(voices: list[dict], characters: list[dict] | None = None) -
     out, seen, same_gender = [], set(), {}
     for c in characters:
         hint, prof = c.get("voice_hint"), c.get("profile") or {}
-        if not voices or not hint:
+        if not voices or not hint and not isinstance(hint, dict):   # same as app.js `!character?.voice_hint` ({} counts as set)
             continue
+        hint = hint if isinstance(hint, dict) else {}
         g = (hint.get("gender") or "").lower()
         same_gender[g] = same_gender.get(g, -1) + 1   # nth character of this gender: spreads them over the voices
         pool = [v for v in voices if (v.get("gender") or "").lower() == g] or voices

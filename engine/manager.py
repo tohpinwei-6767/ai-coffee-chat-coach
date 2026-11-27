@@ -178,8 +178,9 @@ def on_interruption(state: dict, personality: str, mode: str, t_ms: int | None, 
 
 
 # (seconds left for "time is up", seconds left for "nearly out of time"). The 3D lift ride is 40 s of a 42 s session
-# (lift3d.js RIDE_S), so its cues come late: the student's 30 s pitch shouldn't get "I have to go" after one line.
-CUE_AT = {"lift": (6, 15), "elevator": (10, 25), "default": (10, 90)}
+# (lift3d.js RIDE_S, arrive() ends the chat at 40 s): "soon" at 24 s, so a 30 s pitch isn't cut off after one line, and
+# "up" at 30 s, 10 s before the doors open, so the goodbye is actually heard.
+CUE_AT = {"lift": (12, 18), "elevator": (10, 25), "default": (10, 90)}
 
 
 def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> tuple[str | None, bool, bool, str | None]:

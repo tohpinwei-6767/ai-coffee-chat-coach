@@ -80,13 +80,15 @@ TAG_RE = re.compile(r"\[(?:" + "|".join(EXPRESSIVE_TAGS) + r")\]\s*", re.I)
 
 # Group chats: each speaker's words come wrapped in their first name, "<Sarah>Hi.</Sarah>" (ElevenLabs multi-voice;
 # static/lift3d.js splitSpeakers() uses the same pattern for per-speaker subtitles).
-SPEAKER_RE = re.compile(r"<([A-Za-z][\w ]{0,30})>([\s\S]*?)</\1>")
+SPEAKER_RE = re.compile(r"<([A-Z][\w ]{0,30})>([\s\S]*?)</\1>")
 STRAY_SPEAKER_RE = re.compile(r"</?[A-Z][\w ]{0,30}>")   # a line cut off mid-reply ("<Sarah>Hi there, I") has no closing tag
 
 
 def strip_tags(text: str) -> str:
     """The words without audio tags or group-chat speaker tags (used for word counts, quotes and the Assessment Engine)."""
-    text = STRAY_SPEAKER_RE.sub(" ", SPEAKER_RE.sub(lambda m: " " + m.group(2) + " ", text or ""))
+    text = text or ""
+    if re.match(r"\s*<[A-Z][\w ]{0,30}>", text) or SPEAKER_RE.search(text):   # only group lines (same rule as app.js isGroupLine)
+        text = STRAY_SPEAKER_RE.sub(" ", SPEAKER_RE.sub(lambda m: " " + m.group(2) + " ", text))
     return re.sub(r"\s{2,}", " ", TAG_RE.sub("", text)).strip()
 
 

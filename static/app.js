@@ -22,7 +22,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // ElevenLabs expressive audio tags (must match character.EXPRESSIVE_TAGS): performed by the voice, shown as labels in captions.
 const TAG_RE = /\[(laughs|sighs|whispers|slow|excited)\]\s*/gi;
 // 3D group chats: "<Sarah>Hi.</Sarah><Priya>Hello.</Priya>" (character.SPEAKER_RE, lift3d.js splitSpeakers) -> "Sarah: Hi. Priya: Hello."
-const speakerText = (s) => String(s ?? "").replace(/<([A-Za-z][\w ]{0,30})>([\s\S]*?)<\/\1>/g, " $1: $2 ").replace(/<\/?[A-Z][\w ]{0,30}>/g, " ").replace(/\s{2,}/g, " ").trim();
+// Only lines that ARE group lines (start with a speaker tag, or contain a closed pair) are touched, so "<Enter>" or "I <3" stay.
+const SPEAKER_PAIR = /<([A-Z][\w ]{0,30})>([\s\S]*?)<\/\1>/g;
+const isGroupLine = (s) => /^\s*<[A-Z][\w ]{0,30}>/.test(s) || new RegExp(SPEAKER_PAIR.source).test(s);
+const speakerText = (s) => { s = String(s ?? ""); return !isGroupLine(s) ? s
+  : s.replace(SPEAKER_PAIR, " $1: $2 ").replace(/<\/?[A-Z][\w ]{0,30}>/g, " ").replace(/\s{2,}/g, " ").trim(); };
 const stripTags = (s) => speakerText(s).replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
 const tagHtml = (s) => esc(speakerText(s)).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
 const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -421,7 +425,7 @@ function startText(res) {
 }
 
 // ---------------- read replies aloud in text mode (free, built-in browser voices) ----------------
-const READ = { utter: null, text: "", chars: 0 };
+const READ = { utter: null, text: "", chars: 0, group: false };
 function browserVoice(gender) {
   const vs = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
   const female = ["Samantha", "Karen", "Serena", "Moira", "Tessa", "Victoria", "Female"];
@@ -434,7 +438,7 @@ function speakReply(text) {
   const clean = stripTags(text.replace(/^\[offline demo\]\s*/i, ""));
   const u = new SpeechSynthesisUtterance(clean);
   u.voice = browserVoice(S.npcGender); u.rate = 1.03;
-  READ.utter = u; READ.text = clean; READ.chars = 0;
+  READ.utter = u; READ.text = clean; READ.chars = 0; READ.group = isGroupLine(text);
   u.onstart = () => { S.aiSpeaking = true; setOrb("speaking"); };
   u.onboundary = (e) => { READ.chars = e.charIndex; };
   u.onend = u.onerror = () => { if (READ.utter === u) { S.aiSpeaking = false; READ.utter = null; READ.endedAt = Date.now(); if (!S.ended) setOrb("listening"); } };
@@ -445,7 +449,8 @@ function interruptSpeech() {
   const said = READ.text.slice(0, READ.chars).replace(/\s+\S*$/, "") + "…";
   READ.utter = null; speechSynthesis.cancel(); S.aiSpeaking = false;
   reportInterruption(); flashInterrupt();
-  api(`/api/session/${S.session.session_id}/correct`, { text: said }).catch(() => {});
+  // group line: READ.text has lost the speaker tags, so don't overwrite the saved line (the report needs who said what)
+  if (!READ.group) api(`/api/session/${S.session.session_id}/correct`, { text: said }).catch(() => {});
   const last = [...$("captions").querySelectorAll(".line.ai")].pop();
   if (last) { last.querySelector(".txt").textContent = said; last.classList.add("cut"); }
   return true;
@@ -466,7 +471,7 @@ async function tick() {
   }
   if (S.channel !== "voice" || S.ended || !S.conv) return;
   // same seconds as engine/manager.py CUE_AT: the 40 s lift ride cues late so the pitch isn't cut off after one line
-  const [upAt, soonAt] = S.mode === "lift" ? [6, 15] : S.mode === "elevator" ? [10, 25] : [10, 90];
+  const [upAt, soonAt] = S.mode === "lift" ? [12, 18] : S.mode === "elevator" ? [10, 25] : [10, 90];
   const key = remaining <= upAt ? "up" : remaining <= soonAt ? "soon" : null;   // "up" early so the goodbye fits
   if (key && !S.closingSent[key]) {
     S.closingSent[key] = true;
