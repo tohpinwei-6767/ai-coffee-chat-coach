@@ -36,15 +36,21 @@ window.Report = (() => {
     /* the review: transcript + panel */
     .report .review { display: grid; grid-template-columns: minmax(0, 1fr) 480px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper); min-height: 640px; align-items: start; }
     .report .script { padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; }
-    .report .script .line { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; transition: opacity .2s; }
-    .report .script .line.ai .who { width: 56px; flex-shrink: 0; font-size: 12px; color: var(--mute); padding-top: 8px; }
-    .report .script .line.ai .txt { background: #ece5d6; color: var(--ink); border-radius: 10px; padding: 8px 12px; max-width: 560px; }
-    .report .script .line.user { justify-content: flex-end; }
-    .report .script .line.user .txt { background: var(--ink); color: var(--paper); border-radius: 10px; padding: 8px 12px; max-width: 520px; outline: 0 solid transparent; outline-offset: 3px; transition: outline .2s; }
-    .report .script .line.user .tag { width: 82px; flex-shrink: 0; font-size: 12px; font-weight: 700; padding-top: 8px; }
-    .report .script .line.user .tag small { display: block; font-weight: 400; color: var(--mute); }
-    .report .script.stepping .line { opacity: .38; } .report .script.stepping .line.focus { opacity: 1; }
-    .report .script .line.focus .txt { outline-width: 3px; }
+    /* chat bubbles the way WhatsApp and Telegram draw them: theirs on the left in white, yours on the right in green,
+     * a small tail at the bottom corner, no name next to each one (names only inside group chats, like WhatsApp groups) */
+    .report .script .line { display: flex; flex-direction: column; align-items: flex-start; font-size: 15px; line-height: 1.45; transition: opacity .2s; max-width: 78%; }
+    .report .script .line + .line.ai, .report .script .line + .line.user { margin-top: 2px; }
+    .report .script .line.ai + .line.user, .report .script .line.user + .line.ai { margin-top: 10px; }
+    .report .script .line .txt { position: relative; padding: 8px 12px; border-radius: 16px; }
+    .report .script .line .who { display: none; }
+    .report .script.group .line.ai .who { display: block; font-size: 13px; font-weight: 700; color: var(--green); margin: 0 0 2px; }
+    .report .script .line.ai .txt { background: #fffdf8; color: var(--ink); border: 1px solid var(--rule); border-bottom-left-radius: 4px; }
+    .report .script .line.user { align-self: flex-end; align-items: flex-end; }
+    .report .script .line.user .txt { background: #d9efd3; color: var(--ink); border-bottom-right-radius: 4px; }
+    .report .script .line.user .tag { font-size: 13px; font-weight: 700; margin: 4px 4px 0 0; }
+    .report .script .line.user .tag small { display: none; }
+    .report .script.stepping .line { opacity: .3; } .report .script.stepping .line.focus { opacity: 1; }
+    .report .script .line.focus .txt { box-shadow: 0 6px 18px rgba(27, 24, 19, .14); }
     .report .panel { background: var(--panel-bg); color: var(--panel-ink); display: flex; flex-direction: column; position: sticky; top: 80px; align-self: start; min-height: 640px; max-height: calc(100vh - 96px); overflow: auto; border-radius: 0 13px 13px 0; }
     .report .panel .ptitle { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; border-bottom: 1px solid var(--panel-rule); font-size: 18px; }
     .report .panel .ptitle .star { color: var(--green); } .report .panel .ptitle .back { position: absolute; left: 16px; color: var(--panel-mute); font-size: 13px; font-weight: 500; background: none; border: 0; cursor: pointer; }
@@ -111,7 +117,7 @@ window.Report = (() => {
     .report .better { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; padding: 12px 0; border-top: 1px solid var(--rule); } .report .better:first-child { border-top: 0; padding-top: 0; }
     .report .b-orig, .report .b-sugg { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; } .report .b-sugg { border-color: var(--green); background: #f1f6f3; } .report .b-arrow { color: var(--green); align-self: center; } .report .b-why { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--mute); }
     .report .recs { padding-left: 22px; margin: 0; } .report .recs li { padding: 6px 0; } .report .recs li::marker { color: var(--green); font-weight: 600; }
-    .report .flash { animation: rflash 1.2s ease; } @keyframes rflash { 0% { background: #fff3c4; } 100% { background: transparent; } }
+    .report .flash .txt { animation: rflash 1.2s ease; } @keyframes rflash { 0% { box-shadow: 0 0 0 4px #f1e2a8; } 100% { box-shadow: 0 0 0 0 transparent; } }
     @media (max-width: 900px) { .report .review { grid-template-columns: 1fr; } .report .big3, .report .ledger, .report .grid2 { grid-template-columns: 1fr; } }
   `;
   function ensureCss() {
@@ -139,6 +145,8 @@ window.Report = (() => {
   // ---------- the transcript ----------
   function scriptHtml(r, firstC) {
     const labelOf = Object.fromEntries((r.turns || []).map((t) => [t.turn, t]));
+    const speakers = new Set((r.transcript || []).filter((l) => l.role !== "user").flatMap((l) => segments(l.text, firstC).map(([who]) => who)));
+    scriptHtml.group = speakers.size > 1;
     return (r.transcript || []).map((l) => {
       if (l.role === "user") {
         const t = labelOf[l.turn], L = t ? LABEL[t.label] : null;
@@ -225,7 +233,7 @@ window.Report = (() => {
       const t = cur.turns[i];
       panel.innerHTML = stepHtml(cur.r, cur.firstC, i);
       const el = script.querySelector(`.line.user[data-turn="${t.turn}"]`);
-      if (el) { el.classList.add("focus"); el.querySelector(".txt").style.outlineColor = LABEL[t.label].c; el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      if (el) { el.classList.add("focus"); el.scrollIntoView({ behavior: "smooth", block: "center" }); }
       $("stepBack").onclick = () => setStep(false);
       $("stepPrev").onclick = () => setStep(true, i - 1);
       $("stepNext").onclick = () => setStep(true, i + 1);
@@ -234,7 +242,6 @@ window.Report = (() => {
       if (retry) retry.onclick = () => { $("retryNote").textContent = "Retry comes with the voice build."; };
     } else {
       panel.innerHTML = summaryHtml(cur.r, cur.firstC);
-      script.querySelectorAll(".line.user .txt").forEach((x) => (x.style.outlineColor = ""));
       const first = cur.turns.findIndex((t) => t.label !== "good" && t.label !== "great" && t.label !== "brilliant");
       $("stepStart").onclick = () => setStep(true, first >= 0 ? first : 0);
     }
@@ -337,7 +344,7 @@ window.Report = (() => {
         <button class="ghost" id="reportBack">${backLabel}</button>
       </div>
       <div class="review">
-        <div class="script" id="reviewScript">${scriptHtml(r, firstC)}</div>
+        <div class="script${(scriptHtml.html = scriptHtml(r, firstC), scriptHtml.group ? " group" : "")}" id="reviewScript">${scriptHtml.html}</div>
         <aside class="panel" id="reviewPanel"></aside>
       </div>
       ${sec("Receipts", receiptsHtml(r), true)}
