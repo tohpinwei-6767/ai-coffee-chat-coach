@@ -99,6 +99,17 @@ const MOODS = {
   annoyed: { BrowDownLeft: 0.7, BrowDownRight: 0.7, MouthFrownLeft: 0.45, MouthFrownRight: 0.45, MouthPressLeft: 0.3, MouthPressRight: 0.3 },
   surprised: { BrowInnerUp: 0.8, BrowOuterUpLeft: 0.7, BrowOuterUpRight: 0.7, EyeWideLeft: 0.7, EyeWideRight: 0.7, JawOpen: 0.25 },
 };
+// The five emotions the voice side can call for with a tag like [happy] in a reply. Built from the avatars' standard
+// 52 facial blendshapes (ARKit naming): a held expression that overrides the interest-based mood for a few seconds.
+export const EMOTIONS = {
+  happy: { MouthSmileLeft: 0.85, MouthSmileRight: 0.85, CheekSquintLeft: 0.45, CheekSquintRight: 0.45, EyeSquintLeft: 0.2, EyeSquintRight: 0.2, BrowInnerUp: 0.12 },
+  shocked: { BrowInnerUp: 1, BrowOuterUpLeft: 0.9, BrowOuterUpRight: 0.9, EyeWideLeft: 1, EyeWideRight: 1, JawOpen: 0.45, MouthStretchLeft: 0.2, MouthStretchRight: 0.2 },
+  angry: { BrowDownLeft: 1, BrowDownRight: 1, EyeSquintLeft: 0.55, EyeSquintRight: 0.55, NoseSneerLeft: 0.7, NoseSneerRight: 0.7,
+    MouthPressLeft: 0.55, MouthPressRight: 0.55, MouthFrownLeft: 0.6, MouthFrownRight: 0.6, MouthLowerDownLeft: 0.15, MouthLowerDownRight: 0.15, JawForward: 0.15 },
+  neutral: {},
+  awkward: { MouthSmileLeft: 0.38, MouthPressLeft: 0.3, MouthPressRight: 0.35, BrowInnerUp: 0.5, EyeLookDownLeft: 0.3, EyeLookDownRight: 0.3, MouthRollLower: 0.2 },
+};
+const FACE_KEYS = [...new Set([...Object.values(MOODS), ...Object.values(EMOTIONS)].flatMap((o) => Object.keys(o)).filter((k) => !/^(EyeBlink|JawOpen)/.test(k)))];
 
 export function makeAvatar(id) {
   const cfg = AVATARS[id] || {};
@@ -108,10 +119,15 @@ export function makeAvatar(id) {
     walking: false, walkSpeed: 1.3, speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false,
     carve: false, sweep: false, whisk: false, mood: "neutral", surpriseUntil: 0, lookAt: null,
   };
-  let mixer = null, actions = {}, current = null, headBone = null, neck = null, faces = [], ready = false, arm = null, trayMesh = null;
+  let mixer = null, actions = {}, current = null, headBone = null, neck = null, faces = [], ready = false, arm = null, trayMesh = null, rarm = null, sip = null;
   let blinkAt = 2 + Math.random() * 3, headYaw = 0, headPitch = 0;
   let resolveReady; const readyP = new Promise((r) => (resolveReady = r));
-  const api = { root, state: st, head, update, walkToward, turnToward, isAvatar: true, ready: readyP };
+  const api = { root, state: st, head, update, walkToward, turnToward, isAvatar: true, ready: readyP,
+    /** Show one of EMOTIONS on the face for `ms` (then back to their mood). "neutral" clears it. */
+    setEmotion(name, ms = 7000) { if (!EMOTIONS[name]) return; st.emotion = name === "neutral" ? null : name; st.emotionUntil = performance.now() + ms; },
+    /** Pick a cup up from the table, sip, put it back (seated coffee chat). cup: an Object3D in the scene. */
+    sip(cup) { if (!rarm || sip || !cup) return false; sip = { cup, t: 0, home: cup.position.clone(), homeRot: cup.rotation.clone() }; return true; },
+  };
 
   loadAvatar(id).then(({ model: tpl, clips }) => {
     const model = cloneSkinned(tpl);
@@ -134,6 +150,8 @@ export function makeAvatar(id) {
     const bone = (n) => { let b = null; model.traverse((o) => { if (!b && o.isBone && o.name === n) b = o; }); return b; };
     const up = bone("Bip01_L_UpperArm"), fore = bone("Bip01_L_Forearm"), hand = bone("Bip01_L_Hand");
     if (up && fore && hand) arm = { up, fore, hand };
+    const rup = bone("Bip01_R_UpperArm"), rfore = bone("Bip01_R_Forearm"), rhand = bone("Bip01_R_Hand");
+    if (rup && rfore && rhand) rarm = { up: rup, fore: rfore, hand: rhand };
     root.add(model);
     mixer = new THREE.AnimationMixer(model);
     for (const [k, clip] of Object.entries(clips)) actions[k] = mixer.clipAction(clip);
@@ -160,6 +178,43 @@ export function makeAvatar(id) {
     const want = new THREE.Quaternion().setFromUnitVectors(axis, dir).multiply(cur);
     const parentQ = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
     b.quaternion.copy(parentQ.multiply(want)); b.updateWorldMatrix(false, true);
+  }
+  /** Two-bone reach: put the right hand at a world point (elbow bends down and out). */
+  function reachRight(target) {
+    const { up, fore, hand } = rarm;
+    up.updateWorldMatrix(true, true);
+    const S0 = up.getWorldPosition(new THREE.Vector3()), E0 = fore.getWorldPosition(new THREE.Vector3()), H0 = hand.getWorldPosition(new THREE.Vector3());
+    const L1 = S0.distanceTo(E0), L2 = E0.distanceTo(H0);
+    const toT = target.clone().sub(S0); let d = toT.length(); const u = toT.normalize();
+    d = Math.min(d, (L1 + L2) * 0.995);
+    const a = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+    const y = root.rotation.y, right = new THREE.Vector3(-Math.cos(y), 0, Math.sin(y));
+    const pole = new THREE.Vector3(0, -1, 0).addScaledVector(right, 0.6);
+    const n = pole.sub(u.clone().multiplyScalar(pole.dot(u))).normalize();
+    const upDir = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(n, Math.sin(a)).normalize();
+    aim(up, fore, upDir);
+    const E = fore.getWorldPosition(new THREE.Vector3());
+    aim(fore, hand, target.clone().sub(E).normalize());
+  }
+  function updateSip(dt) {
+    sip.t += dt;
+    const t = sip.t, cup = sip.cup, par = cup.parent;
+    const cupW = par.localToWorld(sip.home.clone()).add(new THREE.Vector3(0, 0.05, 0));
+    const mouth = (headBone || head).getWorldPosition(new THREE.Vector3());
+    const y = root.rotation.y, fwd = new THREE.Vector3(Math.sin(y), 0, Math.cos(y));
+    const wristAtMouth = mouth.clone().addScaledVector(fwd, 0.26).add(new THREE.Vector3(0, -0.2, 0));   // the wrist sits in front of and below the chin
+    const ease = (k) => k * k * (3 - 2 * k), lerpV = (a, b, k) => a.clone().lerp(b, ease(clamp(k, 0, 1)));
+    let target, holding = false, tilt = 0;
+    if (t < 0.8) target = lerpV(rarm.hand.getWorldPosition(new THREE.Vector3()), cupW, t / 0.8);          // reach for the cup
+    else if (t < 1.7) { target = lerpV(cupW, wristAtMouth, (t - 0.8) / 0.9); holding = true; }            // lift it
+    else if (t < 2.9) { target = wristAtMouth; holding = true; tilt = 0.45 * Math.sin(Math.min(1, (t - 1.7) / 0.5) * Math.PI / 2); }   // sip
+    else if (t < 3.8) { target = lerpV(wristAtMouth, cupW, (t - 2.9) / 0.9); holding = true; }            // put it down
+    else { cup.position.copy(sip.home); cup.rotation.copy(sip.homeRot); sip = null; return; }
+    reachRight(target);
+    if (holding) {
+      const hp = rarm.hand.getWorldPosition(new THREE.Vector3()).addScaledVector(fwd, 0.07).add(new THREE.Vector3(0, -0.02, 0));   // in the palm, not the wrist
+      cup.position.copy(par.worldToLocal(hp)); cup.rotation.set(sip.homeRot.x, sip.homeRot.y, sip.homeRot.z + tilt);
+    }
   }
   /** A waiter's carry: upper arm down by the side, forearm forward, a round tray of drinks level on the hand. */
   function holdTray() {
@@ -223,11 +278,13 @@ export function makeAvatar(id) {
     }
 
     if (st.tray && arm) holdTray(); else if (trayMesh) trayMesh.visible = false;
+    if (sip) updateSip(dt);
 
     // face: mood, blinking, surprise, and the mouth moving while they talk
-    const mood = MOODS[performance.now() < st.surpriseUntil ? "surprised" : st.mood] || MOODS.neutral;
-    for (const name of ["MouthSmileLeft", "MouthSmileRight", "CheekSquintLeft", "CheekSquintRight", "BrowInnerUp", "BrowDownLeft", "BrowDownRight",
-      "BrowOuterUpLeft", "BrowOuterUpRight", "MouthFrownLeft", "MouthFrownRight", "MouthPressLeft", "MouthPressRight", "EyeWideLeft", "EyeWideRight"]) setMorph(name, mood[name] || 0);
+    const nowMs = performance.now();
+    if (st.emotion && nowMs > st.emotionUntil) st.emotion = null;
+    const mood = st.emotion ? EMOTIONS[st.emotion] : MOODS[nowMs < st.surpriseUntil ? "surprised" : st.mood] || MOODS.neutral;
+    for (const name of FACE_KEYS) setMorph(name, mood[name] || 0);
     blinkAt -= dt;
     const blink = blinkAt < 0 ? 1 : (mood.EyeBlinkLeft || 0);
     if (blinkAt < -0.14) blinkAt = 2.5 + Math.random() * 3.5;
