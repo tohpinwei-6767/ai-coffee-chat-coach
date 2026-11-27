@@ -235,21 +235,13 @@
           <header class="mp-head"><button class="mp-back" data-back>Back</button><div><span class="mp-k">Personalised practice</span><h2>Who are you meeting?</h2></div></header>
           <div class="mp-body">
             <div class="mp-step"><span class="mp-n">1</span><div class="mp-c">
-              <label class="mp-l">Their LinkedIn URL<input id="pUrl" autocomplete="off" placeholder="https://www.linkedin.com/in/their-name" /></label>
-              <div class="pdf-steps">
-                <b>Then save their profile as a PDF</b>
-                <ol>
-                  <li>Open their LinkedIn profile on a computer. <button class="linkish" id="pOpenUrl" type="button">Open it in a new tab</button></li>
-                  <li>Click <b>More</b>, the button under their name and headline.</li>
-                  <li>Choose <b>Save to PDF</b>. LinkedIn downloads the file.</li>
-                  <li>Drop that PDF in the box below.</li>
-                </ol>
-              </div>
-              <label class="drop" id="pDrop"><input type="file" id="pFile" accept=".pdf,.docx,.txt" hidden /><span id="pDropText">Drop their LinkedIn PDF here, or click to choose it</span></label>
-              <div class="mp-row"><button class="linkish" id="pSample" type="button">Use the sample profile</button><button class="linkish" id="pPasteToggle" type="button">Paste their profile text instead</button></div>
-              <div id="pPasteWrap" class="hidden"><textarea id="pPaste" rows="5" placeholder="Paste the text from their LinkedIn profile"></textarea><button class="ghost" id="pPasteGo" type="button">Read this text</button></div>
+              <label class="mp-l">Paste their LinkedIn profile link
+                <span class="url-row"><input id="pUrl" autocomplete="off" placeholder="https://www.linkedin.com/in/their-name" /><button class="gold-btn" id="pFill" type="button">Fill in</button></span>
+              </label>
               <p class="mp-msg" id="pMsg"></p>
-              <p class="mp-fine">We never log in to LinkedIn or read the page. The link only helps the news search find the right person.</p>
+              <div id="pSources" class="src-list"></div>
+              <div class="mp-row"><button class="linkish" id="pSample" type="button">Use the sample profile</button></div>
+              <p class="mp-fine">We never log in to LinkedIn or open the page. We search the public web for them and only keep facts with a source.</p>
             </div></div>
             <div class="mp-step" id="pReview"><span class="mp-n">2</span><div class="mp-c">
               <h3>Check the details <span id="pSampleBadge" class="sample-badge hidden">Sample profile</span></h3>

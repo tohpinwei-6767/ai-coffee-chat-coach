@@ -666,3 +666,12 @@ body.menu-open #lift3d .plate3d, body.menu-open #lift3d .subs3d, body.menu-open 
 .coffee-end { position: absolute; right: 16px; top: 16px; z-index: 5; background: #c8a96a; color: #17130b; border: 0; border-radius: 6px; padding: 9px 16px; font: 600 13px Inter, sans-serif; cursor: pointer; }
 .coffee-end:hover { background: #dcc28c; }
 body.in-game:has(.coffee-end:not(.hidden)) #lift3d .l3-back { display: none; }
+
+/* personalised practice: URL-only fill */
+.url-row { display: flex; gap: 8px; margin-top: 6px; }
+.url-row input { flex: 1; margin-top: 0 !important; }
+.gold-btn { background: #c8a96a; color: #17130b; border: 0; border-radius: 6px; padding: 0 18px; font: 600 14px Inter, sans-serif; cursor: pointer; white-space: nowrap; }
+.gold-btn:hover { background: #dcc28c; } .gold-btn:disabled { opacity: .5; cursor: wait; }
+.src-list { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; color: #6f7480; margin-top: 4px; }
+.src-list a { color: #9a9fa9; }
+.spin { display: inline-block; width: 11px; height: 11px; border: 2px solid rgba(200,169,106,.3); border-top-color: #c8a96a; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 6px; }

@@ -2,11 +2,11 @@
  *
  * The menu sits over a slow drone shot of the rooftop party (drawn by lift3d.js). From here:
  *  - Free play: the tower with the concierge (elevator pitch or rooftop party)
- *  - Personalised practice: LinkedIn URL + their "Save to PDF" file -> profile -> recent news with sources ->
+ *  - Personalised practice: LinkedIn URL -> public web search fills the profile (every fact with a source) ->
  *    elevator pitch (45 s, in the lift) or coffee chat (up to 10 min, seated at a table on the roof)
  *  - Reports, How to play, Settings (volumes, look and microphone sensitivity, subtitles, microphone test)
  *
- * Nothing is scraped from LinkedIn: the URL only opens the profile for the user and helps the news search.
+ * Nothing is scraped from LinkedIn: we never log in or open the page; the link identifies who to search for.
  * Uses globals from app.js: $, api, esc, S, go, show, openReport.
  */
 (() => {
@@ -54,16 +54,16 @@
   // ---------------- personalised practice ----------------
   const lines = (s) => (s || "").split("\n").map((x) => x.trim()).filter(Boolean);
   const split3 = (l) => l.split("|").map((x) => x.trim());
-  function fill(p, { sample = false, text = "" } = {}) {
+  function fill(p, { sample = false, text = "", gender = "" } = {}) {
     $("pName").value = p.full_name || ""; $("pTitle").value = p.current_title || ""; $("pCompany").value = p.current_company || "";
     $("pRoles").value = (p.previous_roles || []).map((r) => [r.title, r.company, r.dates].join(" | ")).join("\n");
     $("pEdu").value = (p.education || []).map((e) => [e.degree, e.institution, e.years].join(" | ")).join("\n");
     $("pHigh").value = (p.highlights || []).join("\n");
     M.sample = sample; $("pSampleBadge").classList.toggle("hidden", !sample);
     // LinkedIn lists pronouns when people add them; otherwise the user picks (we don't guess gender from a name)
-    const pro = /\b(she\s*\/\s*her)\b/i.test(text) ? "female" : /\b(he\s*\/\s*him)\b/i.test(text) ? "male" : null;
-    setGender(pro || (sample ? "female" : M.gender));
-    $("pGenderNote").textContent = pro ? "From the pronouns on their profile. Sets their 3D look and voice." : "Pick one. It sets their 3D look and voice.";
+    const pro = gender || (/\b(she\s*\/\s*her)\b/i.test(text) ? "female" : /\b(he\s*\/\s*him)\b/i.test(text) ? "male" : null);
+    setGender(pro || (sample ? "female" : null));
+    $("pGenderNote").textContent = pro && !sample ? "Found on a public page about them. It sets their 3D look and voice." : pro ? "Sets their 3D look and voice." : "Not found publicly. Pick one: it sets their 3D look and voice.";
     M.ctx = []; renderCtx();
     $("pReview").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -87,29 +87,24 @@
     };
   }
 
-  async function readFile(file) {
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { $("pMsg").textContent = "That file is larger than 5 MB."; return; }
-    $("pMsg").textContent = `Reading ${file.name}…`; $("pDropText").textContent = file.name;
+  /** Paste a LinkedIn link -> the server searches the public web -> every field that has a source is filled in. */
+  let lastFilled = "";
+  async function fillFromUrl() {
+    const url = $("pUrl").value.trim();
+    if (!/^https?:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\//i.test(url)) { $("pMsg").textContent = "Paste their LinkedIn profile link. It starts with https://www.linkedin.com/in/"; return; }
+    if (M.busy) return;
+    M.busy = true; lastFilled = url; $("pFill").disabled = true; $("pSources").innerHTML = "";
+    $("pMsg").innerHTML = `<span class="spin"></span> Looking them up on the public web…`;
     try {
-      const b64 = await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result).split(",")[1] || ""); r.onerror = () => reject(new Error("Couldn't read the file."));
-        r.readAsDataURL(file);
-      });
-      const res = await api("/api/profile/upload", { filename: file.name, data: b64 });
-      fill(res.profile, { text: res.text });
-      $("pMsg").textContent = S.status.mock_mode
-        ? "Read in offline mode: only a rough guess. Add a Claude key for proper reading. Please check the details below."
-        : "Done. Please check the details below.";
-      if (!S.status.mock_mode) findNews();
+      const r = await api("/api/profile/from-url", { url });
+      fill(r.profile || {}, { gender: r.gender });
+      M.ctx = (r.recent || []).map((x) => ({ ...x, on: true })); renderCtx();
+      $("pSources").innerHTML = (r.sources || []).length
+        ? `<span>Filled in from ${r.sources.length} public page${r.sources.length > 1 ? "s" : ""}:</span> ` + r.sources.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || new URL(x.url).hostname)}</a>`).join("")
+        : "";
+      $("pMsg").textContent = r.note || "Done. Check the details below; anything blank wasn't found.";
     } catch (e) { $("pMsg").textContent = e.message; }
-  }
-  async function readPasted() {
-    const text = $("pPaste").value.trim(); if (!text) return;
-    $("pMsg").textContent = "Reading…";
-    try { fill(await api("/api/profile/extract", { text }), { text }); $("pMsg").textContent = "Done. Please check the details below."; if (!S.status.mock_mode) findNews(); }
-    catch (e) { $("pMsg").textContent = e.message; }
+    finally { M.busy = false; $("pFill").disabled = false; }
   }
   async function useSample() {
     fill(await api("/api/sample-profile"), { sample: true });
@@ -221,19 +216,10 @@
       e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
     });
     // personalised
-    $("pOpenUrl").onclick = () => {
-      const u = $("pUrl").value.trim();
-      if (!/^https?:\/\/([a-z]+\.)?linkedin\.com\//i.test(u)) { $("pMsg").textContent = "Paste their LinkedIn profile link first (it starts with https://www.linkedin.com/in/)."; return; }
-      window.open(u, "_blank", "noopener");
-    };
-    $("pFile").onchange = (e) => { readFile(e.target.files[0]); e.target.value = ""; };
-    const drop = $("pDrop");
-    ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-    ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-    drop.addEventListener("drop", (e) => readFile(e.dataTransfer.files[0]));
+    $("pFill").onclick = fillFromUrl;
+    $("pUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fillFromUrl(); } });
+    $("pUrl").addEventListener("paste", () => setTimeout(() => { if ($("pUrl").value.trim() !== lastFilled) fillFromUrl(); }, 50));   // paste = go
     $("pSample").onclick = useSample;
-    $("pPasteToggle").onclick = () => $("pPasteWrap").classList.toggle("hidden");
-    $("pPasteGo").onclick = readPasted;
     $("pFind").onclick = findNews;
     $("pGender").querySelectorAll("button").forEach((b) => (b.onclick = () => setGender(b.dataset.v)));
     document.querySelectorAll("#panelPersonal .mode-card").forEach((b) => (b.onclick = () => startPersonal(b.dataset.mode)));

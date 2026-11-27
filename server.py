@@ -67,6 +67,11 @@ def route(method: str, path: str, body: dict) -> dict:
         return json.loads((config.DATA_DIR / "news.json").read_text())
     if method == "GET" and path == "/api/characters":
         return json.loads((config.DATA_DIR / "characters.json").read_text())
+    if method == "POST" and path == "/api/profile/from-url":   # personalised practice: the whole profile from a LinkedIn link (public web search)
+        try:
+            return context_search.profile_from_url(body.get("url", ""))
+        except llm.LLMError as e:
+            raise ApiError(502, str(e)) from e
     if method == "POST" and path == "/api/profile/context":   # personalised practice: recent public talking points, each with a source
         try:
             return context_search.find(body.get("name", ""), body.get("title", ""), body.get("company", ""), body.get("url", ""))

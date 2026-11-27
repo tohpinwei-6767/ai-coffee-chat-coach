@@ -20,7 +20,7 @@ const api = async (path, body) => {
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // ElevenLabs expressive audio tags (must match character.EXPRESSIVE_TAGS): performed by the voice, shown as labels in captions.
-const TAG_RE = /\[(laughs|sighs|whispers|slow|excited)\]\s*/gi;
+const TAG_RE = /\[(laughs|sighs|whispers|slow|excited|happy|shocked|angry|neutral|awkward)\]\s*/gi;   // + the 3D face emotion tags
 const stripTags = (s) => String(s ?? "").replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
 const tagHtml = (s) => esc(s).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
 const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();

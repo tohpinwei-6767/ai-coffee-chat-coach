@@ -52,7 +52,9 @@ let doors = {}, displays = {}, buttons = {}, lobbyGroup, floorGroup, floorSign;
 let npc = null, npcChar = null, receptionist = null, walkers = [];
 let greeter = null, guide = null, loadDone = false, lastRole = null, hudKey = "";
 // start menu + personalised practice: personal = { char, mode: "lift" | "coffee", startedAt }
-let personal = null, returnToMenu = false, menuT = 0;
+let personal = null, returnToMenu = false, menuT = 0, nextSipAt = 0;
+// emotion tags the voice side puts in replies, e.g. "[happy] That's great!" (shown on the speaker's face, hidden from subtitles)
+const EMO_RE = /\[(happy|shocked|angry|neutral|awkward)\]\s*/gi;
 const COFFEE_MAX_S = 10 * 60;   // personalised coffee chat: up to 10 minutes (End early any time)
 const SET = () => window.Settings || { music: 0.7, voice: 1, look: 1, subs: true };   // the concierge who meets you at the door and walks you to a lift
 const GREETER_HOME = { x: 0.6, z: 4.1 };
@@ -1416,12 +1418,23 @@ function memberNamed(name) {
   if (!name) return null; const n = name.toLowerCase();
   return chatGroup.find((p) => firstName(p.c).toLowerCase() === n || p.c.id === n || p.c.profile.full_name.toLowerCase() === n) || null;
 }
+/** Face for a line: the last emotion tag in it goes on the speaker (a group member by name, else whoever you're talking to). */
+function applyEmotion(text, who = null) {
+  const tags = [...String(text).matchAll(EMO_RE)];
+  if (!tags.length) return;
+  const emo = tags[tags.length - 1][1].toLowerCase();
+  const h = (who && (memberNamed(who)?.h || roofPeople.find((p) => firstName(p.c).toLowerCase() === String(who).toLowerCase())?.h))
+    || (area === "roof" ? focus : npc);
+  h?.setEmotion?.(emo, 8000);
+}
 function subtitle(role, text, who = null, holdMs = 0) {
+  const groupLine = role !== "user" && who == null && chatGroup.length > 1 && /<[A-Za-z][\w ]{0,30}>/.test(text);
+  if (role !== "user" && !groupLine) { applyEmotion(text, who); text = String(text).replace(EMO_RE, ""); }   // group lines: per speaker, below
   if (!UI.subs || SET().subs === false) return;
   if (role !== "user" && who == null && chatGroup.length > 1 && /<[A-Za-z][\w ]{0,30}>/.test(text)) {
     for (const seg of splitSpeakers(text)) {
       const m = memberNamed(seg.who) || chatGroup[0];
-      groupSpeaker = m; subtitle(role, seg.text, firstName(m.c), holdMs);
+      groupSpeaker = m; applyEmotion(seg.text, firstName(m.c)); subtitle(role, seg.text, firstName(m.c), holdMs);
     }
     return;
   }
@@ -1660,6 +1673,7 @@ async function runLoading() {
   $("load3dStatus").textContent = "Everyone has arrived";
   btn.textContent = "Continue";
   btn.onclick = () => { $("load3d").classList.add("done"); setTimeout(() => $("load3d").classList.add("hidden"), 450); showMenu(); };
+  setTimeout(() => { if (!$("load3d").classList.contains("hidden")) btn.click(); }, 900);   // straight on to the menu
 }
 
 // ---------------- start menu: a slow drone shot over the rooftop party behind the menu ----------------
@@ -1710,6 +1724,7 @@ function startPersonal(char, mode) {
       Object.assign(player, { x: q.player.x, z: q.player.z, yaw: q.player.yaw, pitch: -0.08, eye: q.player.eye });
       if (guest) {
         UI.coffeeEnd.classList.remove("hidden");
+        nextSipAt = performance.now() + 14000;
         beginChat(guest, null, "coffee").then(() => { if (personal) personal.startedAt = Date.now(); });
       }
     }, 2200);
@@ -1761,7 +1776,8 @@ function tick() {
   if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); window.Sfx?.ambience(null); return; }
   window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", inChat() ? 0.12 : 0.3);   // ElevenLabs SFX if generated, else silent
   // café music: normal in the lobby, very soft at the rooftop party, softer still while you're talking to someone
-  music.setVolume(!musicOn ? 0 : SET().music * (state === "menu" ? 0.5 : area === "lobby" ? (inChat() ? 0.35 : 1) : (inChat() || state === "roofReady" ? 0.07 : 0.16)), 1.5);
+  music.setTrack?.(state === "menu" ? "menu" : area === "lobby" ? "lobby" : "synth");
+  music.setVolume(!musicOn ? 0 : SET().music * (state === "menu" ? 0.9 : area === "lobby" ? (inChat() ? 0.35 : 1) : (inChat() || state === "roofReady" ? 0.07 : 0.16)), 1.5);
   movePlayer(dt);
   updateDecor(t); updateFog(dt); updateDrink(dt); updateCups(dt);
   const now = performance.now();
@@ -1896,7 +1912,12 @@ function tick() {
       updateApproach(dt);
     } else if (state === "talking" && inChat()) {
       hint("");
-      if (personal?.mode === "coffee") updateCoffeeTimer();
+      if (personal?.mode === "coffee") {
+        updateCoffeeTimer();
+        if (focus && roof.coffeeCups && now > nextSipAt && !S.aiSpeaking && !S.userSpeaking && performance.now() - lastUserAt > 2500) {
+          focus.sip?.(roof.coffeeCups.npc); nextSipAt = now + 25000 + Math.random() * 20000;
+        }
+      }
       updateChatDistance(dt);
       if (invite?.stage === "pending" && now - invite.at > 1400 && !S.aiSpeaking && !window.speechSynthesis?.speaking) startInviteWalk();
       if (invite?.stage === "walk") updateInviteWalk(dt);
@@ -2250,6 +2271,12 @@ window.Lift3D = {
   },
   resume() { if (renderer) mount(UI.view); },
   showMenu, startFreePlay, startPersonal, endCoffee,
+  /** Voice side / tests: put an emotion (happy, shocked, angry, neutral, awkward) on someone's face. who = id or first name. */
+  setEmotion(who, emotion, ms = 8000) {
+    const w = String(who || "").toLowerCase();
+    const h = roofPeople.find((p) => p.c.id === w || firstName(p.c).toLowerCase() === w)?.h || (npcChar && (npcChar.id === w || firstName(npcChar).toLowerCase() === w) ? npc : null) || focus || npc;
+    h?.setEmotion?.(String(emotion).toLowerCase(), ms);
+  },
   get loaded() { return loadDone; },
   mountInLive() { if (renderer) { mount($("stage3d")); UI.floor.textContent = area === "roof" ? "⏱ 00:00" : `▲ ${curFloor}`; } },
   leave() { document.body.classList.remove("in-game"); if (inChat() && S.inWorld && !returnToMenu) finish("left_the_party", { quiet: true }); closeTyping(); keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); togglePhone(false); crowd?.silence(); },
@@ -2277,6 +2304,7 @@ window.Lift3D = {
   _litter: () => ({ cups: putCups.map((c) => ({ done: c.done, floor: c.floor, y: +c.cup.position.y.toFixed(3), ty: c.ty })), n: litter.length, cleaner: cleaner?.mode, items: litter.map((l) => ({ floor: l.floor, taken: !!l.taken })) }),
   _people: () => roofPeople.map((p) => ({ id: p.c.id, x: +p.h.root.position.x.toFixed(2), z: +p.h.root.position.z.toFixed(2), group: p.group, knows: (p.c.connections || []).map((k) => k.id) })),
   _held: () => held && { ...held },
+  _sip: () => focus?.sip?.(roof.coffeeCups?.npc),
   _debug: () => ({ state, area, running, hovered, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,
     roof: roofPeople.map((p) => p.c.id), focus: focusChar?.id, sitting: focus?.state.sitting,
     phone: npc?.state.phoneOut, speaking: npc?.state.speaking, lookAt: !!npc?.state.lookAt, holdDoor: npc?.state.holdDoor }),
