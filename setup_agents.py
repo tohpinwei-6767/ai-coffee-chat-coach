@@ -29,8 +29,18 @@ bad = [w for w in wanted if w not in config.PERSONALITY_KEYS]
 if bad:
     sys.exit(f"Unknown personality: {', '.join(bad)}. Choose from: {', '.join(config.PERSONALITY_KEYS)}")
 
+def _voices():
+    """The account's voices (one read-only GET), for the group-chat multi-voice list (voice.character_voices)."""
+    try:
+        return voice.list_voices()
+    except voice.VoiceError as e:
+        print(f"  (couldn't list voices, so group-chat voices are left as they are: {e})")
+        return None
+
+
 if "--dry-run" in sys.argv:
-    # Read-only: one GET per agent, nothing is changed.
+    # Read-only: one GET per agent plus one for the voice list, nothing is changed.
+    voices = _voices()
     for p in wanted:
         agent_id = config.ELEVENLABS_AGENT_IDS.get(p)
         if not agent_id:
@@ -40,7 +50,7 @@ if "--dry-run" in sys.argv:
             cur = voice.get_agent(agent_id)
         except voice.VoiceError as e:
             print(f"\n{p}: couldn't read {agent_id}: {e}"); continue
-        changes = voice.config_changes(cur.get("conversation_config") or {}, voice.managed_config(p))
+        changes = voice.config_changes(cur.get("conversation_config") or {}, voice.managed_config(p, voices))
         ov = ((cur.get("platform_settings") or {}).get("overrides") or {})
         ov_changes = voice.config_changes(ov, voice.OVERRIDE_PERMISSIONS, "platform_settings.overrides")
         print(f"\n{p} ({agent_id}): {len(changes) + len(ov_changes)} change(s)")
@@ -51,13 +61,14 @@ if "--dry-run" in sys.argv:
 
 if "--update" in sys.argv or "--fix-overrides" in sys.argv:
     bad_agents = 0
+    voices = _voices()
     for p in wanted:
         agent_id = config.ELEVENLABS_AGENT_IDS.get(p)
         if not agent_id:
             print(f"  {p:9} no agent yet (run without --fix-overrides first)")
             continue
         try:
-            voice.update_agent(agent_id, p)
+            voice.update_agent(agent_id, p, voices)
             ok = voice.enable_overrides(agent_id)
         except voice.VoiceError as e:
             print(f"  {p:9} FAILED: {e}"); bad_agents += 1; continue
@@ -71,13 +82,14 @@ if "--update" in sys.argv or "--fix-overrides" in sys.argv:
               f" | first message: {ag.get('first_message')!r} (default {default!r})"
               f"\n            turn: {turn.get('turn_eagerness')}, {turn.get('turn_timeout')}s"
               f" | voice LLM: {ag['prompt'].get('llm')}, reasoning {ag['prompt'].get('reasoning_effort')!r}")
-        left = voice.config_changes(voice.get_agent(agent_id)["conversation_config"], voice.managed_config(p))
+        left = voice.config_changes(voice.get_agent(agent_id)["conversation_config"], voice.managed_config(p, voices))
         if left:
             print("            NOT applied: " + ", ".join(path for path, _, _ in left))
         bad_agents += bool(off) or not opening_ok or not llm_ok or bool(left)
     sys.exit(1 if bad_agents else 0)
 
 created, failed = [], []
+voices = _voices() if any(force or not config.ELEVENLABS_AGENT_IDS.get(p) for p in wanted) else None
 for p in wanted:
     key = f"ELEVENLABS_AGENT_ID_{p.upper()}"
     if config.ELEVENLABS_AGENT_IDS.get(p) and not force:
@@ -85,7 +97,7 @@ for p in wanted:
         continue
     prof = voice.TURN_PROFILES[p]
     try:
-        agent_id = voice.create_agent(personality=p)
+        agent_id = voice.create_agent(personality=p, voices=voices)
     except voice.VoiceError as e:
         print(f"  {p:9} FAILED: {e}")
         failed.append(p)
