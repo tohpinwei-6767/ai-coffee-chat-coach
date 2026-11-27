@@ -13,7 +13,7 @@ Everything here is blocked only on API keys. Do the "before keys" part at home; 
 ## With an LLM key (Claude or OpenAI)
 
 1. Open `.env`. For Claude: set `ANTHROPIC_API_KEY=` and keep `LLM_PROVIDER=anthropic`. For OpenAI: set `LLM_PROVIDER=openai`, `OPENAI_API_KEY=` and `OPENAI_MODEL=` (a current model id from the OpenAI docs).
-2. Restart the server. The top bar should say "Claude connected" (or OpenAI).
+2. Restart the server. The terminal line under "Rapport is running" should say Claude (or OpenAI), not offline.
 3. Run one text conversation (Custom practice, sample profile, text mode), end it, open the report. Check: the review has a score, every one of your turns has a label, the coach line reads like a person, no quotes were dropped (the rubric section says how many were dropped).
 4. Upload a real LinkedIn PDF on Custom practice. Check the prep card shows questions with source quotes, then run a conversation and confirm the report says which prep questions you used.
 
@@ -23,7 +23,7 @@ Each live voice minute costs about 950 credits on the free plan. Test once, brie
 
 1. In `.env` set `ELEVENLABS_API_KEY=`.
 2. Create the agents once: `.venv/bin/python setup_agents.py` (writes the agent ids into `.env`). If you change turn-taking later: `.venv/bin/python setup_agents.py --update`.
-3. Restart the server. The top bar should say "Voice ready".
+3. Restart the server. The terminal line under "Rapport is running" should say voice ready.
 4. Do one 40-second lift pitch with the mic. Check: the character speaks, you can interrupt, the report has "How you sounded" numbers, and the spoken coach card plays.
 5. Optional, uses credits: `.venv/bin/python tools/generate_sfx.py --dry-run`, then without `--dry-run`, for the lift chime and ambience.
 
