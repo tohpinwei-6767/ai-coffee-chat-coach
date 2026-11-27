@@ -21,8 +21,10 @@ const api = async (path, body) => {
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // ElevenLabs expressive audio tags (must match character.EXPRESSIVE_TAGS): performed by the voice, shown as labels in captions.
 const TAG_RE = /\[(laughs|sighs|whispers|slow|excited)\]\s*/gi;
-const stripTags = (s) => String(s ?? "").replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
-const tagHtml = (s) => esc(s).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
+// 3D group chats: "<Sarah>Hi.</Sarah><Priya>Hello.</Priya>" (character.SPEAKER_RE, lift3d.js splitSpeakers) -> "Sarah: Hi. Priya: Hello."
+const speakerText = (s) => String(s ?? "").replace(/<([A-Za-z][\w ]{0,30})>([\s\S]*?)<\/\1>/g, " $1: $2 ").replace(/<\/?[A-Z][\w ]{0,30}>/g, " ").replace(/\s{2,}/g, " ").trim();
+const stripTags = (s) => speakerText(s).replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
+const tagHtml = (s) => esc(speakerText(s)).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
 const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 const S = {
@@ -190,7 +192,11 @@ function voiceFor(character, index) {
   const g = (character.voice_hint.gender || "").toLowerCase();
   const pool = S.voices.filter((v) => (v.gender || "").toLowerCase() === g);
   const list = pool.length ? pool : S.voices;
-  return list[index % list.length].voice_id;
+  // nth character of this gender (not the overall index), so people in one group don't share a voice.
+  // Must match engine/voice.py character_voices() (group-chat multi-voice).
+  const same = (S.characters || []).filter((c) => c?.voice_hint && (c.voice_hint.gender || "").toLowerCase() === g);
+  const n = same.indexOf(character);
+  return list[(n >= 0 ? n : index) % list.length].voice_id;
 }
 
 // ---------------- starting a session (used by custom practice AND the world) ----------------
@@ -459,8 +465,9 @@ async function tick() {
     return;
   }
   if (S.channel !== "voice" || S.ended || !S.conv) return;
-  const soonAt = (S.mode === "elevator" || S.mode === "lift") ? 25 : 90;
-  const key = remaining <= 10 ? "up" : remaining <= soonAt ? "soon" : null;   // "up" 10 s early so the goodbye fits
+  // same seconds as engine/manager.py CUE_AT: the 40 s lift ride cues late so the pitch isn't cut off after one line
+  const [upAt, soonAt] = S.mode === "lift" ? [6, 15] : S.mode === "elevator" ? [10, 25] : [10, 90];
+  const key = remaining <= upAt ? "up" : remaining <= soonAt ? "soon" : null;   // "up" early so the goodbye fits
   if (key && !S.closingSent[key]) {
     S.closingSent[key] = true;
     try { const r = await api(`/api/session/${S.session.session_id}/time`, {}); if (r.stage_direction) { S.conv.sendContextualUpdate(r.stage_direction); updateDirector(null, r.stage_direction); } } catch {}
