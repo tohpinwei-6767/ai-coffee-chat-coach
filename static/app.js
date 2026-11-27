@@ -24,7 +24,8 @@ const TAG_RE = /\[(laughs|sighs|whispers|slow|excited)\]\s*/gi;
 // 3D group chats: "<Sarah>Hi.</Sarah><Priya>Hello.</Priya>" (character.SPEAKER_RE, lift3d.js splitSpeakers) -> "Sarah: Hi. Priya: Hello."
 // Only lines that ARE group lines (start with a speaker tag, or contain a closed pair) are touched, so "<Enter>" or "I <3" stay.
 const SPEAKER_PAIR = /<([A-Z][\w ]{0,30})>([\s\S]*?)<\/\1>/g;
-const isGroupLine = (s) => /^\s*<[A-Z][\w ]{0,30}>/.test(s) || new RegExp(SPEAKER_PAIR.source).test(s);
+const isGroupLine = (s) => /^\s*<[A-Z][\w ]{0,30}>/.test(s) || new RegExp(SPEAKER_PAIR.source).test(s)
+  || [...s.matchAll(/<\/?([A-Z][\w ]{0,30})>/g)].some((m) => (S.characters || []).some((c) => (c.profile?.preferred_name || c.profile?.full_name?.split(" ")[0]) === m[1]));   // cut mid-line: "Oh yes. <Priya>Well I"
 const speakerText = (s) => { s = String(s ?? ""); return !isGroupLine(s) ? s
   : s.replace(SPEAKER_PAIR, " $1: $2 ").replace(/<\/?[A-Z][\w ]{0,30}>/g, " ").replace(/\s{2,}/g, " ").trim(); };
 const stripTags = (s) => speakerText(s).replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
@@ -449,8 +450,8 @@ function interruptSpeech() {
   const said = READ.text.slice(0, READ.chars).replace(/\s+\S*$/, "") + "…";
   READ.utter = null; speechSynthesis.cancel(); S.aiSpeaking = false;
   reportInterruption(); flashInterrupt();
-  // group line: READ.text has lost the speaker tags, so don't overwrite the saved line (the report needs who said what)
-  if (!READ.group) api(`/api/session/${S.session.session_id}/correct`, { text: said }).catch(() => {});
+  // group line: READ.text has lost the speaker tags, so only mark the saved line as cut (the report needs who said what)
+  api(`/api/session/${S.session.session_id}/correct`, { text: said, keep_text: READ.group }).catch(() => {});
   const last = [...$("captions").querySelectorAll(".line.ai")].pop();
   if (last) { last.querySelector(".txt").textContent = said; last.classList.add("cut"); }
   return true;

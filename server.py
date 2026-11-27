@@ -175,7 +175,7 @@ def route(method: str, path: str, body: dict) -> dict:
                 s.speech_metrics = speech_metrics.analyse(audio, str(body.get("mime") or "audio/webm")[:40])
             return {"metrics": s.speech_metrics}
         if method == "POST" and action == "correct":
-            s.correct_last_ai_line(body.get("text", ""))
+            s.correct_last_ai_line(body.get("text", ""), keep_text=bool(body.get("keep_text")))
             s.add_event("ai_response_truncated", speaker="ai", text=body.get("text", ""))
             return {"ok": True}
         if method == "POST" and action == "time":

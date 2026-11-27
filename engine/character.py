@@ -84,10 +84,22 @@ SPEAKER_RE = re.compile(r"<([A-Z][\w ]{0,30})>([\s\S]*?)</\1>")
 STRAY_SPEAKER_RE = re.compile(r"</?[A-Z][\w ]{0,30}>")   # a line cut off mid-reply ("<Sarah>Hi there, I") has no closing tag
 
 
+_FIRST_NAMES: set[str] | None = None
+
+
+def _world_first_names() -> set[str]:
+    """First names of the 3D guests (data/characters.json), to spot a speaker tag in a line cut off mid-reply."""
+    global _FIRST_NAMES
+    if _FIRST_NAMES is None:
+        _FIRST_NAMES = {first_name(c.get("profile") or {}) for c in _world_characters().values()}
+    return _FIRST_NAMES
+
+
 def strip_tags(text: str) -> str:
     """The words without audio tags or group-chat speaker tags (used for word counts, quotes and the Assessment Engine)."""
     text = text or ""
-    if re.match(r"\s*<[A-Z][\w ]{0,30}>", text) or SPEAKER_RE.search(text):   # only group lines (same rule as app.js isGroupLine)
+    if (re.match(r"\s*<[A-Z][\w ]{0,30}>", text) or SPEAKER_RE.search(text)   # only group lines (same rule as app.js isGroupLine)
+            or any(m.group(1) in _world_first_names() for m in re.finditer(r"</?([A-Z][\w ]{0,30})>", text))):
         text = STRAY_SPEAKER_RE.sub(" ", SPEAKER_RE.sub(lambda m: " " + m.group(2) + " ", text))
     return re.sub(r"\s{2,}", " ", TAG_RE.sub("", text)).strip()
 
@@ -284,7 +296,7 @@ def group_members(profile: dict) -> list[dict]:
         prof = dict(c.get("profile") or {}) or {"full_name": s(g.get("name")) or s(g.get("first_name")),
                                                  "current_title": s(g.get("title")), "current_company": s(g.get("company"))}
         first = s(g.get("first_name")) or first_name(prof)
-        if not first or first == "there" or first in seen or not re.fullmatch(r"[A-Za-z][\w ]{0,30}", first):
+        if not first or first == "there" or first in seen or not re.fullmatch(r"[A-Z][\w ]{0,30}", first):
             continue   # the name must work as a speaker tag (same pattern as SPEAKER_RE / lift3d.js splitSpeakers)
         seen.add(first)
         pers = s(g.get("personality")) or c.get("personality") or "friendly"

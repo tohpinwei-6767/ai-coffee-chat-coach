@@ -71,13 +71,15 @@ class Session:
             self.transcript.append(line)
             return line
 
-    def correct_last_ai_line(self, corrected: str):
-        """After an interruption, ElevenLabs tells us what the AI actually got to say."""
+    def correct_last_ai_line(self, corrected: str, keep_text: bool = False):
+        """After an interruption, ElevenLabs tells us what the AI actually got to say.
+        keep_text: only mark the line as cut (group chat lines: the browser's cut text has lost the speaker tags)."""
         with self.lock:
             for line in reversed(self.transcript):
                 if line["role"] == "ai":
                     line["text_full"] = line.get("text_full", line["text"])
-                    line["text"] = corrected.strip()
+                    if not keep_text:
+                        line["text"] = corrected.strip()
                     line["interrupted"] = True
                     break
 
