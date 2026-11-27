@@ -31,6 +31,7 @@ window.Report = (() => {
     body:has(:is(#report, #reports, #setup):not(.hidden)) { --bg: #151310; --panel: #24211c; --text: #f5f1e8; --muted: #c2bbae; --line: #443e36; --accent: #3fd0a0; --accent-soft: rgba(63, 208, 160, .12); --ok: #3fd0a0; --shadow: none; background: #151310; color: #f5f1e8; }
     body:has(:is(#report, #reports, #setup):not(.hidden)) .topbar { background: #151310; backdrop-filter: none; border-bottom-color: #443e36; }
     body:has(:is(#report, #reports, #setup):not(.hidden)) .brand .logo { color: #c8a96a; }   /* the mark stays gold, as in the game */
+    body:has(:is(#report, #reports, #setup):not(.hidden)) .pills { display: none; }   /* no status chips on these pages; the terminal says what is connected */
     body:has(:is(#report, #reports, #setup):not(.hidden)) .brand { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
     body:has(:is(#report, #reports, #setup):not(.hidden)) .nav button.active { box-shadow: inset 0 -2px 0 #3fd0a0; }
     body:has(:is(#report, #reports, #setup):not(.hidden)) .primary { background: #3fd0a0; color: #16130f; } body:has(:is(#report, #reports, #setup):not(.hidden)) .primary:hover { background: #5ddbb0; }
