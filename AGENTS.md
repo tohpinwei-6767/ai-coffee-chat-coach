@@ -18,8 +18,8 @@ for the full picture before changing anything.
 2. **No fabrication.** Characters may only state facts in their profile; missing facts → "I don't know".
    The assessment keeps its code-level safeguards: quotes are verified against the transcript,
    no evidence → "insufficient evidence", the overall score is computed in code from rubric weights.
-3. **The rubric is data.** `data/rubric.json` is currently a PLACEHOLDER. Replace it with the official
-   rubric (same structure); never hard-code criteria in code or UI. Don't change weights without the team's approval.
+3. **The rubric is data.** `data/rubric.json` is the team's own rubric (v1); the hackathon publishes no official one.
+   Edit criteria, signals and anchors there; never hard-code criteria in code or UI. Don't change weights without the team's approval.
 4. **Honest metrics.** Anything not measured is shown as "Not measured" — never estimate and present as fact.
    Don't penalise accent, pitch or speech-recognition errors. Interruptions are judged in context.
 5. **Secrets stay server-side.** API keys live only in `.env` (git-ignored) and are used in Python.
