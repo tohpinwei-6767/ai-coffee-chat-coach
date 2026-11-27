@@ -406,7 +406,6 @@ window.Report = (() => {
     const who = isGroup ? parts.map((p) => p.name).join(", ").replace(/, ([^,]*)$/, " and $1") : (r.character?.name || "—");
     const scored = r.status === "ok";
     const banners = [];
-    if (r.is_sample) banners.push(`<div class="banner"><b>Sample report.</b> Hand-written for the scripted demo, not generated from a live conversation.</div>`);
     if (!scored) banners.push(`<div class="banner"><b>No AI review for this session.</b> ${esc(r.unavailable_reason || "")} The labels below come from how ${esc(firstC)}'s interest moved, counted in code. <button class="linkish" id="seeSample">See a sample with the full review</button></div>`);
     const backLabel = { lift3d: r.mode === "event" ? "Back to the party" : "Back to the lobby", world: "Back to the event", setup: "Practise again", dashboard: "Home", reports: "All reviews" }[backTo] || "Back";
     const title = r.character?.title ? `${esc(r.character.title)}${r.character.company ? ", " + esc(r.character.company) : ""}` : "";
@@ -416,7 +415,7 @@ window.Report = (() => {
     $("reportBody").innerHTML = `
       ${banners.join("")}
       <div class="head">
-        <div><h1 class="display">${esc(MODE[r.mode] || "Conversation")} with ${esc(who)}</h1>${title && !isGroup ? `<p>${title}</p>` : ""}</div>
+        <div><h1 class="display">${r.is_sample ? "Sample: " : ""}${esc(MODE[r.mode] || "Conversation")} with ${esc(who)}</h1>${title && !isGroup ? `<p>${title}</p>` : ""}</div>
         ${showBack ? `<button class="ghost" id="reportBack">${backLabel}</button>` : ""}
       </div>
       <div class="review">
