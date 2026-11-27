@@ -36,6 +36,41 @@ export function updateDecor(t) {
 }
 
 /** A potted palm whose fronds move in the breeze (tropical rooftop). */
+/** A snake plant (sansevieria) in a modern planter: tall, slim, upright leaves that don't block the view. */
+let snakeLeafTex = null;
+export function snakePlant(kit, parent, x, z, h = 1.0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  // planter: matte charcoal ceramic cylinder with a thin brass rim
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.46, 28), new THREE.MeshStandardMaterial({ color: "#2b2b2e", roughness: 0.55 }));
+  pot.position.y = 0.23; pot.castShadow = true; pot.receiveShadow = true; g.add(pot);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: "#b8955a", metalness: 0.8, roughness: 0.3 }));
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.46; g.add(rim);
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(0.22, 24), new THREE.MeshStandardMaterial({ color: "#2a1d14", roughness: 1 }));
+  soil.rotation.x = -Math.PI / 2; soil.position.y = 0.44; g.add(soil);
+  // leaf texture: dark green with wavy pale bands and yellow edges
+  if (!snakeLeafTex) {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 256; const x2 = c.getContext("2d");
+    x2.fillStyle = "#2f5d2a"; x2.fillRect(0, 0, 64, 256);
+    for (let y = 0; y < 256; y += 9) { x2.strokeStyle = y % 18 ? "rgba(150,190,120,.35)" : "rgba(20,45,20,.5)"; x2.lineWidth = 3; x2.beginPath(); for (let xx = 0; xx <= 64; xx += 8) x2.lineTo(xx, y + Math.sin(xx * 0.2 + y) * 3); x2.stroke(); }
+    x2.fillStyle = "#d8c65a"; x2.fillRect(0, 0, 5, 256); x2.fillRect(59, 0, 5, 256);
+    snakeLeafTex = new THREE.CanvasTexture(c); snakeLeafTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const leafMat = new THREE.MeshStandardMaterial({ map: snakeLeafTex, roughness: 0.45, side: THREE.DoubleSide });
+  const shape = new THREE.Shape(); shape.moveTo(-0.04, 0); shape.quadraticCurveTo(-0.055, 0.5, 0, 1); shape.quadraticCurveTo(0.055, 0.5, 0.04, 0); shape.lineTo(-0.04, 0);
+  const geo = new THREE.ShapeGeometry(shape, 10);
+  const uv = geo.attributes.uv, pos = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + 0.055) / 0.11, pos.getY(i));
+  for (let i = 0; i < 13; i++) {
+    const a = (i / 13) * Math.PI * 2 + (i % 3) * 0.4, r = 0.03 + (i % 4) * 0.035;
+    const leaf = new THREE.Mesh(geo, leafMat);
+    const lh = h * (0.65 + ((i * 37) % 10) / 28);
+    leaf.scale.set(1 + (i % 2) * 0.3, lh, 1);
+    leaf.position.set(Math.cos(a) * r, 0.42, Math.sin(a) * r);
+    leaf.rotation.set(Math.sin(a) * 0.1, a + 1.2, Math.cos(a) * 0.12);
+    leaf.castShadow = true; g.add(leaf);
+  }
+  return g;
+}
+
 export function pottedPalm(kit, parent, x, z, h = 2.4) {
   const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.5, 10), kit.m("#6b4a35")); pot.position.y = 0.25; g.add(pot);
@@ -354,7 +389,43 @@ export function marinaBay(kit, parent, x, groundY, z, { scale = 1, ry = 0 } = {}
   const refl = new THREE.Group(); refl.scale.y = -1; refl.position.y = 0.8; g.add(refl);
   const reflMat = new THREE.MeshBasicMaterial({ color: "#8a5a30", transparent: true, opacity: 0.18, depthWrite: false });
   [-62, 0, 62].forEach((tx) => { const r = new THREE.Mesh(new THREE.BoxGeometry(W, H * 0.6, 4), reflMat); r.position.set(tx, H * 0.3, 44); refl.add(r); });
-  return { update(t) { const k = 0.78 + 0.06 * Math.sin(t * 0.35); towerMats.forEach((mt) => (mt.emissiveIntensity = k)); } };
+  // the newer curved tower beside the three (on the side away from the SkyPark bow): a slim glass slab that narrows at
+  // the waist and flares out near the top, crowned with a flat oval sky deck
+  const T4 = { x: -128, z: -4, h: 170 };
+  for (let k = 0, n = 34; k < n; k++) {
+    const y0 = (k / n) * T4.h, y1 = ((k + 1) / n) * T4.h, u = (y0 + y1) / 2 / T4.h;
+    const flare = 1 - 0.16 * Math.sin(Math.min(1, u / 0.85) * Math.PI) + (u > 0.82 ? (u - 0.82) * 1.6 : 0);
+    const mat = faceMat(9, (y1 - y0) / 9); mat.color.set("#d9dee4"); mat.metalness = 0.35; mat.roughness = 0.35; mat.emissiveIntensity = 0.32;   // pale silvery glass, softly lit
+    const slice = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, y1 - y0 + 0.05, 28, 1, true), mat);
+    slice.scale.set(17 * flare, 1, 8.5 * flare); slice.position.set(T4.x, (y0 + y1) / 2, T4.z); g.add(slice);
+  }
+  const t4Top = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3, 32), deckMat); t4Top.scale.set(24, 1, 13); t4Top.position.set(T4.x, T4.h + 1.5, T4.z); g.add(t4Top);
+  const t4Rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.035, 6, 40), new THREE.MeshStandardMaterial({ color: "#f3c98b", emissive: "#e0a15a", emissiveIntensity: 0.7 }));
+  t4Rim.rotation.x = Math.PI / 2; t4Rim.scale.set(24, 13, 13); t4Rim.position.set(T4.x, T4.h + 3, T4.z); g.add(t4Rim);
+  const t4Refl = new THREE.Mesh(new THREE.BoxGeometry(30, T4.h * 0.55, 4), reflMat); t4Refl.position.set(T4.x, T4.h * 0.27, 44); refl.add(t4Refl);
+
+  // an observation wheel on the far side of the bow, slowly turning, its rim and capsules lit
+  const FW = { x: -250, z: -40, r: 56, hub: 72 };
+  const wheel = new THREE.Group(); wheel.position.set(FW.x, FW.hub, FW.z); wheel.rotation.y = 0.35; g.add(wheel);
+  const rotor = new THREE.Group(); wheel.add(rotor);
+  const steel = new THREE.MeshStandardMaterial({ color: "#9aa3ad", emissive: "#4a5a6a", emissiveIntensity: 0.25, roughness: 0.5, metalness: 0.4 });
+  const lit = new THREE.MeshStandardMaterial({ color: "#dfe9ff", emissive: "#bcd2ff", emissiveIntensity: 1.1 });
+  rotor.add(new THREE.Mesh(new THREE.TorusGeometry(FW.r, 0.9, 6, 96), lit));
+  rotor.add(new THREE.Mesh(new THREE.TorusGeometry(FW.r - 4, 0.45, 6, 96), steel));
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.25, FW.r, 0.25), steel); spoke.position.set(Math.cos(a) * FW.r / 2, Math.sin(a) * FW.r / 2, 0); spoke.rotation.z = a - Math.PI / 2; rotor.add(spoke);
+    const cap = new THREE.Mesh(new THREE.CapsuleGeometry(1.3, 3.2, 4, 8), lit); cap.rotation.z = Math.PI / 2; cap.position.set(Math.cos(a) * (FW.r + 2.2), Math.sin(a) * (FW.r + 2.2), 0); rotor.add(cap);
+  }
+  const hubM = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 3, 16), steel); hubM.rotation.x = Math.PI / 2; rotor.add(hubM);
+  for (const sx of [-1, 1]) {   // the A-frame legs and the terminal building below
+    const legM = new THREE.Mesh(new THREE.BoxGeometry(1.6, FW.hub + 6, 1.6), steel);
+    legM.position.set(FW.x + sx * 16 * Math.cos(0.35), (FW.hub - 2) / 2, FW.z - sx * 16 * Math.sin(0.35) * -1); legM.rotation.z = sx * 0.22; g.add(legM);
+  }
+  const terminal = new THREE.Mesh(new THREE.BoxGeometry(70, 10, 26), new THREE.MeshStandardMaterial({ color: "#2a2f38", emissive: "#3a3020", emissiveIntensity: 0.4, roughness: 0.6 }));
+  terminal.position.set(FW.x, 5, FW.z + 6); g.add(terminal);
+
+  return { update(t) { const k = 0.78 + 0.06 * Math.sin(t * 0.35); towerMats.forEach((mt) => (mt.emissiveIntensity = k)); rotor.rotation.z = t * 0.01; } };
 }
 
 /** Dusk sky dome (gradient), drawn without fog. */

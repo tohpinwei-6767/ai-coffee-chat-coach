@@ -69,7 +69,7 @@ async function init() {
   }
   const llmName = S.status.llm_provider === "openai" ? "OpenAI" : "Claude";
   $("statusPills").innerHTML = [
-    S.status.mock_mode ? `<span class="pill warn">${S.status.voice_only_mode ? "Manager offline" : "Offline demo"} — no ${llmName} key</span>` : `<span class="pill ok">${llmName} connected</span>`,
+    S.status.mock_mode ? `<span class="pill warn">${S.status.voice_only_mode ? "Manager offline" : "Offline demo"}, no ${llmName} key</span>` : `<span class="pill ok">${llmName} connected</span>`,
     S.status.voice_ready ? `<span class="pill ok">Voice ready</span>` : `<span class="pill warn">Voice not set up</span>`,
   ].join("");
   if (S.status.voice_only_mode) {   // third state: real ElevenLabs voice, scripted director, no scored review
