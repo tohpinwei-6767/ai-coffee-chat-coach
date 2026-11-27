@@ -28,15 +28,19 @@ window.Report = (() => {
               --panel-bg: #2e2a25; --panel-ink: #f5f1e8; --panel-mute: #c2bbae; --panel-rule: #443e36;
               max-width: 1180px; gap: 16px; background: var(--paper); color: var(--ink); padding: 8px 0 32px; font-family: Inter, system-ui, sans-serif; }
     .report .display { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.03em; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) { --bg: #151310; --panel: #24211c; --text: #f5f1e8; --muted: #c2bbae; --line: #443e36; --accent: #3fd0a0; --accent-soft: rgba(63, 208, 160, .12); --ok: #3fd0a0; --shadow: none; background: #151310; color: #f5f1e8; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .topbar { background: #151310; backdrop-filter: none; border-bottom-color: #443e36; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .brand .logo { color: #c8a96a; }   /* the mark stays gold, as in the game */
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .pills { display: none; }   /* no status chips on these pages; the terminal says what is connected */
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .brand { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .nav button.active { box-shadow: inset 0 -2px 0 #3fd0a0; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .primary { background: #3fd0a0; color: #16130f; } body:has(:is(#report, #reports, #setup):not(.hidden)) .primary:hover { background: #5ddbb0; }
-    body:has(:is(#report, #reports, #setup):not(.hidden)) .ghost { color: #3fd0a0; border-color: #443e36; }
-    body:has(:is(#reports, #setup):not(.hidden)) .hero h1, body:has(:is(#reports, #setup):not(.hidden)) .card h2 { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.02em; }
+    body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) { --bg: #151310; --panel: #24211c; --text: #f5f1e8; --muted: #c2bbae; --line: #443e36; --accent: #3fd0a0; --accent-soft: rgba(63, 208, 160, .12); --ok: #3fd0a0; --shadow: none; background: #151310; color: #f5f1e8; }
+    body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) .topbar { background: #151310; backdrop-filter: none; border-bottom-color: #443e36; }
+    body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) .brand .logo { color: #c8a96a; }   /* the mark stays gold, as in the game */
+    body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) .pills { display: none; }   /* no status chips on these pages; the terminal says what is connected */
+    body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) .brand { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
+    body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) .nav button.active { box-shadow: inset 0 -2px 0 #3fd0a0; }
+    body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) .primary { background: #3fd0a0; color: #16130f; } body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) .primary:hover { background: #5ddbb0; }
+    body:has(:is(#dashboard, #report, #reports, #setup):not(.hidden)) .ghost { color: #3fd0a0; border-color: #443e36; }
+    body:has(#dashboard:not(.hidden)) .hero, body:has(#dashboard:not(.hidden)) .action, body:has(#dashboard:not(.hidden)) .guest { background: #24211c; border-color: #443e36; box-shadow: none; }
+    body:has(#dashboard:not(.hidden)) .hero .hero-sky { opacity: .35; }
+    body:has(#dashboard:not(.hidden)) .hero-cta, body:has(#dashboard:not(.hidden)) .primary-card { background: #3fd0a0; color: #16130f; }
+    body:has(#dashboard:not(.hidden)) .section-title, body:has(#dashboard:not(.hidden)) .card h2 { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.02em; }
+    body:has(:is(#dashboard, #reports, #setup):not(.hidden)) .hero h1, body:has(:is(#dashboard, #reports, #setup):not(.hidden)) .card h2 { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.02em; }
     .report details { border: 0; border-radius: 0; padding: 0; margin: 0; background: none; }   /* style.css draws dashed boxes around every details */
     .report details summary { color: inherit; font-size: inherit; font-weight: inherit; }
     .report .banner { border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 8px; padding: 10px 14px; font-size: 14px; color: var(--mute); background: #fffdf8; }
