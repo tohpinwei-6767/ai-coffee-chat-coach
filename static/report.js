@@ -38,18 +38,20 @@ window.Report = (() => {
     .report .script { padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; }
     /* chat bubbles shaped like WhatsApp's: rounded, a small tail at the top outer corner, theirs on the left, yours on
      * the right, no name next to each one (names only inside group chats, like WhatsApp groups). Colours are ours. */
-    .report .script .line { display: flex; flex-direction: column; align-items: flex-start; font-size: 15px; line-height: 1.45; transition: opacity .2s; max-width: 78%; }
+    .report .script .line { display: flex; flex-direction: column; align-items: flex-start; font-size: 15px; line-height: 1.45; transition: opacity .2s; max-width: 78%;
+      background: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; }   /* style.css gives .line a tinted box; not here */
+    .report .script .line.ai, .report .script .line.user { background: none; border-radius: 0; }
     .report .script .line + .line.ai, .report .script .line + .line.user { margin-top: 2px; }
     .report .script .line.ai + .line.user, .report .script .line.user + .line.ai { margin-top: 12px; }
     .report .script .line .txt { position: relative; padding: 8px 12px; border-radius: 14px; }
     .report .script .line .txt::before { content: ""; position: absolute; top: 0; width: 0; height: 0; border-style: solid; }
     .report .script .line .who { display: none; }
     .report .script.group .line.ai .who { display: block; font-size: 13px; font-weight: 700; color: var(--green); margin: 0 0 2px 10px; }
-    .report .script .line.ai .txt { background: #ece5d6; color: var(--ink); border-top-left-radius: 2px; margin-left: 8px; }
-    .report .script .line.ai .txt::before { left: -8px; border-width: 0 8px 10px 0; border-color: transparent #ece5d6 transparent transparent; }
+    .report .script .line.ai .txt { background: #ece5d6; color: var(--ink); border-top-left-radius: 0; margin-left: 8px; }
+    .report .script .line.ai .txt::before { left: -8px; border-width: 0 8px 9px 0; border-color: transparent #ece5d6 transparent transparent; }
     .report .script .line.user { align-self: flex-end; align-items: flex-end; }
-    .report .script .line.user .txt { background: var(--ink); color: var(--paper); border-top-right-radius: 2px; margin-right: 8px; }
-    .report .script .line.user .txt::before { right: -8px; border-width: 0 0 10px 8px; border-color: transparent transparent transparent var(--ink); }
+    .report .script .line.user .txt { background: var(--ink); color: var(--paper); border-top-right-radius: 0; margin-right: 8px; }
+    .report .script .line.user .txt::before { right: -8px; border-width: 0 0 9px 8px; border-color: transparent transparent transparent var(--ink); }
     /* the label under your bubble is plain text, not a chip (.tag elsewhere in the report is a chip) */
     .report .script .line.user .tag { background: none; padding: 0; border-radius: 0; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 700; margin: 4px 10px 0 0; }
     .report .script .line.user .tag small { display: none; }
