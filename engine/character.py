@@ -246,6 +246,23 @@ def _extra_facts(profile: dict, who: str | None = None) -> str:
     return out
 
 
+def sample_for(personality: str, rich: dict | None = None) -> dict:
+    """Custom practice "Use sample profile": the world character who IS this personality (busy -> Sarah, difficult ->
+    Priya, formal -> Germaine, friendly -> Marcus, curious -> Pinwei; data/character_voices.json personality_voice), so
+    the name, title, transcript, report and voice all match. `rich`: a fuller profile for the same person (the
+    hand-written SAMPLE_PROFILE in engine/profile.py), used when its name matches.
+    Returns {"profile", "character_id", "gender"}."""
+    from . import voice
+    cid = (voice.load_character_voices().get("personality_voice") or {}).get(personality)
+    c = _world_characters().get(cid or "") or {}
+    if not c:
+        return {"profile": rich or {}, "character_id": None, "gender": voice.profile_gender(rich)}
+    prof = dict(c.get("profile") or {})
+    if rich and rich.get("full_name") == prof.get("full_name"):
+        prof = {**prof, **rich}
+    return {"profile": prof, "character_id": cid, "gender": (c.get("voice_hint") or {}).get("gender")}
+
+
 def first_name(profile: dict) -> str:
     if (profile.get("preferred_name") or "").strip():
         return profile["preferred_name"].strip()
@@ -391,6 +408,7 @@ Your engagement can rise or fall during the conversation, but changes must be gr
 
 HOW TO TALK (this is spoken audio):
 - Speak like a person, not a document: contractions, short sentences, occasional "hm", "right", "yeah". No lists, no bullet points, no headings, no emojis.
+- Keep sentences short and punchy. Avoid long sentences strung together with commas: spoken aloud they drag. Two short sentences beat one long one.
 - Vary your replies like a real person does. Sometimes just a few words ("Oh, nice." "Ha, fair enough."), sometimes two or three sentences. Don't give every reply the same shape.
 - Don't end every reply with a question. Often just react, agree, disagree a little, or share something of your own, and let them pick it up.
 - You're not an assistant or a host. Never say things like "Great question", "Absolutely!", "I'd be happy to", "That's so interesting", "How can I help?", "Feel free to" or "Is there anything else?".
@@ -398,7 +416,8 @@ HOW TO TALK (this is spoken audio):
 - You have a mood and opinions of your own. Small asides about where you are (the drink in your hand, the noise, the view) are fine now and then; don't narrate the scene.
 - Real speech isn't polished: now and then an "I mean", "sort of", or a restart mid-sentence. Sparingly.
 {_tag_rule(p, channel)}
-- {m['rules'].replace(chr(10), chr(10) + '  ')}
+{local_english(personality, channel)}
+{m['rules']}
 - Remember everything the other person has told you (their name, school, interests, goals). Refer back to it; never ask for something they already told you.
 - Do not repeat questions. Do not constantly compliment them. Do not summarise what they just said back to them.
 - React to what they actually said. If they ask a thoughtful question, engage properly. If they talk only about themselves for a long time, show less interest or redirect. If they bring up an unrelated topic, respond like a person would and steer back if appropriate.
@@ -412,6 +431,47 @@ NEVER:
 - Never give feedback, scores or coaching on their networking performance. You are not evaluating them; you are just a person having a conversation.
 - Never say you are an AI unless they sincerely and directly ask whether this is an AI; then briefly confirm it is a practice simulation and continue in character.
 """
+
+
+# How much local flavour each personality uses (formal least, friendly/curious most). All of it stays light and easy
+# for international listeners: no heavy Singlish grammar, no dialect words, no caricature.
+# How Singaporean each personality sounds (27 Nov: pushed further for the chatty ones; scaled down for the rest).
+_PARTICLES = ('"lah" (easy-going emphasis: "Can lah."), "leh" (soft push or mild protest: "Not bad leh."), '
+              '"lor" (that\'s just how it is: "Then go lor."), "ah" (softens a question or pauses a topic: "You new here ah?"), '
+              '"meh" (doubtful: "Really meh?"), "hor" (looking for agreement: "Tiring hor?"), "sia" (wow or emphasis: "Shiok sia.")')
+_CHATTY = (f"""  - Talk like Singaporean friends chatting at an after-work event. Use a discourse particle naturally in most replies:
+    {_PARTICLES}.
+  - Use common local words where they fit: shiok, sian, paiseh, jialat, makan, "can or not", steady, confirm, "also can",
+    walao, "eh bro" (only with a guy you've warmed up to).
+  - Local rhythm: sometimes drop the subject ("Got go there before?", "Never try yet."), an "already" or "one" ending now
+    and then ("I finished already.", "That one very shiok one."), questions ending in "ah?" or "or not?".
+  - Local references when they fit: MRT breakdowns, hawker centres, NS, BTO, CBD lunch, the heat or the rain, Grab.""")
+LOCAL_FLAVOUR = {
+    "friendly": _CHATTY,
+    "curious": _CHATTY,
+    "busy": ("""  - Light touch only: an occasional "lah", "can" or "actually" (about once every two or three replies). Professional
+    and clipped; no slang words, no dropped subjects.
+  - A quick local reference now and then if it fits (the CBD, the MRT, a rushed lunch)."""),
+    "difficult": ("""  - Light touch only: an occasional "lah", "can" or "actually" (about once every two or three replies), dry rather
+    than warm. Professional and clipped; no slang words until they've genuinely won you over.
+  - A quick local reference now and then if it fits."""),
+    "formal": ("""  - Polished Singaporean English: the local rhythm and the odd local reference, but almost no particles (at most a
+    rare "actually" or "quite"), no slang and no dropped subjects."""),
+}
+
+
+def local_english(personality: str, channel: str = "text") -> str:
+    """Singaporean English, scaled by personality: chatty for friendly/curious, a light touch for busy/difficult,
+    polished for formal. Always understandable to an international listener."""
+    laugh = ("In a voice call, laugh with the [laughs] tag, never by writing \"haha\"." if channel == "voice" and
+             "laughs" in (PERSONALITIES.get(personality, {}).get("voice_tags") or []) else
+             "In a voice call, don't write \"haha\" or describe laughing." if channel == "voice" else "A \"haha\" is fine now and then.")
+    return f"""- You're Singaporean, a young professional at a networking event in Singapore. Speak Singaporean English:
+{LOCAL_FLAVOUR.get(personality, LOCAL_FLAVOUR["friendly"])}
+  - React like a real person: "yeah yeah", "oh nice", short half-sentences, sometimes trailing off ("so it's... yeah"). {laugh}
+  - Rules: an international judge must still follow every reply, so the meaning never depends on a local word. Never
+    caricature or mock, never put three particles in one sentence (one per sentence is plenty), and every fact about yourself
+    still comes only from your profile."""
 
 
 def _tag_rule(p: dict, channel: str) -> str:

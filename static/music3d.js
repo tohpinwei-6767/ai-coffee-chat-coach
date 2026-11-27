@@ -1,4 +1,7 @@
-/* Soft café / lounge music for the lobby, generated live with the Web Audio API.
+/* Music: two recorded CC0 café tracks (menu: bossa nova, lobby: jazz piano; see static/music/CREDITS.txt) plus the
+ * soft generated café jazz below, which still plays on the rooftop. Tracks crossfade when you move between them.
+ *
+ * Generated part: soft café / lounge music, made live with the Web Audio API.
  *
  * No recordings, so nothing to license: a mellow electric-piano chord progression,
  * a soft upright-style bass and quiet brushes, with a little echo. ~72 bpm.
@@ -27,6 +30,27 @@ const MELODY = [["E5", 0, 1.5], ["D5", 2, 1], ["C5", 3, 1], ["B4", 4.5, 1.5], ["
 
 export function makeMusic() {
   let ctx = null, master = null, bus = null, noise = null, timer = null, nextBar = 0, barIndex = 0, playing = false;
+  let synthGain = null, track = "synth", wantTrack = "synth";
+  const FILES = { menu: "/music/menu_bossa.mp3", lobby: "/music/lobby_piano.mp3" }, LEVEL = { menu: 0.55, lobby: 0.45 };
+  const recs = {};
+  function rec(name) {   // a looping recorded track on its own fader
+    if (!recs[name]) {
+      const a = new Audio(FILES[name]); a.loop = true; a.preload = "auto";
+      const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g).connect(master);
+      recs[name] = { a, g };
+    }
+    return recs[name];
+  }
+  function crossfade(name, sec = 1.6) {
+    track = name;
+    const now = ctx.currentTime;
+    const ramp = (g, v) => { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.linearRampToValueAtTime(v, now + sec); };
+    ramp(synthGain, name === "synth" ? 1 : 0);
+    for (const k of Object.keys(FILES)) {
+      if (k === name) { const r = rec(k); r.a.play().catch(() => {}); ramp(r.g, LEVEL[k]); }
+      else if (recs[k]) { ramp(recs[k].g, 0); const a = recs[k].a; setTimeout(() => { if (track !== k) a.pause(); }, sec * 1000 + 100); }
+    }
+  }
   let volume = 0;
 
   function setup() {
@@ -37,8 +61,9 @@ export function makeMusic() {
     const delay = ctx.createDelay(1); delay.delayTime.value = BEAT * 0.75;
     const fb = ctx.createGain(); fb.gain.value = 0.22;
     const wet = ctx.createGain(); wet.gain.value = 0.25;
-    bus = ctx.createGain(); bus.connect(lp); lp.connect(master);
-    lp.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
+    synthGain = ctx.createGain(); synthGain.gain.value = 1; synthGain.connect(master);
+    bus = ctx.createGain(); bus.connect(lp); lp.connect(synthGain);
+    lp.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(synthGain);
     const len = ctx.sampleRate * 0.4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     noise = buf;
@@ -75,6 +100,7 @@ export function makeMusic() {
   }
 
   function pump() {
+    if (track !== "synth") { nextBar = Math.max(nextBar, ctx.currentTime + 0.1); return; }   // resting while a recording plays
     while (nextBar < ctx.currentTime + 1.5) { scheduleBar(nextBar, barIndex++); nextBar += BAR; }
   }
 
@@ -85,6 +111,7 @@ export function makeMusic() {
         if (!ctx) setup();
         if (ctx.state === "suspended") ctx.resume();
         if (!playing) { playing = true; nextBar = ctx.currentTime + 0.1; pump(); timer = setInterval(pump, 400); }
+        if (wantTrack !== track) crossfade(wantTrack);
       } catch {}
     },
     /** Fade to a volume (0 = silent, 1 = normal) over `sec` seconds. */
@@ -95,6 +122,8 @@ export function makeMusic() {
       master.gain.cancelScheduledValues(now); master.gain.setValueAtTime(master.gain.value, now);
       master.gain.linearRampToValueAtTime(v * 0.5, now + sec);
     },
+    /** "menu" | "lobby" (recordings) or "synth" (the generated jazz). */
+    setTrack(name) { wantTrack = name; if (ctx && playing && name !== track) crossfade(name); },
     get started() { return !!ctx; },
   };
 }

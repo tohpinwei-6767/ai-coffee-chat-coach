@@ -285,9 +285,29 @@ export function buildRooftop(kit) {
   const rugQ = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), kit.photo(m("#4a3a32", { roughness: 1 }), "velour_velvet", 2, 2, { tint: "#8a6a58", normal: 0.4 }));
   rugQ.rotation.x = -Math.PI / 2; rugQ.position.set(X(-8.4), 0.012, 6.3); g.add(rugQ);
   const quietA = armchair(-9.45, 6.3, Math.PI / 2, "#4f6b4a"), quietB = armchair(-7.35, 6.3, -Math.PI / 2, "#4f6b4a");
-  const qt = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 20), kit.photo(m("#3a2a20"), "wood_table_001", 1, 1, { normal: 0.4, roughness: 0.4 })); qt.position.set(X(-8.4), 0.52, 6.3); g.add(qt);
-  box(0.05, 0.5, 0.05, "#2a2a2a", X(-8.4), 0.25, 6.3, g);
-  kit.colliders.push({ minX: X(-8.4) - 0.32, maxX: X(-8.4) + 0.32, minZ: 6.3 - 0.32, maxZ: 6.3 + 0.32, id: "roof:qtable" });
+  // a proper round café table between them (big enough for two coffees), walnut top on a black pedestal
+  const QT = { x: X(-8.4), z: 6.3, r: 0.5, h: 0.6 };
+  const qt = new THREE.Mesh(new THREE.CylinderGeometry(QT.r, QT.r, 0.045, 36), kit.photo(m("#3a2a20", { roughness: 0.35 }), "wood_table_001", 1.4, 1.4, { normal: 0.4, roughness: 0.35 }));
+  qt.position.set(QT.x, QT.h, QT.z); qt.castShadow = qt.receiveShadow = true; g.add(qt);
+  const qtEdge = new THREE.Mesh(new THREE.TorusGeometry(QT.r, 0.012, 8, 48), m("#1f1712", { roughness: 0.4 })); qtEdge.rotation.x = Math.PI / 2; qtEdge.position.set(QT.x, QT.h, QT.z); g.add(qtEdge);
+  box(0.07, QT.h - 0.03, 0.07, "#1c1c1c", QT.x, (QT.h - 0.03) / 2, QT.z, g);
+  const qtBase = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.03, 28), m("#1c1c1c", { metalness: 0.5, roughness: 0.4 })); qtBase.position.set(QT.x, 0.015, QT.z); g.add(qtBase);
+  kit.colliders.push({ minX: QT.x - QT.r, maxX: QT.x + QT.r, minZ: QT.z - QT.r, maxZ: QT.z + QT.r, id: "roof:qtable" });
+  // a cup of coffee in front of each of you, on a saucer (the person you're talking to sips from theirs now and then)
+  const coffeeCup = (ox) => {
+    const cg = new THREE.Group(); cg.position.set(QT.x + ox, QT.h + 0.023, QT.z); g.add(cg);
+    const porcelain = m("#f4f1ea", { roughness: 0.3 });
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.012, 24), porcelain); saucer.position.y = 0.006; saucer.receiveShadow = true; g.add(saucer); saucer.position.add(cg.position);
+    const cup = new THREE.Group(); cup.position.copy(cg.position); g.add(cup); g.remove(cg);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.032, 0.075, 24, 1, true), new THREE.MeshStandardMaterial({ color: "#f4f1ea", roughness: 0.3, side: THREE.DoubleSide }));
+    body.position.y = 0.05; body.castShadow = true; cup.add(body);
+    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.006, 20), porcelain); bottom.position.y = 0.015; cup.add(bottom);
+    const coffee = new THREE.Mesh(new THREE.CircleGeometry(0.039, 24), m("#3b2414", { roughness: 0.15 })); coffee.rotation.x = -Math.PI / 2; coffee.position.y = 0.075; cup.add(coffee);
+    const crema = new THREE.Mesh(new THREE.RingGeometry(0.026, 0.038, 24), m("#a8754a", { roughness: 0.3 })); crema.rotation.x = -Math.PI / 2; crema.position.y = 0.0755; cup.add(crema);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 12, Math.PI), porcelain); handle.position.set(0, 0.05, -0.045); handle.rotation.set(0, Math.PI / 2, -Math.PI / 2); cup.add(handle);
+    return cup;
+  };
+  const coffeeCups = { player: coffeeCup(-0.34), npc: coffeeCup(0.36) };   // near each chair, within reach
   box(0.04, 1.6, 0.04, "#2a2a2a", X(-10.3), 0.8, 7.4, g);   // floor lamp
   const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.26, 16, 1, true), new THREE.MeshStandardMaterial({ color: "#f3e2c3", emissive: "#ffcf8a", emissiveIntensity: 0.9, side: THREE.DoubleSide })); lampShade.position.set(X(-10.3), 1.65, 7.4); g.add(lampShade);
   const qLight = new THREE.PointLight("#ffd49a", 2.2, 5, 1.8); qLight.position.set(X(-10.3), 1.6, 7.4); g.add(qLight);
@@ -407,6 +427,7 @@ export function buildRooftop(kit) {
     },
     // places you can invite the person you're talking to ("shall we sit by the fire?"). npc = where they go (human yaw,
     // sitting, y); player = where you end up (your yaw, eye height). Seats used here are marked taken while you're there.
+    coffeeCups,
     spots: {
       fire: { label: "the fire", npc: { x: westSeats[1].x, z: westSeats[1].z, yaw: Math.PI / 2, sitting: true }, player: { x: northSeats[0].x, z: northSeats[0].z, yaw: northSeats[0].yaw, eye: 1.12 }, seats: [westSeats[1], northSeats[0]] },
       quiet: { label: "the quiet corner", npc: { x: quietB.x, z: quietB.z, yaw: -Math.PI / 2, sitting: true }, player: { x: quietA.x, z: quietA.z, yaw: quietA.yaw, eye: 1.12 }, seats: [quietA, quietB] },

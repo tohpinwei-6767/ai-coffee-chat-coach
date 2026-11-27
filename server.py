@@ -13,11 +13,13 @@ import json
 import logging
 import mimetypes
 import re
+import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import assessment, character, coach_voice, config, documents, el_analysis, llm, manager, own_voice, profile, session, speech_metrics, voice
+from engine import assessment, character, coach_voice, config, context_search, documents, el_analysis, llm, manager, own_voice, profile, session, speech_metrics, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rapport.server")
@@ -60,14 +62,27 @@ def route(method: str, path: str, body: dict) -> dict:
         return status_payload()
     if method == "GET" and path == "/api/sample-profile":
         return profile.SAMPLE_PROFILE
+    m = re.fullmatch(r"/api/sample-profile/(\w+)", path)
+    if m and method == "GET":   # the sample person for a personality, so name and voice match (character.sample_for)
+        return character.sample_for(m.group(1), profile.SAMPLE_PROFILE)
     if method == "POST" and path == "/api/profile/extract":
         return profile.extract(body.get("text", ""))
     if method == "GET" and path == "/api/voices":
-        return {"voices": voice.list_voices()}
+        return {"voices": voice.list_voices(), "character_voices": voice.load_character_voices()}
     if method == "GET" and path == "/api/news":
         return json.loads((config.DATA_DIR / "news.json").read_text())
     if method == "GET" and path == "/api/characters":
         return json.loads((config.DATA_DIR / "characters.json").read_text())
+    if method == "POST" and path == "/api/profile/from-url":   # personalised practice: the whole profile from a LinkedIn link (public web search)
+        try:
+            return context_search.profile_from_url(body.get("url", ""))
+        except llm.LLMError as e:
+            raise ApiError(502, str(e)) from e
+    if method == "POST" and path == "/api/profile/context":   # personalised practice: recent public talking points, each with a source
+        try:
+            return context_search.find(body.get("name", ""), body.get("title", ""), body.get("company", ""), body.get("url", ""))
+        except llm.LLMError as e:
+            raise ApiError(502, str(e)) from e
     if method == "POST" and path == "/api/profile/upload":
         try:
             text = documents.text_from_upload(body.get("filename", ""), body.get("data", ""))
@@ -118,7 +133,7 @@ def route(method: str, path: str, body: dict) -> dict:
             raise ApiError(400, "Voice isn't set up yet (missing ElevenLabs key or agent). Use text mode for now.")
         s = session.create(prof, body.get("personality", "friendly"), body.get("mode", "coffee"), channel)
         out = {
-            "session_id": s.id, "mode": s.mode, "personality": s.personality,
+            "session_id": s.id, "mode": s.mode, "personality": s.personality, "gender": voice.profile_gender(prof),
             "minutes": character.MODES[s.mode]["minutes"], "first_message": s.first_message,
         }
         if channel == "voice":
@@ -130,8 +145,17 @@ def route(method: str, path: str, body: dict) -> dict:
             # allowed on the ElevenLabs free plan). An empty line is meant to make the agent wait for the user
             # (lift/event modes). NOT LIVE-TESTED for the empty case.
             overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "language": "en"}}
-            if body.get("voice_id"):
-                overrides["tts"] = {"voiceId": body["voice_id"]}
+            # voice + pace: the character's designed voice (data/character_voices.json), else the one picked, else
+            # the agent default (engine/voice.py call_voice)
+            cid = body.get("character_id") if isinstance(body.get("character_id"), str) else None
+            cv = voice.call_voice(cid, s.personality, body.get("voice_id") if isinstance(body.get("voice_id"), str) else None, prof,
+                              gender=str(body.get("gender") or "").lower() or None)
+            tts = {k: v for k, v in (("voiceId", cv["voice_id"]), ("speed", cv["speed"])) if v}
+            if tts:
+                overrides["tts"] = tts
+            out["voice_source"] = cv["source"]
+            if cv["source"].startswith("agent default (gender"):
+                out["voice_note"] = "voice: default (couldn't tell this person's gender; pick a voice to change it)"
             out["overrides"], dropped = voice.safe_overrides(agent_id, overrides)
             out["dynamic_variables"] = {voice.OPENING_VAR: s.first_message}
             if dropped:   # visible label instead of a call that dies after one second
@@ -163,6 +187,9 @@ def route(method: str, path: str, body: dict) -> dict:
             if not text:
                 return {"ok": True}
             s.add_line(role, text, t_ms=body.get("t_ms"))
+            if s.ended_at is not None:   # arrived after the call was saved (e.g. the lift's last line): keep it
+                s.save()
+                return {"ok": True}
             if role == "user":
                 st = s.on_user_turn()
                 return {"stage_direction": st.get("stage_direction", ""), "state": _public_state(st)}
@@ -205,8 +232,21 @@ def route(method: str, path: str, body: dict) -> dict:
             reply = s.text_reply(body.get("text", ""))
             return {"reply": reply, "state": _public_state(s.state), "stage_direction": s.state.get("stage_direction", "")}
         if method == "POST" and action == "end":
-            return s.end(body.get("reason", "user_ended"))
+            out = s.end(body.get("reason", "user_ended"))
+            if s.channel == "voice" and s.el_conversation_id:   # fill in lines ElevenLabs heard but we never got
+                if voice.backfill_transcript(s)["added"]:
+                    out = s.summary()
+                threading.Thread(target=_backfill_later, args=(s,), daemon=True).start()
+            return out
     raise ApiError(404, f"No route for {method} {path}")
+
+
+def _backfill_later(s, delays=(2, 4, 6, 8)):
+    """ElevenLabs may still be finishing the call's transcript right after it ends: ask again a few times."""
+    for d in delays:
+        time.sleep(d)
+        if voice.backfill_transcript(s)["done"]:
+            return
 
 
 def _public_state(st: dict) -> dict:
