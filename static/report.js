@@ -39,6 +39,7 @@ window.Report = (() => {
     body:has(#dashboard:not(.hidden)) .hero, body:has(#dashboard:not(.hidden)) .action, body:has(#dashboard:not(.hidden)) .guest { background: #24211c; border-color: #443e36; box-shadow: none; }
     body:has(#dashboard:not(.hidden)) .hero .hero-sky { opacity: .35; }
     body:has(#dashboard:not(.hidden)) .hero-cta, body:has(#dashboard:not(.hidden)) .primary-card { background: #3fd0a0; color: #16130f; }
+    body:has(#dashboard:not(.hidden)) .primary-card span, body:has(#dashboard:not(.hidden)) .primary-card b { color: #16130f; }
     body:has(#dashboard:not(.hidden)) .section-title, body:has(#dashboard:not(.hidden)) .card h2 { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.02em; }
     body:has(:is(#dashboard, #reports, #setup):not(.hidden)) .hero h1, body:has(:is(#dashboard, #reports, #setup):not(.hidden)) .card h2 { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; letter-spacing: -0.02em; }
     .report details { border: 0; border-radius: 0; padding: 0; margin: 0; background: none; }   /* style.css draws dashed boxes around every details */
