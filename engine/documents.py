@@ -1,7 +1,9 @@
 """Reads text out of an uploaded profile document (PDF, Word .docx or .txt).
 
 Uploads are validated (size, type, real file signature) and only the text is
-kept. Nothing is written to disk.
+kept. Nothing is written to disk. Contact details (emails, phone numbers,
+web addresses other than the person's own LinkedIn page) are removed in code
+before the text goes anywhere else, including to the model.
 """
 from __future__ import annotations
 
@@ -17,6 +19,36 @@ MAX_PDF_PAGES = 15
 
 class DocumentError(ValueError):
     pass
+
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+_PHONE = re.compile(r"(?<![\w/])\+?\d[\d\s().-]{6,}\d(?![\w/])")
+_URL = re.compile(r"(https?://\S+|www\.\S+|\b[\w-]+\.(com|net|org|io|sg|co|me|ai|dev)(/\S*)?)", re.I)
+_LINKEDIN = re.compile(r"(?:https?://)?(?:www\.)?linkedin\.com/in/([\w%-]+)/?", re.I)
+_CONTACT_MARK = re.compile(r"\((Mobile|Home|Work|LinkedIn|Personal|Other|Blog|Company|Portfolio)\)", re.I)
+_PAGE_FOOTER = re.compile(r"^\s*Page \d+ of \d+\s*$", re.I | re.M)
+_YEAR_RANGE = re.compile(r"\b(?:19|20)\d{2}\s*[-–]\s*(?:(?:19|20)\d{2}|Present)\b", re.I)
+
+
+def scrub_contact(text: str) -> str:
+    """Removes emails, phone numbers and web addresses. Keeps the person's own LinkedIn address
+    (public, and useful for spotting their name in a LinkedIn export)."""
+    text = _PAGE_FOOTER.sub("", text or "")
+    saved: list[str] = []
+
+    def hold(s: str) -> str:            # park a value so the scrubbers below cannot touch it
+        saved.append(s)
+        return f"\x00{len(saved) - 1}\x00"
+
+    text = _LINKEDIN.sub(lambda m: hold(f"linkedin.com/in/{m.group(1)}"), text)
+    text = _YEAR_RANGE.sub(lambda m: hold(m.group(0)), text)
+    text = _EMAIL.sub("", text)
+    text = _URL.sub("", text)
+    text = _PHONE.sub(lambda m: "" if sum(c.isdigit() for c in m.group(0)) >= 7 else m.group(0), text)
+    text = _CONTACT_MARK.sub("", text)
+    text = re.sub(r"\x00(\d+)\x00", lambda m: saved[int(m.group(1))], text)
+    lines = [re.sub(r"[ \t]+", " ", l).strip() for l in text.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def text_from_upload(filename: str, data_b64: str) -> str:
@@ -43,8 +75,7 @@ def text_from_upload(filename: str, data_b64: str) -> str:
     else:
         raise DocumentError("Please upload a PDF, Word (.docx) or .txt file.")
 
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    text = scrub_contact(text)
     if len(text) < 20:
         raise DocumentError("No readable text found. If it's a scanned PDF, paste the text instead.")
     return text

@@ -1,7 +1,7 @@
 {
-  "is_placeholder": true,
-  "name": "PLACEHOLDER rubric (not official)",
-  "source": "Built only from the report items listed in the project brief so the Assessment Engine can be built and tested. REPLACE this file with the official datathon rubric: same structure, keep the criteria ids unique, weights should add up to 100.",
+  "is_placeholder": false,
+  "name": "Rapport networking rubric v1",
+  "source": "The team's own rubric for a practice networking conversation (elevator pitch, coffee chat, rooftop party). Built from what a good networking conversation looks like to the other person: they felt heard, they learned who you are and what you want, and they would say yes to a follow-up. Five criteria weighted equally (change weights only with the team's agreement). 'signals' are the observable behaviours the engine must quote before it can score; 'anchors' describe what 40, 70 and 90 look like so scores are calibrated across sessions.",
   "scale": {"min": 0, "max": 100},
   "bands": [
     {"label": "Excellent", "min": 85},
@@ -14,31 +14,77 @@
       "id": "questions",
       "name": "Quality of questions",
       "weight": 20,
-      "description": "Asks relevant, specific, open questions that show preparation and curiosity, including follow-ups on what the other person said."
+      "description": "Asks specific, open questions that only this person could answer and that show preparation, and follows up on what they said.",
+      "signals": ["a question only this person could answer", "a follow-up that reuses something they just said", "a question answerable from their profile (negative)", "a yes/no question with no follow-up (negative)"],
+      "anchors": {
+        "40": "Mostly generic or yes/no questions (\"do you like your job?\"), or questions already answered by the profile.",
+        "70": "At least one specific question tied to their background, and one follow-up on what they said.",
+        "90": "Every question is specific to this person, builds on their last answer, and opens a story they clearly wanted to tell."
+      }
     },
     {
       "id": "listening",
       "name": "Active listening",
       "weight": 20,
-      "description": "Responds to what the other person actually said, builds on it, refers back to earlier points, and does not repeat questions already answered."
+      "description": "Responds to what the other person actually said, builds on it, refers back to earlier points, and does not repeat questions already answered.",
+      "signals": ["reflects back a detail before moving on", "refers to something said earlier", "changes topic right after an answer (negative)", "repeats a question already answered (negative)"],
+      "anchors": {
+        "40": "Answers are followed by an unrelated next question; details they shared are never picked up.",
+        "70": "Picks up on at least one detail and builds on it; one or two missed openings.",
+        "90": "Nearly every turn connects to what was just said, and at least once refers back to something from earlier in the conversation."
+      }
     },
     {
       "id": "rapport",
       "name": "Building rapport",
       "weight": 20,
-      "description": "Creates a natural, friendly connection: finds common ground, shows genuine interest, keeps a balanced two-way conversation, and respects the other person's time."
+      "description": "Creates a natural two-way connection: finds common ground, shows genuine interest, keeps the talking balanced, reads the other person's cues and respects their time.",
+      "signals": ["uses their name", "finds a shared interest or experience", "reads a cue that they are busy", "talks for more than 60% of the words (negative)"],
+      "anchors": {
+        "40": "One-sided: either an interview or a monologue; no reaction to the person's mood or time.",
+        "70": "Warm and polite, respects their time, but common ground is not really explored.",
+        "90": "A genuine two-way exchange: a shared interest found, their cues read, and the person visibly warmed up (interest went up after specific lines)."
+      }
     },
     {
       "id": "clarity",
       "name": "Communication clarity",
       "weight": 20,
-      "description": "Expresses ideas clearly and concisely, with a sensible structure, at a length suited to the situation."
+      "description": "Makes one clear point per turn, at a length that fits a busy listener, without rambling or hedging.",
+      "signals": ["an intro under 25 words", "one idea per turn", "a turn over 80 words (negative)", "hedging words such as 'maybe', 'kind of', 'I guess' (negative)"],
+      "anchors": {
+        "40": "Rambling turns, several ideas at once, or so hedged that the point is unclear.",
+        "70": "Clear and mostly concise; one or two turns run long or hedge.",
+        "90": "Every turn lands one clear point at a length that fits a busy listener."
+      }
     },
     {
       "id": "self_presentation",
-      "name": "Professional self-presentation",
+      "name": "Pitch and close",
       "weight": 20,
-      "description": "Introduces themselves and their background and goals clearly and credibly; appropriate professionalism; closes the conversation well (e.g. a clear next step)."
+      "description": "Says who they are, why they are talking to this person and one proof point, then closes with a specific next step.",
+      "signals": ["states who they are and why they are talking to this person", "gives one proof point (a project, club, internship)", "asks for a specific next step", "never says what they want (negative)"],
+      "anchors": {
+        "40": "Name only, or no reason given for the conversation; no close.",
+        "70": "Name, background and goal stated; close is polite but vague.",
+        "90": "A crisp intro with a reason and a proof point, and a close that asks for a specific next step the person agreed to."
+      }
+    }
+  ],
+  "group_criteria_note": "Applied in code only when the conversation had more than one character (a group chat at the rooftop party). Added on top of the criteria above; the overall score is weighted over whatever criteria were scored.",
+  "group_criteria": [
+    {
+      "id": "inclusion",
+      "name": "Including everyone",
+      "weight": 20,
+      "applies_to": "group",
+      "description": "In a group, brings every person into the conversation: addresses people by name, asks each person something, picks up what the quieter ones said, and does not talk to one person while the others stand there.",
+      "signals": ["addresses each person by name at least once", "asks a question to someone other than the lead", "picks up a point a quieter person made", "every question goes to the same person (negative)", "someone is never spoken to (negative)"],
+      "anchors": {
+        "40": "Talked to one person; at least one other person was never addressed or asked anything.",
+        "70": "Everyone was addressed by name, but one person got most of the questions and the others got a token mention.",
+        "90": "Questions and follow-ups were spread across the group, a quieter person's point was picked up, and the conversation felt shared."
+      }
     }
   ]
 }
