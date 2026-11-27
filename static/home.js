@@ -29,12 +29,6 @@
     bind("demoBtn", () => typeof startDemo === "function" && startDemo());
     bind("goSetup", () => typeof go === "function" && go("setup"));
     document.querySelectorAll("#setup .card h2").forEach((h) => { h.textContent = h.textContent.replace(/^(\d)\s*·\s*/, "$1. "); });
-    const logo = document.querySelector(".topbar .brand .logo");
-    if (logo && !logo.querySelector("img")) {
-      const img = document.createElement("img");
-      img.src = "/brand/mark.png"; img.alt = ""; img.className = "brand-mark";
-      logo.replaceWith(img);
-    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();

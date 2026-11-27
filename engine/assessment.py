@@ -461,9 +461,10 @@ Rules:
 - phases: opening (how you introduced yourself), questions (what you asked), pitch (did you say what you want and why), close (did you ask for a next step). verdict good, mixed or bad, with a few words.
 - coach_line: the first thing a coach would say after the conversation, one sentence, max 18 words, plain words, second person. Example: "Good opener, she noticed you had done your homework. Then you told her what you want but not why."
 - headline_fix must sit on the worst-labelled student turn.
-- character_impression: 2–3 sentences in the FIRST PERSON from the character's point of view ("I thought..."), consistent with the interest moments you are given. In a group chat, write it from the lead character's point of view and mention how the others seemed to take it.
+- character_impression: 2–3 sentences in the FIRST PERSON from the character's point of view ("I thought..."), consistent with the interest moments you are given. Refer to the student by first name or as "they"; never guess their gender. In a group chat, write it from the lead character's point of view and mention how the others seemed to take it.
 - GROUP CHATS: character lines are labelled with each speaker's name. Always say who said what by name. If the rubric has an inclusion criterion, judge whether the student brought everyone in (addressed people by name, asked each person something, picked up what the quieter ones said) or talked to one person while the others stood there. Use the GROUP INCLUSION counts as evidence, then quote the turns.
 - headline_fix: the single change with the biggest payoff, tied to the student turn where it shows most. try_instead is spoken, in the student's voice, max 35 words.
+- In try_instead and better_responses, never invent facts about the student. Where the line needs something only they know (what their project was, which company, a number), put a short placeholder in square brackets, like "[what the model valued]".
 - strengths and areas_to_improve: 2 or 3 each, each tied to a turn number, each a concrete behaviour, not a trait.
 - better_responses: 1–2 moments. Use the student's turn number; write a stronger version of what they could have said and explain why it is better.
 - next_time: max 3 tips, each tied to the turn that shows why it is needed.

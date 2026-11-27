@@ -15,12 +15,12 @@ body:has(#dashboard:not(.hidden)) { background: var(--home-bg); color: var(--hom
 body:has(#dashboard:not(.hidden)) .topbar { background: var(--home-bg); border-bottom-color: rgba(27, 24, 19, 0.08); }
 body:has(#dashboard:not(.hidden)) .nav button { color: var(--home-ink); }
 
-.topbar .brand { display: flex; align-items: center; gap: 8px; font-family: var(--home-display); font-weight: 800; letter-spacing: -0.02em; }
-.topbar .brand .brand-mark { width: 30px; height: 30px; object-fit: cover; mix-blend-mode: multiply; }
+.topbar .brand { display: flex; align-items: center; font-family: var(--home-display); font-weight: 800; letter-spacing: -0.02em; font-size: 20px; }
+.topbar .brand .logo { display: none; }
 
 #dashboard .hero { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; overflow: visible; }
 #dashboard .hero .hero-sky, #dashboard .hero .hero-in { display: none; }
-#dashboard .home-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 26px; padding: 56px 16px 0; }
+#dashboard .home-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 24px; padding: 48px 16px 0; }
 #dashboard .home-hero h1 { margin: 0; font-family: var(--home-display); font-weight: 800; font-size: clamp(44px, 6vw, 76px); letter-spacing: -0.03em; line-height: 0.98; max-width: 920px; color: var(--home-ink); }
 #dashboard .home-hero h1 .before { color: var(--home-green); }
 #dashboard .home-buttons { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
@@ -31,7 +31,7 @@ body:has(#dashboard:not(.hidden)) .nav button { color: var(--home-ink); }
 #dashboard .home-buttons .line:hover { background: rgba(27, 24, 19, 0.05); }
 #dashboard .home-buttons .home-setup { display: none; }
 
-#dashboard .home-figure { position: relative; width: min(600px, 92vw); aspect-ratio: 1 / 1; margin: 8px auto 0; }
+#dashboard .home-figure { position: relative; width: min(420px, 80vw); aspect-ratio: 1 / 1; margin: -40px auto 0; }
 #dashboard .home-figure img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* The stem runs from the bubble (79.7%, 41.5%) up to the loops at about -28deg. The key turns around that stem,
  * so the loops swing towards and away from the viewer like a real wind-up key: align the stem with the x axis,
