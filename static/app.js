@@ -409,18 +409,21 @@ async function tick() {
   const secs = Math.floor(t() / 1000), total = S.minutes * 60;
   $("timer").textContent = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
   $("ringFg").style.strokeDashoffset = String(641 * (1 - Math.min(1, secs / total)));
+  const remaining = total - secs;
+  // Hard stop: a voice call ends when the mode's time is up (credits). If they're mid-sentence, up to 8 s to finish it.
+  // (Every agent also has a 16-min cap on the ElevenLabs side, engine/voice.py MAX_DURATION_S.)
+  if (S.channel === "voice" && !S.ended && S.conv && remaining <= 0 && (!S.aiSpeaking || remaining <= -8)) { finish("time_limit"); return; }
   if (S.mode === "event") {
     if (!S.ended && Date.now() - (S.lastPoll || 0) > 5000) { S.lastPoll = Date.now(); pollEventTime(); }
     return;
   }
   if (S.channel !== "voice" || S.ended || !S.conv) return;
-  const remaining = total - secs, soonAt = (S.mode === "elevator" || S.mode === "lift") ? 25 : 90;
-  const key = remaining <= 0 ? "up" : remaining <= soonAt ? "soon" : null;
+  const soonAt = (S.mode === "elevator" || S.mode === "lift") ? 25 : 90;
+  const key = remaining <= 10 ? "up" : remaining <= soonAt ? "soon" : null;   // "up" 10 s early so the goodbye fits
   if (key && !S.closingSent[key]) {
     S.closingSent[key] = true;
     try { const r = await api(`/api/session/${S.session.session_id}/time`, {}); if (r.stage_direction) { S.conv.sendContextualUpdate(r.stage_direction); updateDirector(null, r.stage_direction); } } catch {}
   }
-  if (remaining <= -45 && !S.ended) finish("time_limit"); // safety net if the goodbye never comes
 }
 
 // ---------------- networking event: hidden time budget, goodbyes ----------------
