@@ -8,6 +8,7 @@ streaming text-to-speech are all handled by ElevenLabs).
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -60,7 +61,7 @@ def list_voices() -> list[dict]:
     for v in data.get("voices", []):
         labels = v.get("labels") or {}
         out.append({
-            "voice_id": v["voice_id"], "name": v.get("name", ""),
+            "voice_id": v["voice_id"], "name": v.get("name", ""), "category": v.get("category", ""),
             "gender": labels.get("gender", ""), "accent": labels.get("accent", ""),
             "description": labels.get("description", "") or labels.get("descriptive", ""),
         })
@@ -88,8 +89,22 @@ GOODBYES = {
 SHARED_GOODBYE = "Sorry, I have to head off now. It was good talking to you."
 
 LLM_SETTINGS = {"temperature": 0.7, "max_tokens": 200}          # llm + reasoning_effort come from config (VOICE_LLM, VOICE_REASONING)
-TTS_SETTINGS = {"model_id": "eleven_v4_turbo", "expressive_mode": True, "stability": 0.35}   # v4 Turbo, expressive: [laughs] etc. performed
-ASR_SETTINGS = {"provider": "scribe_v3_live", "quality": "high", "keywords": ["LinkedIn", "NTU", "ElevenLabs"]}
+TTS_SETTINGS = {"model_id": "eleven_v4_turbo", "expressive_mode": True, "stability": 0.35}
+# Per-personality TTS model (A/B test 27 Nov: v3 Conversational kept the Singaporean accent best for the chatty
+# characters; v4 Turbo with a higher similarity for the rest). v3 Conversational adds ~65-180 ms per reply.
+PERSONALITY_TTS = {
+    "friendly": {"model_id": "eleven_v3_conversational"},
+    "curious": {"model_id": "eleven_v3_conversational"},
+    "busy": {"model_id": "eleven_v4_turbo", "similarity_boost": 0.92},
+    "difficult": {"model_id": "eleven_v4_turbo", "similarity_boost": 0.92},
+    "formal": {"model_id": "eleven_v4_turbo", "similarity_boost": 0.92},
+}   # v4 Turbo, expressive: [laughs] etc. performed
+# Keyterms bias speech-to-text towards these words (ElevenLabs allows up to 50). Singlish ones so a Singaporean user's
+# "can or not" or "paiseh" is transcribed as said.
+ASR_KEYTERMS = ["LinkedIn", "NTU", "ElevenLabs",
+                "lah", "leh", "lor", "meh", "hor", "sia", "shiok", "sian", "paiseh", "jialat", "makan", "walao", "can or not"]
+assert len(ASR_KEYTERMS) <= 50
+ASR_SETTINGS = {"provider": "scribe_v3_live", "quality": "high", "keywords": ASR_KEYTERMS}
 VAD_SETTINGS = {"background_voice_detection": True}             # ignore other people talking in the background
 # Backchannels that should NOT count as interrupting the character (exactly the dashboard's English list).
 IGNORE_TERMS = ["mmhmm", "uhhuh", "uh huh", "uh", "mm", "hmm", "okay", "ok", "okey", "i see", "go on", "go ahead", "right", "gotcha"]
@@ -142,7 +157,7 @@ def _analysis_settings() -> dict:
 OVERRIDE_PERMISSIONS = {
     "conversation_config_override": {
         "agent": {"language": True, "prompt": {"prompt": True}},
-        "tts": {"voice_id": True},
+        "tts": {"voice_id": True, "speed": True},   # speed: per-character pace (data/character_voices.json)
     }
 }
 OPENING_VAR = "opening_line"
@@ -163,12 +178,148 @@ def _llm_settings() -> dict:
 MAX_SUPPORTED_VOICES = 9   # ElevenLabs multi-voice: at most 10 voices per agent, including the default one
 
 
+# ---- Per-character voices (data/character_voices.json: Voice Design voices, light Singaporean English) ----
+SPEED_RANGE = (0.7, 1.2)   # what ElevenLabs accepts for tts speed
+_CV: tuple[float, dict] | None = None
+
+
+def load_character_voices() -> dict:
+    """data/character_voices.json (re-read when the file changes). Missing or broken file = {} (agent defaults)."""
+    global _CV
+    p = config.DATA_DIR / "character_voices.json"
+    try:
+        m = p.stat().st_mtime
+        if not _CV or _CV[0] != m:
+            _CV = (m, json.loads(p.read_text()))
+        return _CV[1]
+    except Exception:
+        return {}
+
+
+def _speed(v) -> float | None:
+    try:
+        return round(min(max(float(v), SPEED_RANGE[0]), SPEED_RANGE[1]), 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def _designed(v: dict) -> bool:
+    """Our own Voice Design voices: kept out of the premade fallback pool (app.js voiceFor does the same)."""
+    return v.get("category") == "generated" or (v.get("name") or "").startswith("Rapport")   # "Rapport – X", "Rapport lib – X"
+
+
+AGENT_DEFAULT = "agent"   # Custom practice dropdown value: use the ElevenLabs agent's own default voice
+
+# Closest personalities, nearest first: used when no designed voice of the right gender has the exact personality.
+CLOSEST = {
+    "friendly": ["friendly", "curious", "formal", "busy", "difficult"],
+    "curious": ["curious", "friendly", "busy", "formal", "difficult"],
+    "busy": ["busy", "difficult", "formal", "curious", "friendly"],
+    "difficult": ["difficult", "busy", "formal", "curious", "friendly"],
+    "formal": ["formal", "busy", "difficult", "friendly", "curious"],
+}
+# Common first names (English, Singaporean Chinese, Malay, Indian), only to avoid giving a woman a man's voice or the
+# reverse. Ambiguous names are left out on purpose: unknown gender = the agent's default voice.
+_FEMALE = set("""sarah priya germaine meiling mei ling rachel rebecca jessica jennifer emily emma olivia sophia sophie grace
+hannah chloe charlotte amelia isabella mia ella lily zoe natalie nicole michelle stephanie amanda melissa samantha laura
+anna hui wen xin jia yi shu ting qian fang yan joanne joyce cheryl sharon shirley vivian wendy winnie yvonne angela
+angeline audrey belinda carol caroline catherine cindy claire clara clarissa daphne denise diana elaine eleanor elizabeth
+esther eunice evelyn fiona gillian gwen hazel helen irene jacqueline jane janet jasmine jean jenny joan josephine judy julia
+karen kate katherine kathleen kimberly linda lisa louise lucy lydia margaret maria mary megan melanie miranda monica nancy
+nina pamela patricia pauline phoebe rose ruth sandra serena sheila siti nur nurul aisyah aishah fatimah farah nadia noor
+zarina aishwarya ananya deepa divya kavya lakshmi meera nisha pooja radha rani shalini shanti sunita swati anjali kavitha
+geetha vani valerie veronica victoria abigail alicia allison amy ashley bella brenda bridget celine chelsea crystal debbie
+dorothy eva faith gloria heather ivy jade janice jolene karen kelly leah lena lorraine madeline mandy maureen melody nora
+olive priscilla regina rosalind sabrina selina sylvia tiffany tracy vanessa wei""".split()) - {"wei", "ling", "yi", "jia", "xin", "wen"}
+_MALE = set("""marcus jovan pinwei daniel ethan john james michael david robert william richard joseph thomas charles christopher
+matthew anthony mark donald steven paul andrew joshua kenneth kevin brian george timothy ronald edward jason jeffrey ryan
+jacob gary nicholas eric jonathan stephen larry justin scott brandon benjamin samuel gregory alexander frank patrick
+raymond jack dennis jerry tyler aaron jose adam henry nathan douglas zachary peter kyle walter harold jeremy ethan carl
+keith roger gerald christian terry sean arthur austin noah lawrence jesse joe bryan billy jordan albert dylan bruce willie
+gabriel alan juan logan wayne ralph roy eugene randy vincent russell louis philip bobby johnny bradley darren desmond
+dominic edmund elliot gavin glenn ivan jared jeremiah jerome kelvin leon lionel malcolm marvin melvin nigel oscar owen
+quentin reuben rodney ronald shawn simon spencer stanley terence victor warren xavier zack wilson clement clarence cedric
+eugene ernest gordon herbert irwin jonas julian kenny lester lucas luke max mason nicholas oliver ray reginald roland
+rupert sebastian shane trevor tristan wesley muhammad mohammad mohamed ahmad ahmed abdul hafiz hakim ismail iskandar
+farid faisal haziq hazwan irfan khairul syed zul zulkifli amir arif aziz rajesh ramesh suresh mahesh ganesh vijay arjun
+rahul ravi sanjay karthik kumar prakash anand ashok deepak dinesh harish naveen pradeep rajiv sunil vikram venkat
+wei jun jie hao kai ming hong zhi""".split()) - {"wei", "jun", "kai", "ming", "hong", "zhi", "jie", "hao"}
+
+
+def profile_gender(profile: dict | None) -> str | None:
+    """'female', 'male' or None (unknown). From, in order: a gender field; a world character with the same name; pronouns
+    like "(She/Her)" in the name, headline or About; a common first name. Unknown is fine: the caller uses the
+    agent's default voice and says so."""
+    p = profile if isinstance(profile, dict) else {}
+    g = str(p.get("gender") or "").strip().lower()
+    if g in ("female", "f", "woman"): return "female"
+    if g in ("male", "m", "man"): return "male"
+    name = str(p.get("full_name") or "").strip()
+    try:
+        for c in json.loads((config.DATA_DIR / "characters.json").read_text()).get("characters", []):
+            if name and (c.get("profile") or {}).get("full_name") == name and (c.get("voice_hint") or {}).get("gender") in ("female", "male"):
+                return c["voice_hint"]["gender"]
+    except Exception:
+        pass
+    text = " ".join(str(p.get(k) or "") for k in ("full_name", "preferred_name", "headline", "summary")).lower()
+    she = len(re.findall(r"\bshe\s*/\s*(?:her|they)\b", text))
+    he = len(re.findall(r"\bhe\s*/\s*(?:him|they)\b", text))
+    if she and not he: return "female"
+    if he and not she: return "male"
+    first = re.split(r"[\s(]+", (str(p.get("preferred_name") or "").strip() or name).lower())[0] if (p.get("preferred_name") or name) else ""
+    first = re.sub(r"[^a-z]", "", first)
+    if first in _FEMALE and first not in _MALE: return "female"
+    if first in _MALE and first not in _FEMALE: return "male"
+    return None
+
+
+def call_voice(character_id: str | None, personality: str, picked: str | None = None, profile: dict | None = None) -> dict:
+    """Which voice and speed a call uses. Returns {"voice_id": str|None, "speed": float|None, "source": str}.
+    - a world character listed in data/character_voices.json: their designed voice and speed (lift, rooftop, groups);
+    - Custom practice: the voice picked in the dropdown; left on "Auto", a designed voice of the PROFILE's gender with
+      the closest personality (never a woman's name with a man's voice); gender unknown = the agent's default voice;
+      "agent" = the agent's default voice;
+    - anyone else (a world character not in the file): the voice the browser picked, else the agent default.
+    voice_id None means: send no voice override (the agent's default voice is used)."""
+    cv = load_character_voices()
+    voices, pspeed = cv.get("voices") or {}, cv.get("personality_speed") or {}
+    speed = _speed(pspeed.get(personality))
+    if character_id and isinstance(voices.get(character_id), dict) and voices[character_id].get("voice_id"):
+        v = voices[character_id]
+        return {"voice_id": v["voice_id"], "speed": _speed(v.get("speed")) or speed, "source": f"character:{character_id}"}
+    if picked == AGENT_DEFAULT:
+        return {"voice_id": None, "speed": speed, "source": "agent default (picked)"}
+    if picked:
+        return {"voice_id": picked, "speed": speed, "source": "picked"}
+    if not character_id:   # Custom practice on "Auto": the profile's gender, then the closest personality
+        gender = profile_gender(profile)
+        if not gender:
+            return {"voice_id": None, "speed": speed, "source": "agent default (gender unknown)", "gender": None}
+        pers = {cid: c.get("personality") for cid, c in _world_personalities().items()}
+        mine = [cid for cid, v in voices.items() if isinstance(v, dict) and v.get("voice_id") and v.get("gender") == gender]
+        for want in CLOSEST.get(personality, [personality]):
+            for cid in mine:
+                if pers.get(cid) == want:
+                    return {"voice_id": voices[cid]["voice_id"], "speed": speed, "source": f"{gender}, closest:{cid}", "gender": gender}
+        if mine:
+            return {"voice_id": voices[mine[0]]["voice_id"], "speed": speed, "source": f"{gender}:{mine[0]}", "gender": gender}
+    return {"voice_id": None, "speed": speed, "source": "agent default"}
+
+
+def _world_personalities() -> dict:
+    try:
+        return {c["id"]: c for c in json.loads((config.DATA_DIR / "characters.json").read_text()).get("characters", [])}
+    except Exception:
+        return {}
+
+
 def character_voices(voices: list[dict], characters: list[dict] | None = None) -> list[dict]:
     """Multi-voice for 3D group chats (Pin Wei's group chat contract): one voice per world character, labelled with
     their first name, so a reply like "<Sarah>Hi.</Sarah><Priya>Hello.</Priya>" is spoken in two voices.
-    Picks the SAME voice as static/app.js voiceFor() (same gender pool, nth character of that gender), so a
-    person sounds the same alone and in a group. Untagged text uses the session's own voice (the lead).
-    Keep this in step with voiceFor() if that changes."""
+    Uses each character's designed voice from data/character_voices.json (the same one call_voice() sends in a solo
+    call), so a person sounds the same alone and in a group. A character not in that file falls back to the SAME voice
+    as static/app.js voiceFor() (gender pool, nth character of that gender). Untagged text uses the session's own voice."""
+    designed = load_character_voices().get("voices") or {}
     if characters is None:
         try:
             characters = json.loads((config.DATA_DIR / "characters.json").read_text()).get("characters", [])
@@ -177,18 +328,20 @@ def character_voices(voices: list[dict], characters: list[dict] | None = None) -
     out, seen, same_gender = [], set(), {}
     for c in characters:
         hint, prof = c.get("voice_hint"), c.get("profile") or {}
-        if not voices or not hint and not isinstance(hint, dict):   # same as app.js `!character?.voice_hint` ({} counts as set)
+        mine = (designed.get(c.get("id")) or {}).get("voice_id") if isinstance(designed.get(c.get("id")), dict) else None
+        if not mine and (not [v for v in (voices or []) if not _designed(v)] or not hint and not isinstance(hint, dict)):   # same as app.js `!character?.voice_hint`
             continue
         hint = hint if isinstance(hint, dict) else {}
         g = (hint.get("gender") or "").lower()
         same_gender[g] = same_gender.get(g, -1) + 1   # nth character of this gender: spreads them over the voices
-        pool = [v for v in voices if (v.get("gender") or "").lower() == g] or voices
+        premade = [v for v in (voices or []) if not _designed(v)]   # same pool as app.js voiceFor()
+        pool = [v for v in premade if (v.get("gender") or "").lower() == g] or premade or [{"voice_id": None}]
         label = ((prof.get("preferred_name") or "").strip() or (prof.get("full_name") or "").strip().split(" ")[0])
         if not label or label in seen:
             continue
         seen.add(label)
         # ElevenLabs shows every label + description to the LLM, in solo calls too: keep it short and say it's group-only
-        out.append({"label": label, "voice_id": pool[same_gender.get(g, 0) % len(pool)]["voice_id"],
+        out.append({"label": label, "voice_id": mine or pool[same_gender.get(g, 0) % len(pool)]["voice_id"],
                     "description": f"Only in a group conversation the prompt says {label} is part of: {label}'s lines. Never otherwise."})
     return out[:MAX_SUPPORTED_VOICES]
 
@@ -197,7 +350,10 @@ def managed_config(personality: str | None = None, voices: list[dict] | None = N
     """Every conversation_config setting this app manages for an agent (the prompt text itself is sent per session).
     The voice_id is NOT included, so a voice picked in the dashboard is kept. With `voices` (voice.list_voices()),
     it also sets tts.supported_voices for group chats; that can't be sent per session, only set on the agent."""
-    tts = dict(TTS_SETTINGS)
+    tts = {**TTS_SETTINGS, **PERSONALITY_TTS.get(personality or "", {})}
+    sp = _speed((load_character_voices().get("personality_speed") or {}).get(personality or ""))
+    if sp:   # the agent's default pace; each call also sends its character's own speed as an override
+        tts["speed"] = sp
     if voices is not None:
         tts["supported_voices"] = character_voices(voices)
     return {
@@ -284,7 +440,8 @@ def allowed_overrides(agent_id: str) -> dict:
     o = ((get_agent(agent_id).get("platform_settings") or {}).get("overrides") or {}).get("conversation_config_override") or {}
     a, t = o.get("agent") or {}, o.get("tts") or {}
     out = {"first_message": bool(a.get("first_message")), "language": bool(a.get("language")),
-           "prompt": bool((a.get("prompt") or {}).get("prompt")), "voice_id": bool(t.get("voice_id"))}
+           "prompt": bool((a.get("prompt") or {}).get("prompt")), "voice_id": bool(t.get("voice_id")),
+           "speed": bool(t.get("speed"))}
     _ALLOWED[agent_id] = (time.time(), out)
     return out
 
@@ -299,12 +456,14 @@ def safe_overrides(agent_id: str, overrides: dict) -> tuple[dict, list[str]]:
     try:
         ok = allowed_overrides(agent_id)
     except VoiceError:
-        ok = {"prompt": True, "language": True, "voice_id": True}
+        ok = {"prompt": True, "language": True, "voice_id": True, "speed": False}
     for key, flag in (("prompt", "prompt"), ("language", "language")):
         if key in agent and not ok[flag]:
             agent.pop(key); dropped.append(flag)
     if "voiceId" in tts and not ok["voice_id"]:
         tts.pop("voiceId"); dropped.append("voice_id")
+    if "speed" in tts and not ok.get("speed"):
+        tts.pop("speed"); dropped.append("speed")
     out = {"agent": agent} if agent else {}
     if tts:
         out["tts"] = tts
