@@ -389,3 +389,16 @@ canvas.real3d { filter: contrast(1.04) saturate(1.06); }
 .help3d { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 10px; }
 .help3d ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: 14px; line-height: 1.45; }
 .help3d kbd { font-size: 12px; }
+
+/* ---- walk-up talking: small subtitles (only your conversation) + text fallback line ---- */
+#lift3d .l3-floor { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 4; }
+.subs3d { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); width: min(720px, calc(100% - 32px)); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 4; }
+.sub3d { max-width: 100%; background: rgba(8,10,18,.62); color: #f8fafc; font-family: Verdana, Tahoma, "Trebuchet MS", sans-serif; font-size: 14px; line-height: 1.4; padding: 4px 10px; border-radius: 3px; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.8); animation: sub3dIn .15s ease-out; transition: opacity .6s ease; }
+.sub3d b { font-weight: 700; color: #fde68a; }
+.sub3d.me { color: #cbd5e1; }
+.sub3d.me b { color: #93c5fd; }
+.sub3d.out { opacity: 0; }
+@keyframes sub3dIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.type3d { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); z-index: 5; }
+.type3d input { width: 100%; box-sizing: border-box; background: rgba(8,10,18,.85); color: #f8fafc; border: 1px solid rgba(253,230,138,.45); border-radius: 3px; padding: 8px 12px; font: 14px Verdana, Tahoma, sans-serif; outline: none; }
+

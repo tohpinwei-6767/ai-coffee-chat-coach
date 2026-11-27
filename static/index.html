@@ -186,13 +186,16 @@
       <div id="title3d" class="title3d"></div>
       <div id="say3d" class="bubble3d say3d"></div>
       <div id="act3d" class="act3d"></div>
+      <div id="l3Floor" class="l3-floor hidden">▲ 1</div>
+      <div id="subs3d" class="subs3d" aria-live="polite"></div>
+      <div id="type3d" class="type3d hidden"><input id="type3dIn" autocomplete="off" placeholder="Type what you'd say, Enter to send · Esc to cancel" /></div>
       <div class="vignette3d"></div>
       <div id="helpPanel" class="talk-panel help3d hidden">
         <b>How it works</b>
         <ul>
           <li><b>Left lift: elevator pitch.</b> Someone is inside on their phone. You speak first, and you only have the ride.</li>
-          <li><b>Right lift: rooftop networking party.</b> Walk up to anyone, aim at them and press <kbd>E</kbd> to talk.</li>
-          <li><b>Turn on voice chat</b> when you start a conversation (choose Voice; it needs your microphone), or type in Text mode.</li>
+          <li><b>Right lift: rooftop networking party.</b> Walk up to anyone (about an arm's length), face them and just start talking. Walk away to end the chat; it's saved automatically.</li>
+          <li><b>You talk out loud</b> (it needs your microphone). Small subtitles show what you both say. If voice isn't set up, press <kbd>Enter</kbd> to type instead.</li>
           <li>On the roof you can invite people to the fire or the bar, ask to meet for a coffee next week, or ask them to introduce you to someone they know.</li>
           <li><kbd>X</kbd> opens your phone with today's guests and news. Double-tap <kbd>W</kbd> to run.</li>
         </ul>
@@ -238,7 +241,7 @@
           </div>
           <span class="badge" id="modeBadge">Coffee Chat</span>
         </div>
-        <div id="stage3d" class="stage3d"><div id="l3Floor" class="l3-floor hidden">▲ 1</div>
+        <div id="stage3d" class="stage3d">
           <button class="l3-phone-btn in-live" id="phoneBtnLive" title="Check who's in the office today">📱 Phone</button></div>
         <div class="orb-area">
           <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
