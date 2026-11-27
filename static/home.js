@@ -6,7 +6,10 @@
     const dash = document.getElementById("dashboard");
     const hero = dash && dash.querySelector(".hero");
     if (!hero || hero.querySelector(".home-hero")) return;
-    hero.innerHTML = `
+    // Keep Pin Wei's hero markup in the DOM, hidden: dashboard.js writes into #eventName, #eventTagline and #heroGo
+    // during init, and removing them would throw and stop the whole app from starting.
+    hero.querySelectorAll(".hero-in, .hero-sky").forEach((el) => el.setAttribute("hidden", ""));
+    hero.insertAdjacentHTML("beforeend", `
       <div class="home-hero">
         <h1>Practise the conversation <span class="before">before</span> it counts.</h1>
         <div class="home-buttons">
@@ -18,13 +21,14 @@
           <img src="/brand/bubble-nokey.png" alt="">
           <img src="/brand/key.png" alt="" class="key">
         </figure>
-      </div>`;
+      </div>`);
     const actions = dash.querySelector(".actions");
     if (actions) actions.remove();
     const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     bind("goLift", () => typeof go === "function" && go("lift3d"));
     bind("demoBtn", () => typeof startDemo === "function" && startDemo());
     bind("goSetup", () => typeof go === "function" && go("setup"));
+    document.querySelectorAll("#setup .card h2").forEach((h) => { h.textContent = h.textContent.replace(/^(\d)\s*·\s*/, "$1. "); });
     const logo = document.querySelector(".topbar .brand .logo");
     if (logo && !logo.querySelector("img")) {
       const img = document.createElement("img");
