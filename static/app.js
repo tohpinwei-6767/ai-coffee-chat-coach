@@ -98,7 +98,7 @@ async function init() {
   restoreProfile();
 
   window.Dashboard?.init();
-  go("dashboard");
+  go("lift3d");   // the game opens on its loading screen, then the start menu
 }
 
 function renderChoices(elId, items, key, sub) {
@@ -314,7 +314,8 @@ function flashInterrupt() {
 
 function onVad(score) {
   const now = Date.now();
-  if (score > 0.6) {
+  const on = window.Settings?.vadOn?.() ?? 0.6;   // microphone sensitivity (Settings)
+  if (score > on) {
     S.vadLowSince = 0;
     if (!S.userSpeaking && !S.muted) {
       S.userSpeaking = true;
@@ -322,7 +323,7 @@ function onVad(score) {
       $("chipUser").classList.add("on");
       if (!S.aiSpeaking) setOrb("user");
     }
-  } else if (S.userSpeaking && score < 0.3) {
+  } else if (S.userSpeaking && score < on / 2) {
     if (!S.vadLowSince) S.vadLowSince = now;
     else if (now - S.vadLowSince > 700) endUserSpeech();
   }
@@ -388,7 +389,7 @@ function speakReply(text) {
   if (!window.speechSynthesis || !$("readAloud")?.checked || S.ended) return;
   const clean = stripTags(text.replace(/^\[offline demo\]\s*/i, ""));
   const u = new SpeechSynthesisUtterance(clean);
-  u.voice = browserVoice(S.npcGender); u.rate = 1.03;
+  u.voice = browserVoice(S.npcGender); u.rate = 1.03; u.volume = window.Settings?.voice ?? 1;
   READ.utter = u; READ.text = clean; READ.chars = 0;
   u.onstart = () => { S.aiSpeaking = true; setOrb("speaking"); };
   u.onboundary = (e) => { READ.chars = e.charIndex; };
