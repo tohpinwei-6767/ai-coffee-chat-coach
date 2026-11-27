@@ -383,7 +383,7 @@ window.Report = (() => {
       ${tilesHtml(r)}
       ${flat(`What you got wrong about ${esc(firstC)}`, wrongHtml(r))}
       ${scored ? flat("Rubric", r.criteria.map((c) => criterionHtml(c, false)).join("") + `<p class="honest">Every score rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>`) : ""}
-      ${r.swap_responses?.length ? flat("Try these instead", r.swap_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}” ${turnBtn(b.turn)}</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p></div>`).join("")) : ""}
+      ${r.better_responses?.length ? flat("Try these instead", r.better_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}” ${turnBtn(b.turn)}</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p></div>`).join("")) : ""}
       ${flat("Who was in the group", groupHtml(r))}
       <div id="reportExtras"></div>
       </div></details>
