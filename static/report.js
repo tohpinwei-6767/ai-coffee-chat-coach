@@ -238,7 +238,7 @@ window.Report = (() => {
       <div class="ptitle display"><button class="back" id="stepBack">← Summary</button><span class="star">★</span> Turn ${i + 1} of ${turns.length}</div>
       <div class="coach"><div class="face">Coach</div><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
       ${said ? `<div class="note-block"><div class="t">What ${esc(firstC)} had just said</div><div class="b">“${esc(said)}”</div></div>` : ""}
-      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#2fbf8f;width:20px;height:20px">★</span>Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}</div>` : ""}
+      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#2fbf8f;width:20px;height:20px">★</span>Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}${ownVoice() ? `<div class="w">Your own voice, cloned with your consent for this demo.</div>` : ""}</div>` : ""}
       <div class="foot">
         <div class="nav">
           <div class="arrows"><button id="stepPrev" aria-label="Previous turn" ${i === 0 ? "disabled" : ""}>‹</button><button id="stepNext" aria-label="Next turn" ${i === turns.length - 1 ? "disabled" : ""}>›</button></div>
@@ -359,7 +359,7 @@ window.Report = (() => {
         hearAudio[key] = new Audio("data:audio/mpeg;base64," + res.audio_b64);
         hearAudio[key].play();
         b.textContent = was;
-      } catch (err) { b.textContent = err.message || "Couldn't play it"; }
+      } catch (err) { b.textContent = "Couldn't play it"; b.title = err.message || ""; setTimeout(() => { b.textContent = was; }, 4000); }
       finally { b.disabled = false; }
     }));
   }

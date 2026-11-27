@@ -55,7 +55,8 @@ def _multipart(fields: dict[str, str], file_path: Path) -> tuple[bytes, str]:
     for k, v in fields.items():
         out += f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
     ctype = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
-    out += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{file_path.name}\"\r\n"
+    safe_name = re.sub(r"[^\w.-]", "_", file_path.name) or "recording"
+    out += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{safe_name}\"\r\n"
             f"Content-Type: {ctype}\r\n\r\n").encode()
     out += file_path.read_bytes()
     out += f"\r\n--{boundary}--\r\n".encode()
@@ -130,8 +131,6 @@ def main() -> None:
     args = ap.parse_args()
     if not config.ELEVENLABS_API_KEY:
         sys.exit("ELEVENLABS_API_KEY is not set in .env.")
-    if not re.fullmatch(r"\w+", args.cmd):
-        sys.exit("bad command")
     {"add": lambda: add(args.file, args.name), "check": check, "delete": delete}[args.cmd]()
 
 

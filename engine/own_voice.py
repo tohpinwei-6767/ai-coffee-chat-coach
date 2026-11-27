@@ -7,7 +7,7 @@ after the event. Audio is cached on disk so a line costs credits once.
 from __future__ import annotations
 
 import base64
-import json
+import hashlib
 import re
 
 from . import assessment, coach_voice, config
@@ -50,7 +50,8 @@ def say(session_id: str, turn: int) -> dict:
         raise coach_voice.voice.VoiceError("That turn has no suggested line to speak.")
     text = spoken_text(line)
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-    cached = AUDIO_DIR / f"{session_id}-{int(turn)}-{voice_id()[-6:]}.mp3"
+    digest = hashlib.sha1(text.encode()).hexdigest()[:10]   # a changed line gets fresh audio
+    cached = AUDIO_DIR / f"{session_id}-{int(turn)}-{voice_id()[-6:]}-{digest}.mp3"
     if cached.exists():
         audio = cached.read_bytes()
     else:
