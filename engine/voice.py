@@ -160,9 +160,46 @@ def _llm_settings() -> dict:
     return out
 
 
-def managed_config(personality: str | None = None) -> dict:
+MAX_SUPPORTED_VOICES = 9   # ElevenLabs multi-voice: at most 10 voices per agent, including the default one
+
+
+def character_voices(voices: list[dict], characters: list[dict] | None = None) -> list[dict]:
+    """Multi-voice for 3D group chats (Pin Wei's group chat contract): one voice per world character, labelled with
+    their first name, so a reply like "<Sarah>Hi.</Sarah><Priya>Hello.</Priya>" is spoken in two voices.
+    Picks the SAME voice as static/app.js voiceFor() (same gender pool, nth character of that gender), so a
+    person sounds the same alone and in a group. Untagged text uses the session's own voice (the lead).
+    Keep this in step with voiceFor() if that changes."""
+    if characters is None:
+        try:
+            characters = json.loads((config.DATA_DIR / "characters.json").read_text()).get("characters", [])
+        except Exception:
+            characters = []
+    out, seen, same_gender = [], set(), {}
+    for c in characters:
+        hint, prof = c.get("voice_hint"), c.get("profile") or {}
+        if not voices or not hint and not isinstance(hint, dict):   # same as app.js `!character?.voice_hint` ({} counts as set)
+            continue
+        hint = hint if isinstance(hint, dict) else {}
+        g = (hint.get("gender") or "").lower()
+        same_gender[g] = same_gender.get(g, -1) + 1   # nth character of this gender: spreads them over the voices
+        pool = [v for v in voices if (v.get("gender") or "").lower() == g] or voices
+        label = ((prof.get("preferred_name") or "").strip() or (prof.get("full_name") or "").strip().split(" ")[0])
+        if not label or label in seen:
+            continue
+        seen.add(label)
+        # ElevenLabs shows every label + description to the LLM, in solo calls too: keep it short and say it's group-only
+        out.append({"label": label, "voice_id": pool[same_gender.get(g, 0) % len(pool)]["voice_id"],
+                    "description": f"Only in a group conversation the prompt says {label} is part of: {label}'s lines. Never otherwise."})
+    return out[:MAX_SUPPORTED_VOICES]
+
+
+def managed_config(personality: str | None = None, voices: list[dict] | None = None) -> dict:
     """Every conversation_config setting this app manages for an agent (the prompt text itself is sent per session).
-    The voice_id is NOT included, so a voice picked in the dashboard is kept."""
+    The voice_id is NOT included, so a voice picked in the dashboard is kept. With `voices` (voice.list_voices()),
+    it also sets tts.supported_voices for group chats; that can't be sent per session, only set on the agent."""
+    tts = dict(TTS_SETTINGS)
+    if voices is not None:
+        tts["supported_voices"] = character_voices(voices)
     return {
         "agent": {
             **AGENT_OPENING,          # first line comes from the opening_line dynamic variable
@@ -170,7 +207,7 @@ def managed_config(personality: str | None = None) -> dict:
             "max_conversation_duration_message": GOODBYES.get(personality or "", SHARED_GOODBYE),
             "prompt": _llm_settings(),
         },
-        "tts": dict(TTS_SETTINGS),
+        "tts": tts,
         "asr": dict(ASR_SETTINGS),
         "vad": dict(VAD_SETTINGS),
         "turn": _turn_config(personality),
@@ -185,20 +222,26 @@ def config_changes(current: dict, wanted: dict, path: str = "") -> list[tuple[st
         here, cur = f"{path}.{k}" if path else k, (current or {}).get(k)
         if isinstance(v, dict) and isinstance(cur, dict):
             out += config_changes(cur, v, here)
+        elif isinstance(v, list) and isinstance(cur, list) and v and all(isinstance(x, dict) for x in v + cur):
+            # lists of objects (supported_voices): the API adds its own fields and may reorder, so pair them by label
+            # and compare only the fields we set
+            by = {c.get("label"): c for c in cur}
+            if len(v) != len(cur) or any({f: (by.get(w.get("label")) or {}).get(f) for f in w} != w for w in v):
+                out.append((here, cur, v))
         elif cur != v:
             out.append((here, cur, v))
     return out
 
 
-def update_agent(agent_id: str, personality: str | None = None) -> None:
+def update_agent(agent_id: str, personality: str | None = None, voices: list[dict] | None = None) -> None:
     """Agent update (free, no conversation): every managed setting from this file, without recreating the agent."""
     _request("PATCH", f"/v1/convai/agents/{urllib.parse.quote(agent_id)}",
-             {"conversation_config": managed_config(personality)}, timeout=60)
+             {"conversation_config": managed_config(personality, voices)}, timeout=60)
 
 
-def agent_config(voice_id: str | None = None, personality: str | None = None) -> dict:
+def agent_config(voice_id: str | None = None, personality: str | None = None, voices: list[dict] | None = None) -> dict:
     """An agent we create once. Per-session prompt/voice are sent as overrides; turn-taking is per agent."""
-    cc = managed_config(personality)
+    cc = managed_config(personality, voices)
     cc["agent"]["prompt"]["prompt"] = "You are a professional at a networking event. (Replaced per session.)"
     if voice_id:
         cc["tts"]["voice_id"] = voice_id
@@ -212,8 +255,8 @@ def agent_config(voice_id: str | None = None, personality: str | None = None) ->
     }
 
 
-def create_agent(voice_id: str | None = None, personality: str | None = None) -> str:
-    agent_id = _request("POST", "/v1/convai/agents/create", agent_config(voice_id, personality), timeout=60)["agent_id"]
+def create_agent(voice_id: str | None = None, personality: str | None = None, voices: list[dict] | None = None) -> str:
+    agent_id = _request("POST", "/v1/convai/agents/create", agent_config(voice_id, personality, voices), timeout=60)["agent_id"]
     enable_overrides(agent_id)
     return agent_id
 
