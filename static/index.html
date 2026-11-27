@@ -18,6 +18,7 @@
   <script src="/report_extras.js" defer></script>
   <script src="/demo.js" defer></script>
   <script src="/sfx.js" defer></script>
+  <script src="/menu.js" defer></script>
   <!-- 3D lift scene: Three.js (pinned) loaded as an ES module -->
   <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js" } }</script>
   <script type="module" src="/lift3d.js"></script>
@@ -26,8 +27,7 @@
   <header class="topbar">
     <div class="brand"><span class="logo">◐</span> Rapport</div>
     <nav class="nav" id="nav">
-      <button data-go="dashboard">Home</button>
-      <button data-go="setup">Custom practice</button>
+      <button data-go="menu">Home</button>
       <button data-go="reports">Reports</button>
     </nav>
     <div id="statusPills" class="pills"></div>
@@ -184,7 +184,7 @@
         <span><b>Use</b> Aim at it and press <kbd>E</kbd></span>
         <span><b>Phone</b> <kbd>X</kbd></span>
       </div>
-      <button class="ghost l3-back" id="l3Back">Restart</button>
+      <button class="ghost l3-back" id="l3Back">Menu</button>
       <button class="ghost l3-back l3-music" id="l3Music">Music on</button>
       <div id="fade3d" class="fade3d"></div>
       <div id="title3d" class="title3d"></div>
@@ -195,7 +195,7 @@
       <div id="voice3d" class="voice3d hidden" data-s="idle"><span class="v-ic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="v-wave"><i></i><i></i><i></i><i></i><i></i></span><span id="voiceLabel">Listening</span></div>
       <div id="subs3d" class="subs3d" aria-live="polite"></div>
       <div id="guide3d" class="guide3d hidden">
-        <button id="guideA" class="guide-btn primary"><span class="g-top"><span class="k">1</span>Elevator pitch<span class="g-tag">Best for the one minute demo</span></span><small>About 40 seconds in a lift with a senior professional</small></button>
+        <button id="guideA" class="guide-btn primary"><span class="g-top"><span class="k">1</span>Elevator pitch<span class="g-tag">Best for the one minute demo</span></span><small>About 45 seconds in a lift with a senior professional</small></button>
         <button id="guideB" class="guide-btn"><span class="g-top"><span class="k">2</span>Rooftop networking party</span><small>Walk up to anyone and start talking</small></button>
       </div>
       <div id="load3d" class="load3d hidden">
@@ -206,7 +206,7 @@
           <ul class="load3d-steps">
             <li><span class="ic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><div><b>Just talk</b>Allow your microphone. Stand close to someone and face them to start a chat. Walk away to end it.</div></li>
             <li><span class="ic"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span><div><b>Press <kbd>X</kbd> for your phone</b>See who is here tonight, their background and hobbies, and tips on how to approach them.</div></li>
-            <li><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M8 9l1.5-2L11 9M13 15l1.5 2 1.5-2"/></svg></span><div><b>Elevator pitch</b>The one minute demo. You get about 40 seconds in a lift with a senior professional. Impress them and they invite you up to the rooftop party.</div></li>
+            <li><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M8 9l1.5-2L11 9M13 15l1.5 2 1.5-2"/></svg></span><div><b>Elevator pitch</b>The one minute demo. You get about 45 seconds in a lift with a senior professional. Impress them and they invite you up to the rooftop party.</div></li>
             <li><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v6l-3 7M12 13l3 7M8 10h8"/></svg></span><div><b>Find your way</b>Drag to look and use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk. The concierge will show you to the right lift.</div></li>
           </ul>
           <div class="load3d-tip"><div class="load3d-tip-head"><span>Networking tip</span><span id="load3dTipN"></span></div><p id="load3dTip"></p></div>
@@ -215,12 +215,99 @@
           <button id="load3dGo" class="load3d-go" disabled>Getting things ready</button>
         </div>
       </div>
+      <div id="menu3d" class="menu3d hidden">
+        <div class="menu-side">
+          <div class="menu-brand"><span class="logo">◐</span> Rapport</div>
+          <div class="menu-kicker"><span>Networking simulator</span><i></i></div>
+          <h1 class="menu-title">Skyline Tower</h1>
+          <p class="menu-lead">Practise real networking out loud, with AI professionals who talk back.</p>
+          <nav class="menu-list" id="menuList">
+            <button class="menu-item" data-act="free"><span class="mi-n">01</span><span class="mi-t"><b>Free play</b><small>Walk the tower. Elevator pitch or the rooftop party.</small></span></button>
+            <button class="menu-item" data-act="personal"><span class="mi-n">02</span><span class="mi-t"><b>Personalised practice</b><small>Practise with someone you are about to meet.</small></span></button>
+            <button class="menu-item" data-act="reports"><span class="mi-n">03</span><span class="mi-t"><b>Reports</b><small>Your past conversations and feedback.</small></span></button>
+            <button class="menu-item" data-act="how"><span class="mi-n">04</span><span class="mi-t"><b>How to play</b><small>Controls, talking and tips.</small></span></button>
+            <button class="menu-item" data-act="settings"><span class="mi-n">05</span><span class="mi-t"><b>Settings</b><small>Sound, microphone and controls.</small></span></button>
+          </nav>
+          <div class="menu-foot" id="menuStatus"></div>
+        </div>
+
+        <section class="menu-panel hidden" id="panelPersonal">
+          <header class="mp-head"><button class="mp-back" data-back>Back</button><div><span class="mp-k">Personalised practice</span><h2>Who are you meeting?</h2></div></header>
+          <div class="mp-body">
+            <div class="mp-step"><span class="mp-n">1</span><div class="mp-c">
+              <label class="mp-l">Paste their LinkedIn profile link
+                <span class="url-row"><input id="pUrl" autocomplete="off" placeholder="https://www.linkedin.com/in/their-name" /><button class="gold-btn" id="pFill" type="button">Fill in</button></span>
+              </label>
+              <p class="mp-msg" id="pMsg"></p>
+              <div id="pSources" class="src-list"></div>
+              <div class="mp-row"><button class="linkish" id="pSample" type="button">Use the sample profile</button></div>
+              <p class="mp-fine">We never log in to LinkedIn or open the page. We search the public web for them and only keep facts with a source.</p>
+            </div></div>
+            <div class="mp-step" id="pReview"><span class="mp-n">2</span><div class="mp-c">
+              <h3>Check the details <span id="pSampleBadge" class="sample-badge hidden">Sample profile</span></h3>
+              <div class="mp-grid">
+                <label class="mp-l">Name<input id="pName" autocomplete="off" /></label>
+                <div class="mp-l">Gender<div class="seg" id="pGender"><button data-v="female" type="button">Female</button><button data-v="male" type="button">Male</button></div><small id="pGenderNote">Sets their 3D look and voice.</small></div>
+                <label class="mp-l">Current title<input id="pTitle" autocomplete="off" /></label>
+                <label class="mp-l">Company<input id="pCompany" autocomplete="off" /></label>
+              </div>
+              <label class="mp-l">Work experience <small>One per line. Title | Company | Dates</small><textarea id="pRoles" rows="3"></textarea></label>
+              <label class="mp-l">Education <small>One per line. Degree | School | Years</small><textarea id="pEdu" rows="2"></textarea></label>
+              <label class="mp-l">Highlights <small>One per line</small><textarea id="pHigh" rows="2"></textarea></label>
+              <div class="ctx">
+                <div class="ctx-head"><b>Recent context</b><button class="ghost" id="pFind" type="button">Find recent news</button></div>
+                <p class="mp-fine">Public news about them, each with its source. Untick anything that is not them.</p>
+                <div id="pCtx" class="ctx-list"></div>
+                <label class="mp-l">Your own talking points <small>One per line, for example a recent post of theirs</small><textarea id="pCtxManual" rows="2" placeholder="Just won the NUS Datathon 2026 with her team."></textarea></label>
+              </div>
+            </div></div>
+            <div class="mp-step"><span class="mp-n">3</span><div class="mp-c"><h3>Their personality</h3><div class="chips" id="pPers"></div></div></div>
+            <div class="mp-step"><span class="mp-n">4</span><div class="mp-c"><h3>Choose the practice</h3>
+              <div class="mode-cards">
+                <button class="mode-card" data-mode="lift" type="button"><b>Elevator pitch</b><span>45 seconds in a lift with them. Who you are, what you do, one clear ask.</span></button>
+                <button class="mode-card" data-mode="coffee" type="button"><b>Coffee chat</b><span>One to one at a table, up to 10 minutes. End early any time to see your report.</span></button>
+              </div>
+              <p class="mp-msg" id="pStartMsg"></p>
+            </div></div>
+          </div>
+        </section>
+
+        <section class="menu-panel hidden" id="panelHow">
+          <header class="mp-head"><button class="mp-back" data-back>Back</button><div><span class="mp-k">How to play</span><h2>Just walk up and talk</h2></div></header>
+          <div class="mp-body how-list">
+            <div><b>Look and walk</b>Drag, or swipe with two fingers, to look around. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, double tap <kbd>W</kbd> to run.</div>
+            <div><b>Talk out loud</b>Allow your microphone. Stand close to someone and face them, and the chat starts. Walk away to end it. Subtitles show what you both say.</div>
+            <div><b>Groups</b>Walk up to two or three people chatting and you talk to all of them.</div>
+            <div><b>Your phone</b>Press <kbd>X</kbd> to see who is here tonight, their background and hobbies, and tips on how to approach them.</div>
+            <div><b>Use things</b>Aim at a drink, a seat or a lift button and press <kbd>E</kbd>.</div>
+            <div><b>Elevator pitch</b>About 45 seconds in a lift with a senior professional. Impress them and they invite you up to the rooftop party.</div>
+            <div><b>Reports</b>After each chat you get feedback with quotes from what you actually said.</div>
+          </div>
+        </section>
+
+        <section class="menu-panel hidden" id="panelSettings">
+          <header class="mp-head"><button class="mp-back" data-back>Back</button><div><span class="mp-k">Settings</span><h2>Sound, microphone and controls</h2></div></header>
+          <div class="mp-body set-list">
+            <label class="set-row"><span><b>Music volume</b></span><input type="range" min="0" max="1" step="0.05" id="sMusic" /></label>
+            <label class="set-row"><span><b>Character voice volume</b></span><input type="range" min="0" max="1" step="0.05" id="sVoice" /></label>
+            <label class="set-row"><span><b>Look sensitivity</b><small>How fast the view turns when you drag</small></span><input type="range" min="0.4" max="2" step="0.1" id="sLook" /></label>
+            <label class="set-row"><span><b>Microphone sensitivity</b><small>Higher picks up quieter speech</small></span><input type="range" min="0" max="1" step="0.05" id="sMic" /></label>
+            <label class="set-row"><span><b>Subtitles</b><small>Show what you and they say</small></span><input type="checkbox" id="sSubs" /></label>
+            <div class="mic-test">
+              <div class="mt-head"><span class="mt-ic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><div><b>Microphone test</b><small id="micName">Say something to check you can be heard.</small></div><button class="ghost" id="micBtn" type="button">Start test</button></div>
+              <div class="mt-meter"><i id="micLevel"></i><span class="mt-mark" id="micMark"></span></div>
+              <small id="micMsg"></small>
+            </div>
+          </div>
+        </section>
+      </div>
+      <button id="coffeeEnd" class="coffee-end hidden" type="button">End chat and see report</button>
       <div id="type3d" class="type3d hidden"><input id="type3dIn" autocomplete="off" placeholder="Type what you would say. Enter to send, Esc to cancel" /></div>
       <div class="vignette3d"></div>
       <div id="helpPanel" class="talk-panel help3d hidden">
         <b>How it works</b>
         <ul>
-          <li><b>Left lift is the elevator pitch.</b> Someone is inside on their phone. You speak first and you only have the ride, about 40 seconds. Say who you are, what you do and your one ask.</li>
+          <li><b>Left lift is the elevator pitch.</b> Someone is inside on their phone. You speak first and you only have the ride, about 45 seconds. Say who you are, what you do and your one ask.</li>
           <li><b>Right lift is the rooftop party.</b> Walk up to anyone, face them and just start talking. Walk away to end the chat. It saves by itself.</li>
           <li><b>You talk out loud</b> with your microphone. Subtitles show what you both say. If voice is not set up, press <kbd>Enter</kbd> to type.</li>
           <li>On the roof you can invite people to the fire or the bar, ask for a coffee next week, or ask them to introduce you to someone they know.</li>

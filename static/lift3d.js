@@ -27,7 +27,7 @@ const CAR = { w: 2.5, d: 2.5, h: 2.8 };     // lobby lift car size (roomy: the e
 const ROOF_CAR = { w: 2.0, d: 2.2, h: 2.6 };  // rooftop lift cars (fit the rooftop lift lobby)
 const DOOR_W = 1.4, DOOR_H = 2.4;
 const EYE = 1.62, SEATED_EYE = 1.12, PLAYER_R = 0.28, SPEED = 2.6;
-const RIDE_S = 40;                           // elevator ride = pitch length (a real elevator pitch: 30–45 s)
+const RIDE_S = 45;                           // elevator ride = pitch length (a real elevator pitch: 30–45 s)
 const FLOOR_H = 3.6;
 const C = { wall: "#efece6", steel: "#aab2bb", dark: "#1f2937", wood: "#a47148" };
 const WALKABLE = ["lobby", "calling", "open", "callingB", "openB", "roam", "lobbyArrive", "roofArrive", "roofOpen", "roofCalling", "seated", "talking"];
@@ -50,7 +50,13 @@ const player = { x: 0, z: 5.5, yaw: 0, pitch: -0.02, bob: 0, eye: EYE }; // yaw 
 const colliders = [];                         // {minX,maxX,minZ,maxZ,id}
 let doors = {}, displays = {}, buttons = {}, lobbyGroup, floorGroup, floorSign;
 let npc = null, npcChar = null, receptionist = null, walkers = [];
-let greeter = null, guide = null, loadDone = false, lastRole = null, hudKey = "";   // the concierge who meets you at the door and walks you to a lift
+let greeter = null, guide = null, loadDone = false, lastRole = null, hudKey = "";
+// start menu + personalised practice: personal = { char, mode: "lift" | "coffee", startedAt }
+let personal = null, returnToMenu = false, menuT = 0, nextSipAt = 0;
+// emotion tags the voice side puts in replies, e.g. "[happy] That's great!" (shown on the speaker's face, hidden from subtitles)
+const EMO_RE = /\[(happy|shocked|angry|neutral|awkward)\]\s*/gi;
+const COFFEE_MAX_S = 10 * 60;   // personalised coffee chat: up to 10 minutes (End early any time)
+const SET = () => window.Settings || { music: 0.7, voice: 1, look: 1, subs: true };   // the concierge who meets you at the door and walks you to a lift
 const GREETER_HOME = { x: 0.6, z: 4.1 };
 let focus = null, focusChar = null;            // who you're talking to (lift person or rooftop guest)
 let roofPeople = [], crowd = null;
@@ -560,9 +566,9 @@ function setDisplay(id, num, arrow) {
 }
 
 // ---------------- the person in the left lift ----------------
-function chooseNpc() {
+function chooseNpc(forced = null) {
   const chars = S.characters || [];
-  npcChar = chars[Math.floor(Math.random() * chars.length)];
+  npcChar = forced || chars[Math.floor(Math.random() * chars.length)];
   if (npc) npc.root.removeFromParent();
   npc = personFor(npcChar); npc.routeI = 0;
   npc.root.position.set(LIFT_A + 0.6, 0, LOBBY.minZ - 0.3 - CAR.d / 2 - 0.4);
@@ -573,11 +579,12 @@ function chooseNpc() {
 }
 
 // ---------------- the rooftop guests: one alone at the bar, a pair at a standing table, three on the sofas ----------------
-function setupRoofPeople(withLiftPerson = false) {
+function setupRoofPeople(withLiftPerson = false, coffeeWith = null) {
   for (const p of roofPeople) { p.h.root.removeFromParent(); p.bubble?.remove(); }
   crowd?.silence();
   const leftForOffice = outcome === "leave" || (lastPitchId && npc && !npc.root.visible && !withLiftPerson);
-  let pool = (S.characters || []).filter((c) => !(leftForOffice && c === npcChar));
+  let pool = (S.characters || []).filter((c) => !(leftForOffice && c === npcChar))
+    .filter((c) => !coffeeWith || c.avatar !== coffeeWith.avatar);   // no look-alike of your coffee partner at the party
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const take = (c) => { pool = pool.filter((x) => x !== c); return c; };
   const place = (c, spot, group) => {
@@ -594,6 +601,12 @@ function setupRoofPeople(withLiftPerson = false) {
   S_.pair.forEach((spot) => { if (pool.length) people.push(place(take(pool[0]), spot, "pair")); });
   const solo = pool.length ? take(pool[0]) : null;
   if (solo) { people.push(place(solo, S_.solo[0], "solo")); roof.stools[S_.solo[0].stool].taken = true; }
+  if (coffeeWith) {   // personalised coffee chat: they're already seated at the table in the quiet corner
+    const q = roof.spots.quiet;
+    const host = place(coffeeWith, { ...q.npc }, "host");
+    q.seats.forEach((st) => (st.taken = true));
+    people.push(host);
+  }
   if (soloChar) {   // they walk out of the lift with you, head to the fire pit and sit; the seat beside them is yours
     const fire = roof.spots.fire, L = roof.lifts[roofCar] || roof.lifts[0];
     const host = place(soloChar, { ...fire.npc }, "host");
@@ -771,7 +784,7 @@ function say(human, text, gender = "female", ms = 4500) {
       const re = gender === "male" ? /Daniel|Alex|Aaron|Rishi|Fred|Male/i : /Samantha|Karen|Serena|Moira|Tessa|Female/i;
       u.voice = vs.find((v) => re.test(v.name)) || vs[0] || null; u.rate = 1.03;
       const d = Math.hypot(human.root.getWorldPosition(new THREE.Vector3()).x - player.x, human.root.getWorldPosition(new THREE.Vector3()).z - player.z);
-      u.volume = volumeAt(d); if (u.volume <= 0.02) return;
+      u.volume = volumeAt(d) * SET().voice; if (u.volume <= 0.02) return;
       human.state.speaking = true;
       u.onend = u.onerror = () => { human.state.speaking = false; };
       speechSynthesis.speak(u);
@@ -1309,7 +1322,7 @@ function groupFor(guest) {
     && Math.hypot(p.h.root.position.x - guest.h.root.position.x, p.h.root.position.z - guest.h.root.position.z) < TALK.end + 1.2);
   return [guest, ...near];
 }
-async function beginChat(guest, introBy = null) {
+async function beginChat(guest, introBy = null, mode = "event") {
   chatGroup = introBy ? [guest] : groupFor(guest); groupSpeaker = null;
   state = "talking"; focus = guest.h; focusChar = guest.c; invite = null; lastUserAt = performance.now();
   awayT = 0; switchT = 0; lastVol = -1; chatStarting = true;
@@ -1323,7 +1336,7 @@ async function beginChat(guest, introBy = null) {
       title: p.c.profile.current_title, company: p.c.profile.current_company, personality: p.c.personality, said_tonight: p.c.ambient_lines || [] }));
   }
   try {
-    await startConversation({ profile, personality: guest.c.personality, mode: "event", channel,
+    await startConversation({ profile, personality: guest.c.personality, mode, channel,
       voice_id: voiceFor(guest.c, (S.characters || []).indexOf(guest.c)), origin: "lift3d", npcId: guest.c.id, view: "3d", gender: guest.c.look?.body || guest.c.voice_hint?.gender, inWorld: true });
     if (channel === "text") actTip("Voice isn't set up: press Enter to type what you'd say", 4000);
   } catch (e) {
@@ -1339,14 +1352,14 @@ function updateChatDistance(dt) {
   const d = Math.min(...members.map((h) => Math.hypot(h.root.position.x - player.x, h.root.position.z - player.z)));
   // their voice fades with distance, like the crowd's
   const vol = Math.round(volumeAt(Math.max(0, d - 0.8)) * 20) / 20;
-  if (vol !== lastVol) { lastVol = vol; try { S.conv?.setVolume?.({ volume: vol }); } catch {} }
+  if (vol !== lastVol) { lastVol = vol; try { S.conv?.setVolume?.({ volume: vol * SET().voice }); } catch {} }
   if (focus.leaving) return;
   awayT = d > TALK.end ? awayT + dt : 0;
   if (awayT > TALK.endAfter) return endChat("walked_away");
   const other = talkCandidate(roofPeople.find((p) => p.h === focus));
   if (other && chatGroup.includes(other)) { switchT = 0; return; }   // turning to someone in your group is just part of the chat
   switchT = other && facingOf(other.h) > 0.8 && facingOf(focus) < 0.35 ? switchT + dt : 0;
-  if (switchT > TALK.switchAfter) { pendingSwitch = other; endChat("turned_to_someone_else"); }
+  if (switchT > TALK.switchAfter && !personal) { pendingSwitch = other; endChat("turned_to_someone_else"); }
 }
 function endChat(reason) {
   awayT = 0; switchT = 0;
@@ -1371,6 +1384,11 @@ function onChatEnded(sessionId, reason, error) {
   chatGroup.forEach((x) => { x.cool = true; x.h.state.speaking = false; }); chatGroup = []; groupSpeaker = null;
   focus = null; focusChar = null; invite = null; intro = null;
   state = seat ? "seated" : "roam"; UI.floor.classList.add("hidden");
+  if (personal?.mode === "coffee") {   // personalised coffee chat: straight to the report, then back to the menu
+    personal = null; UI.coffeeEnd.classList.add("hidden"); UI.floor.classList.add("hidden");
+    returnToMenu = true;
+    if (sessionId && !error) { openReport(sessionId, { backTo: "lift3d" }); return; }
+  }
   showToast(error ? `Couldn't save your chat with ${name}: ${error}` : `Your chat with ${name} is saved.`);
   if (pendingSwitch) { const g = pendingSwitch; pendingSwitch = null; g.cool = false; beginChat(g); }
 }
@@ -1400,12 +1418,23 @@ function memberNamed(name) {
   if (!name) return null; const n = name.toLowerCase();
   return chatGroup.find((p) => firstName(p.c).toLowerCase() === n || p.c.id === n || p.c.profile.full_name.toLowerCase() === n) || null;
 }
+/** Face for a line: the last emotion tag in it goes on the speaker (a group member by name, else whoever you're talking to). */
+function applyEmotion(text, who = null) {
+  const tags = [...String(text).matchAll(EMO_RE)];
+  if (!tags.length) return;
+  const emo = tags[tags.length - 1][1].toLowerCase();
+  const h = (who && (memberNamed(who)?.h || roofPeople.find((p) => firstName(p.c).toLowerCase() === String(who).toLowerCase())?.h))
+    || (area === "roof" ? focus : npc);
+  h?.setEmotion?.(emo, 8000);
+}
 function subtitle(role, text, who = null, holdMs = 0) {
-  if (!UI.subs) return;
+  const groupLine = role !== "user" && who == null && chatGroup.length > 1 && /<[A-Za-z][\w ]{0,30}>/.test(text);
+  if (role !== "user" && !groupLine) { applyEmotion(text, who); text = String(text).replace(EMO_RE, ""); }   // group lines: per speaker, below
+  if (!UI.subs || SET().subs === false) return;
   if (role !== "user" && who == null && chatGroup.length > 1 && /<[A-Za-z][\w ]{0,30}>/.test(text)) {
     for (const seg of splitSpeakers(text)) {
       const m = memberNamed(seg.who) || chatGroup[0];
-      groupSpeaker = m; subtitle(role, seg.text, firstName(m.c), holdMs);
+      groupSpeaker = m; applyEmotion(seg.text, firstName(m.c)); subtitle(role, seg.text, firstName(m.c), holdMs);
     }
     return;
   }
@@ -1470,6 +1499,8 @@ function updateIntro(dt) {
 
 /** Turn/tilt your head. Positive dx = look right, positive dy = look down. */
 function applyLook(dx, dy) {
+  dx *= SET().look; dy *= SET().look;
+  if (state === "menu") return;
   if (WALKABLE.includes(state) && S.screen === "lift3d") {
     player.yaw -= dx;
     player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - dy));
@@ -1588,7 +1619,7 @@ function updateGuide(dt) {
 const TIPS = [
   "Press X before you walk over. Their hobbies on your phone make the easiest opener.",
   "Lead with your name and one line about what you do. Keep it short and human.",
-  "In the lift you only have about 40 seconds. Who you are, what you do, and one clear ask.",
+  "In the lift you only have about 45 seconds. Who you are, what you do, and one clear ask.",
   "Ask open questions like \"What got you into that?\" and then really listen.",
   "Mention something they said earlier. It shows you were paying attention.",
   "Read the room. If they keep glancing at their phone, wrap up politely.",
@@ -1640,8 +1671,78 @@ async function runLoading() {
   setPct(100); loadDone = true;
   btn.disabled = false; btn.textContent = "Enter Skyline Tower";
   $("load3dStatus").textContent = "Everyone has arrived";
-  btn.onclick = () => { $("load3d").classList.add("done"); setTimeout(() => $("load3d").classList.add("hidden"), 450); startGreeter(); };
+  btn.textContent = "Continue";
+  btn.onclick = () => { $("load3d").classList.add("done"); setTimeout(() => $("load3d").classList.add("hidden"), 450); showMenu(); };
+  setTimeout(() => { if (!$("load3d").classList.contains("hidden")) btn.click(); }, 900);   // straight on to the menu
 }
+
+// ---------------- start menu: a slow drone shot over the rooftop party behind the menu ----------------
+function showMenu() {
+  if (!loadDone || !renderer) return;
+  if (inChat() && S.inWorld) finish("left_for_menu", { quiet: true });
+  personal = null; returnToMenu = false; guide = null; approach = null; closeTyping(); togglePhone(false);
+  UI.guide?.classList.add("hidden"); UI.panel.classList.add("hidden"); UI.choice.classList.add("hidden"); UI.floor.classList.add("hidden"); UI.coffeeEnd.classList.add("hidden");
+  UI.toast.classList.add("hidden"); hint("");
+  if (area !== "roof") setArea("roof");
+  if (!roofPeople.length || roofPeople.some((p) => p.group === "host")) setupRoofPeople(false);
+  focus = null; focusChar = null; seat = null; held = null; state = "menu"; menuT = 0;
+  if (document.pointerLockElement) document.exitPointerLock();
+  document.body.classList.add("menu-open");
+  window.Menu?.open();
+}
+function menuCamera(dt) {
+  menuT += dt;
+  const a = 0.6 + menuT * 0.035;   // one slow circle every three minutes
+  player.x = RX + Math.cos(a) * 7.5; player.z = 1.2 + Math.sin(a) * 5.2; player.eye = 2.35;
+  const tx = RX + Math.cos(a + 2.2) * 3, tz = Math.sin(a + 2.2) * 3 - 2;   // look across the party toward the skyline
+  const yaw = Math.atan2(-(tx - player.x), -(tz - player.z));
+  player.yaw += Math.atan2(Math.sin(yaw - player.yaw), Math.cos(yaw - player.yaw)) * Math.min(1, dt * 1.5);
+  player.pitch += (-0.06 - player.pitch) * Math.min(1, dt * 1.5);
+}
+function startFreePlay() {
+  window.Menu?.close();
+  fade("", () => reset({ greet: true }), 1200);
+}
+
+/** Personalised practice. char = a character built from their profile; mode = "lift" (45 s pitch) or "coffee" (10 min). */
+function startPersonal(char, mode) {
+  window.Menu?.close();
+  personal = { char, mode, startedAt: 0 };
+  if (mode === "lift") {
+    fade(`Elevator pitch with ${firstName(char)}`, () => {
+      reset({ greet: false, npc: char });
+      // you're already in the lift, beside them, as the doors close
+      Object.assign(player, { x: LIFT_A - 0.35, z: LOBBY.minZ - 1.05, yaw: 0.25, pitch: -0.04, eye: EYE });
+      board();
+    }, 2200);
+  } else {
+    fade(`Coffee chat with ${firstName(char)}`, () => {
+      reset({ greet: false });
+      setArea("roof"); setupRoofPeople(false, char); roofPrepared = null;
+      const q = roof.spots.quiet, guest = roofPeople.find((p) => p.c === char);
+      seat = q.seats[0]; state = "seated";
+      Object.assign(player, { x: q.player.x, z: q.player.z, yaw: q.player.yaw, pitch: -0.08, eye: q.player.eye });
+      if (guest) {
+        UI.coffeeEnd.classList.remove("hidden");
+        nextSipAt = performance.now() + 14000;
+        beginChat(guest, null, "coffee").then(() => { if (personal) personal.startedAt = Date.now(); });
+      }
+    }, 2200);
+  }
+}
+function updateCoffeeTimer() {
+  if (!personal?.startedAt) return;
+  const el = Math.floor((Date.now() - personal.startedAt) / 1000), left = COFFEE_MAX_S - el;
+  const key = String(el);
+  if (UI.floor.dataset.k !== key) {
+    UI.floor.dataset.k = key;
+    const mm = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+    UI.floor.innerHTML = `<span class="lf-k">Coffee chat</span><span class="lf-row"><b>${mm(el)}</b><span class="lf-of">of ${mm(COFFEE_MAX_S)}</span></span><i style="width:${Math.min(100, (el / COFFEE_MAX_S) * 100).toFixed(1)}%"></i>`;
+    UI.floor.classList.remove("hidden");
+  }
+  if (left <= 0) endChat("time_limit");
+}
+function endCoffee() { if (personal?.mode === "coffee" && inChat()) endChat("user_ended"); }
 
 // ---------------- voice status + who you're talking to ----------------
 function updateTalkHud() {
@@ -1675,7 +1776,8 @@ function tick() {
   if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); window.Sfx?.ambience(null); return; }
   window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", inChat() ? 0.12 : 0.3);   // ElevenLabs SFX if generated, else silent
   // café music: normal in the lobby, very soft at the rooftop party, softer still while you're talking to someone
-  music.setVolume(!musicOn ? 0 : area === "lobby" ? (inChat() ? 0.35 : 1) : (inChat() || state === "roofReady" ? 0.07 : 0.16), 1.5);
+  music.setTrack?.(state === "menu" ? "menu" : area === "lobby" ? "lobby" : "synth");
+  music.setVolume(!musicOn ? 0 : SET().music * (state === "menu" ? 0.9 : area === "lobby" ? (inChat() ? 0.35 : 1) : (inChat() || state === "roofReady" ? 0.07 : 0.16)), 1.5);
   movePlayer(dt);
   updateDecor(t); updateFog(dt); updateDrink(dt); updateCups(dt);
   const now = performance.now();
@@ -1810,6 +1912,12 @@ function tick() {
       updateApproach(dt);
     } else if (state === "talking" && inChat()) {
       hint("");
+      if (personal?.mode === "coffee") {
+        updateCoffeeTimer();
+        if (focus && roof.coffeeCups && now > nextSipAt && !S.aiSpeaking && !S.userSpeaking && performance.now() - lastUserAt > 2500) {
+          focus.sip?.(roof.coffeeCups.npc); nextSipAt = now + 25000 + Math.random() * 20000;
+        }
+      }
       updateChatDistance(dt);
       if (invite?.stage === "pending" && now - invite.at > 1400 && !S.aiSpeaking && !window.speechSynthesis?.speaking) startInviteWalk();
       if (invite?.stage === "walk") updateInviteWalk(dt);
@@ -1900,6 +2008,7 @@ function tick() {
   const seated = player.eye < EYE - 0.1;
   camera.position.y = player.eye + (seated ? 0 : Math.sin(player.bob) * 0.035) + (state === "riding" ? Math.sin(t * 7) * 0.002 : 0);
   camera.position.x = player.x; camera.position.z = player.z;
+  if (state === "menu") menuCamera(dt);
   const faceTarget = convo && area === "lobby" ? npc : (area === "lobby" && guide && (guide.stage === "greet" || guide.stage === "ask")) ? greeter : null;
   if (faceTarget && !(faceTarget.leaving)) {
     faceTarget.head.getWorldPosition(camLook); camLook.y += 0.05;
@@ -1919,6 +2028,7 @@ function turnToFace(yaw, dt) {
 }
 
 function arrive() {
+  if (personal?.mode === "lift") personal = null;   // the personalised pitch ends like any pitch (rooftop invite or their office)
   state = "arriving"; arriveT = 0; outcome = null; npc.said = false; npc.routeI = 0;
   setDisplay("in", targetFloor, "");
   hint(""); UI.floor.classList.add("hidden");
@@ -1942,8 +2052,9 @@ function resize() {
 }
 
 /** Full reset to the lobby entrance (Restart button, or after the elevator pitch). */
-function reset() {
+function reset({ greet = true, npc: forcedNpc = null } = {}) {
   if (inChat() && S.inWorld) finish("restart", { quiet: true });
+  document.body.classList.remove("menu-open"); UI.coffeeEnd?.classList.add("hidden");
   approach = null; pendingSwitch = null; closeTyping();
   setArea("lobby");
   state = "lobby"; Object.assign(player, { x: 0, z: 5.5, yaw: 0, pitch: -0.02, eye: EYE });
@@ -1959,10 +2070,10 @@ function reset() {
   litter.forEach((l) => l.obj.removeFromParent()); litter = [];
   if (cleaner) { cleaner.mode = "home"; cleaner.task = null; cleaner.state.sweep = false; }
   togglePhone(false); crowd?.silence();
-  chooseNpc();
+  chooseNpc(forcedNpc);
   if (greeter) { greeter.root.position.set(GREETER_HOME.x, 0, GREETER_HOME.z); greeter.root.rotation.y = 0; greeter.state.walking = false; greeter.state.wave = false; }
   guide = null; UI.guide?.classList.add("hidden");
-  if (loadDone) setTimeout(startGreeter, 400);
+  if (loadDone && greet) setTimeout(startGreeter, 400);
 }
 
 /** Back on the rooftop after a conversation's report. */
@@ -2080,6 +2191,7 @@ function togglePhone(force) {
 // ---------------- public API ----------------
 window.Lift3D = {
   enter() {
+    document.body.classList.add("in-game");
     if (!started) {
       started = true;
       Object.assign(UI, {
@@ -2088,7 +2200,7 @@ window.Lift3D = {
         title: $("title3d"), say: $("say3d"), choice: $("l3Choice"), toast: $("toast3d"), hud: document.querySelector("#lift3d .hud"), act: $("act3d"), subs: $("subs3d"), type: $("type3d"), typeIn: $("type3dIn"),
         channelBtns: [...document.querySelectorAll("#l3Channel button")],
       });
-      Object.assign(UI, { guide: $("guide3d"), voice: $("voice3d"), voiceLabel: $("voiceLabel"), plate: $("plate3d"), plateName: $("plateName"), plateRole: $("plateRole") });
+      Object.assign(UI, { coffeeEnd: $("coffeeEnd"), guide: $("guide3d"), voice: $("voice3d"), voiceLabel: $("voiceLabel"), plate: $("plate3d"), plateName: $("plateName"), plateRole: $("plateRole") });
       build();
       $("guideA").onclick = () => chooseLift("A"); $("guideB").onclick = () => chooseLift("B");
       document.addEventListener("keydown", (e) => { if (guide?.stage === "ask" && visible()) { if (e.key === "1") chooseLift("A"); if (e.key === "2") chooseLift("B"); } });
@@ -2123,7 +2235,8 @@ window.Lift3D = {
       });
       document.addEventListener("keydown", (e) => onKey(e, true));
       document.addEventListener("keyup", (e) => onKey(e, false));
-      $("l3Back").onclick = () => reset();
+      $("l3Back").onclick = () => showMenu();
+      UI.coffeeEnd.onclick = () => endCoffee();
       UI.typeIn.addEventListener("keydown", (e) => {
         if (e.key === "Enter") { e.preventDefault(); sendTyped(); }
         else if (e.key === "Escape") { e.preventDefault(); closeTyping(); }
@@ -2148,7 +2261,8 @@ window.Lift3D = {
       });
       reset();
       tick();
-    } else if (S.ended && area === "roof" && (state === "talking" || state === "roofReady")) backToRoof();
+    } else if (returnToMenu || (S.ended && state === "menu")) { showMenu(); }
+    else if (S.ended && area === "roof" && (state === "talking" || state === "roofReady")) backToRoof();
     else if (state === "done" || (S.ended && area === "lobby" && ["riding", "ready"].includes(state))) reset();
     mount(UI.view);
     // movement tips: visible for 5 seconds, then fade away
@@ -2156,8 +2270,16 @@ window.Lift3D = {
     UI.hud.classList.remove("faded"); clearTimeout(hudTimer); hudTimer = setTimeout(() => UI.hud.classList.add("faded"), 5000);
   },
   resume() { if (renderer) mount(UI.view); },
+  showMenu, startFreePlay, startPersonal, endCoffee,
+  /** Voice side / tests: put an emotion (happy, shocked, angry, neutral, awkward) on someone's face. who = id or first name. */
+  setEmotion(who, emotion, ms = 8000) {
+    const w = String(who || "").toLowerCase();
+    const h = roofPeople.find((p) => p.c.id === w || firstName(p.c).toLowerCase() === w)?.h || (npcChar && (npcChar.id === w || firstName(npcChar).toLowerCase() === w) ? npc : null) || focus || npc;
+    h?.setEmotion?.(String(emotion).toLowerCase(), ms);
+  },
+  get loaded() { return loadDone; },
   mountInLive() { if (renderer) { mount($("stage3d")); UI.floor.textContent = area === "roof" ? "⏱ 00:00" : `▲ ${curFloor}`; } },
-  leave() { if (inChat() && S.inWorld) finish("left_the_party", { quiet: true }); closeTyping(); keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); togglePhone(false); crowd?.silence(); },
+  leave() { document.body.classList.remove("in-game"); if (inChat() && S.inWorld && !returnToMenu) finish("left_the_party", { quiet: true }); closeTyping(); keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); togglePhone(false); crowd?.silence(); },
   togglePhone,
   onCaption(role, text) {
     subtitle(role, text); lastRole = role;
@@ -2182,6 +2304,7 @@ window.Lift3D = {
   _litter: () => ({ cups: putCups.map((c) => ({ done: c.done, floor: c.floor, y: +c.cup.position.y.toFixed(3), ty: c.ty })), n: litter.length, cleaner: cleaner?.mode, items: litter.map((l) => ({ floor: l.floor, taken: !!l.taken })) }),
   _people: () => roofPeople.map((p) => ({ id: p.c.id, x: +p.h.root.position.x.toFixed(2), z: +p.h.root.position.z.toFixed(2), group: p.group, knows: (p.c.connections || []).map((k) => k.id) })),
   _held: () => held && { ...held },
+  _sip: () => focus?.sip?.(roof.coffeeCups?.npc),
   _debug: () => ({ state, area, running, hovered, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,
     roof: roofPeople.map((p) => p.c.id), focus: focusChar?.id, sitting: focus?.state.sitting,
     phone: npc?.state.phoneOut, speaking: npc?.state.speaking, lookAt: !!npc?.state.lookAt, holdDoor: npc?.state.holdDoor }),

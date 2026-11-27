@@ -20,7 +20,7 @@ const api = async (path, body) => {
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // ElevenLabs expressive audio tags (must match character.EXPRESSIVE_TAGS): performed by the voice, shown as labels in captions.
-const TAG_RE = /\[(laughs|sighs|whispers|slow|excited)\]\s*/gi;
+const TAG_RE = /\[(laughs|sighs|whispers|slow|excited|happy|shocked|angry|neutral|awkward)\]\s*/gi;   // + the 3D face emotion tags
 // 3D group chats: "<Sarah>Hi.</Sarah><Priya>Hello.</Priya>" (character.SPEAKER_RE, lift3d.js splitSpeakers) -> "Sarah: Hi. Priya: Hello."
 // Only lines that ARE group lines (start with a speaker tag, or contain a closed pair) are touched, so "<Enter>" or "I <3" stay.
 const SPEAKER_PAIR = /<([A-Z][\w ]{0,30})>([\s\S]*?)<\/\1>/g;
@@ -113,7 +113,7 @@ async function init() {
   restoreProfile();
 
   window.Dashboard?.init();
-  go("dashboard");
+  go("lift3d");   // the game opens on its loading screen, then the start menu
 }
 
 // ---- "Use sample profile": one sample person per personality (busy Sarah, difficult Priya, formal Germaine,
@@ -393,7 +393,8 @@ function flashInterrupt() {
 
 function onVad(score) {
   const now = Date.now();
-  if (score > 0.6) {
+  const on = window.Settings?.vadOn?.() ?? 0.6;   // microphone sensitivity (Settings)
+  if (score > on) {
     S.vadLowSince = 0;
     if (!S.userSpeaking && !S.muted) {
       S.userSpeaking = true;
@@ -401,7 +402,7 @@ function onVad(score) {
       $("chipUser").classList.add("on");
       if (!S.aiSpeaking) setOrb("user");
     }
-  } else if (S.userSpeaking && score < 0.3) {
+  } else if (S.userSpeaking && score < on / 2) {
     if (!S.vadLowSince) S.vadLowSince = now;
     else if (now - S.vadLowSince > 700) endUserSpeech();
   }
@@ -468,7 +469,7 @@ function speakReply(text) {
   if (!window.speechSynthesis || !$("readAloud")?.checked || S.ended) return;
   const clean = stripTags(text.replace(/^\[offline demo\]\s*/i, ""));
   const u = new SpeechSynthesisUtterance(clean);
-  u.voice = browserVoice(S.npcGender); u.rate = 1.03;
+  u.voice = browserVoice(S.npcGender); u.rate = 1.03; u.volume = window.Settings?.voice ?? 1;
   READ.utter = u; READ.text = clean; READ.chars = 0; READ.group = isGroupLine(text);
   u.onstart = () => { S.aiSpeaking = true; setOrb("speaking"); };
   u.onboundary = (e) => { READ.chars = e.charIndex; };
