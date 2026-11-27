@@ -10,6 +10,9 @@ import * as THREE from "three";
 let GLTF = null;
 const gltfMod = () => (GLTF ||= import("https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js"));
 const cache = new Map();
+/** Resolves once every model requested so far has loaded (or failed): used by the loading screen. */
+export const modelsSettled = () => Promise.allSettled([...cache.values()]);
+export const modelsProgress = () => ({ total: cache.size, done: [...cache.values()].filter((p) => p.settled).length });
 /** Poly Haven keeps a model's textures at their own addresses: read the model's file list and point the loader at them. */
 function load(id) {
   if (!cache.has(id)) cache.set(id, (async () => {
@@ -19,6 +22,7 @@ function load(id) {
     mgr.setURLModifier((u) => { const hit = Object.keys(inc).find((k) => u.endsWith(k)); return hit ? inc[hit].url : u; });
     return (await new GLTFLoader(mgr).loadAsync(g.url)).scene;
   })());
+  const pr = cache.get(id); if (!("settled" in pr)) { pr.settled = false; pr.then(() => (pr.settled = true), () => (pr.settled = true)); }
   return cache.get(id);
 }
 

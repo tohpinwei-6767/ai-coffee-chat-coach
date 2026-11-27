@@ -8,6 +8,9 @@ import * as THREE from "three";
 const BASE = "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/";
 const loader = new THREE.TextureLoader(); loader.setCrossOrigin("anonymous");
 const cache = new Map();   // url -> Promise<Texture>
+/** Resolves once every texture requested so far has loaded (or failed): used by the loading screen. */
+export const texturesSettled = () => Promise.allSettled([...cache.values()]);
+export const texturesProgress = () => ({ total: cache.size, done: [...cache.values()].filter((p) => p.settled).length });
 let maxAniso = 4;
 export function setAnisotropy(n) { maxAniso = Math.min(8, n || 4); }
 
@@ -18,6 +21,7 @@ function load(url, srgb) {
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       res(t);
     }, undefined, rej)));
+    const pr = cache.get(url); pr.settled = false; pr.then(() => (pr.settled = true), () => (pr.settled = true));
   }
   return cache.get(url);
 }

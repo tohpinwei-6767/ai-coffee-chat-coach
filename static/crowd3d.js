@@ -2,10 +2,12 @@
  *
  * Lines are pre-written (free, instant, offline). A line is spoken aloud with the browser's
  * built-in voices only when you're close (full volume within ~2 m, silent beyond ~4.5 m);
- * every line also shows as a speech bubble (subtitles). When you walk up, the group stops
+ * (no speech bubbles: only the person you are talking to gets subtitles). When you walk up, the group stops
  * and looks at you — the Façade-style moment before you speak.
  */
 import * as THREE from "three";
+
+const SHOW_BUBBLES = false;   // subtitles are only for the person you are talking to
 
 // 0/1 = which person in the pair speaks. "{me}" = one of their own ambient lines, "{reply}" = a short reaction.
 const EXCHANGES = [
@@ -131,7 +133,7 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
     const rect = container.getBoundingClientRect();
     for (const p of people) {
       const pair = pairs.find((x) => x.members.includes(p));
-      const show = !hidden && pair?.cur?.sp === p && distTo(p) < BUBBLE_RANGE && p !== talkingTo;
+      const show = SHOW_BUBBLES && !hidden && pair?.cur?.sp === p && distTo(p) < BUBBLE_RANGE && p !== talkingTo;
       if (!show) { p.bubble.style.display = "none"; continue; }
       p.h.head.getWorldPosition(tmp); tmp.y += 0.45; tmp.project(camera);
       if (tmp.z > 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { p.bubble.style.display = "none"; continue; }
