@@ -50,7 +50,7 @@ const player = { x: 0, z: 5.5, yaw: 0, pitch: -0.02, bob: 0, eye: EYE }; // yaw 
 const colliders = [];                         // {minX,maxX,minZ,maxZ,id}
 let doors = {}, displays = {}, buttons = {}, lobbyGroup, floorGroup, floorSign;
 let npc = null, npcChar = null, receptionist = null, walkers = [];
-let greeter = null, guide = null, loadDone = false;   // the concierge who meets you at the door and walks you to a lift
+let greeter = null, guide = null, loadDone = false, lastRole = null, hudKey = "";   // the concierge who meets you at the door and walks you to a lift
 const GREETER_HOME = { x: 0.6, z: 4.1 };
 let focus = null, focusChar = null;            // who you're talking to (lift person or rooftop guest)
 let roofPeople = [], crowd = null;
@@ -612,7 +612,7 @@ function setupRoofPeople(withLiftPerson = false) {
 
 // Rooftop background life: a waitress doing rounds with a tray, two guests relaxing in the lounge.
 function buildRoofExtras() {
-  waitress = makeAvatar("female_adult_12");
+  waitress = makeAvatar("business_male_06");   // waiter: crisp white shirt, black trousers, carrying a tray of drinks
   waitress.state.tray = true;
   waitress.route = [[-6, -1], [-1, -6.4], [5.5, -4], [7.5, 2.2], [1.5, 3.2], [-4.5, 1.8]].map(([x, z]) => [RX + x, z]);
   waitress.i = 0; waitress.pause = 0;
@@ -786,7 +786,7 @@ function nameOf(h) {
   if (h === npc) return npcChar ? firstName(npcChar) : "";
   const p = roofPeople.find((x) => x.h === h); if (p) return firstName(p.c);
   if (h === roof?.bartender) return "Bartender";
-  if (h === waitress) return "Waitress";
+  if (h === waitress) return "Waiter";
   return "";
 }
 function updateSay() {
@@ -1216,7 +1216,7 @@ function showPanel(c, vibe, onStart, closable) {
   let channel = "text";   // text first for now (voice is one click away once the ElevenLabs key is added)
   const paint = () => {
     UI.channelBtns.forEach((b) => b.classList.toggle("sel", b.dataset.v === channel));
-    UI.note.textContent = channel === "voice" ? (S.status.voice_ready ? "Headphones recommended. It's your move." : "Voice needs the ElevenLabs key — use text for now.") : "Type what you'd say (they'll answer out loud). It's your move." + (S.status.mock_mode ? " Offline mode: replies are placeholders until a Claude or OpenAI key is added." : "");
+    UI.note.textContent = channel === "voice" ? (S.status.voice_ready ? "Headphones recommended. It's your move." : "Voice needs the ElevenLabs key. Use text for now.") : "Type what you'd say (they'll answer out loud). It's your move." + (S.status.mock_mode ? " Offline mode: replies are placeholders until a Claude or OpenAI key is added." : "");
   };
   UI.channelBtns.forEach((b) => (b.onclick = () => { channel = b.dataset.v === "voice" && !S.status.voice_ready ? "text" : b.dataset.v; paint(); }));
   paint();
@@ -1417,7 +1417,7 @@ function updateIntro(dt) {
     A.h.state.lookAt = null;
     if (aDone && pDone) {
       intro.stage = "say"; intro.t = 0;
-      say(A.h, `${firstName(B.c)}, have you two met? We've just been chatting — I think you should talk.`, A.c.look?.body || A.c.voice_hint?.gender, 4200);
+      say(A.h, `${firstName(B.c)}, have you two met? We've just been chatting and I think you two should talk.`, A.c.look?.body || A.c.voice_hint?.gender, 4200);
     }
   } else {
     A.h.turnToward(Math.atan2(bHead.x - A.h.root.position.x, bHead.z - A.h.root.position.z), dt);
@@ -1548,10 +1548,32 @@ function updateGuide(dt) {
 }
 
 // ---------------- loading screen: everything loads and warms up here, so nothing stutters later ----------------
+const TIPS = [
+  "Press X before you walk over. Their hobbies on your phone make the easiest opener.",
+  "Lead with your name and one line about what you do. Keep it short and human.",
+  "In the lift you only have about 40 seconds. Who you are, what you do, and one clear ask.",
+  "Ask open questions like \"What got you into that?\" and then really listen.",
+  "Mention something they said earlier. It shows you were paying attention.",
+  "Read the room. If they keep glancing at their phone, wrap up politely.",
+  "Share what you are looking for. People can only help if they know what you want.",
+  "Going well? Invite them to the fire pit, the bar or the food.",
+  "Ask who else you should meet tonight. A warm introduction beats a cold approach.",
+  "Before you leave, ask for a coffee chat next week and agree on a time.",
+  "End warmly. Thank them and say how you will follow up.",
+];
+const LOAD_LINES = ["Setting up the rooftop", "Seating the guests", "Pouring the mulled wine", "Lighting the fire pit", "Switching on the city lights", "Polishing the lift"];
 async function runLoading() {
-  const bar = $("load3dBar"), pct = $("load3dPct"), btn = $("load3dGo");
-  let shown = 0;
-  const setPct = (v) => { shown = Math.max(shown, Math.min(100, Math.round(v))); bar.style.width = shown + "%"; pct.textContent = shown + "%"; };
+  const bar = $("load3dBar"), btn = $("load3dGo");
+  let shown = 0, tipI = Math.floor(Math.random() * TIPS.length), lineI = 0;
+  const showTip = () => {
+    const el = $("load3dTip"); el.classList.remove("in"); void el.offsetWidth;
+    el.textContent = TIPS[tipI % TIPS.length]; el.classList.add("in");
+    $("load3dTipN").textContent = `${(tipI % TIPS.length) + 1} of ${TIPS.length}`; tipI++;
+  };
+  showTip();
+  const tipTimer = setInterval(() => { if ($("load3d").classList.contains("hidden")) clearInterval(tipTimer); else showTip(); }, 10000);
+  const lineTimer = setInterval(() => { if (loadDone) return clearInterval(lineTimer); $("load3dStatus").textContent = LOAD_LINES[++lineI % LOAD_LINES.length]; }, 2200);
+  const setPct = (v) => { shown = Math.max(shown, Math.min(100, Math.round(v))); bar.style.width = shown + "%"; };
   const t0 = performance.now();
   let avatarsDone = 0; const avatarsTotal = 1;
   const timer = setInterval(() => {
@@ -1580,8 +1602,32 @@ async function runLoading() {
   rt.dispose(); warmQueue = [];
   setPct(100); loadDone = true;
   btn.disabled = false; btn.textContent = "Enter Skyline Tower";
-  $("load3dStatus").textContent = "Ready.";
+  $("load3dStatus").textContent = "Everyone has arrived";
   btn.onclick = () => { $("load3d").classList.add("done"); setTimeout(() => $("load3d").classList.add("hidden"), 450); startGreeter(); };
+}
+
+// ---------------- voice status + who you're talking to ----------------
+function updateTalkHud() {
+  const live = inChat();
+  const c = live ? (area === "roof" ? focusChar : npcChar) : null;
+  let s = "off", label = "";
+  if (live) {
+    const name = c ? firstName(c) : "They";
+    const now = performance.now();
+    if (S.channel === "text") { s = "text"; label = typing ? "Typing" : "Typing mode. Press Enter to speak"; }
+    else if (S.muted) { s = "muted"; label = "Microphone muted"; }
+    else if (S.aiSpeaking || window.speechSynthesis?.speaking) { s = "them"; label = `${name} is speaking`; }
+    else if (S.userSpeaking) { s = "you"; label = "You are speaking"; }
+    else if (lastRole === "user" && now - lastUserAt < 6000) { s = "think"; label = `${name} is thinking`; }
+    else { s = "listen"; label = "Microphone on. Listening"; }
+    if (S.channel === "text" && (S.aiSpeaking || window.speechSynthesis?.speaking)) { s = "them"; label = `${name} is speaking`; }
+  }
+  const key = s + "|" + label + "|" + (c?.id || "");
+  if (key === hudKey) return;
+  hudKey = key;
+  UI.voice.classList.toggle("hidden", s === "off"); UI.voice.dataset.s = s; UI.voiceLabel.textContent = label;
+  UI.plate.classList.toggle("hidden", !c);
+  if (c) { UI.plateName.textContent = c.profile.full_name; UI.plateRole.textContent = [c.profile.current_title, c.profile.current_company].filter(Boolean).join(", "); }
 }
 
 // ---------------- per-frame update ----------------
@@ -1619,7 +1665,7 @@ function tick() {
     if (f !== curFloor) { curFloor = f; setDisplay(id, f === 0 ? "G" : f, "▼"); }
     if (f === 0 && callT > from * 0.35 + 0.4) {
       state = id === "A" ? "open" : "openB"; ding(); openDoors(id); setDisplay(id, "G", "▲"); resetButton(id);
-      hint(id === "A" ? "Step into the lift" : "Step into the lift — rooftop party");
+      hint(id === "A" ? "Step into the lift" : "Step into the lift to the rooftop party");
     }
   } else if (state === "boarding") {
     boardT += dt;
@@ -1644,7 +1690,13 @@ function tick() {
   } else if (state === "riding" && inChat()) {
     const el = (Date.now() - S.startedAt) / 1000;
     const f = Math.min(targetFloor, 1 + Math.floor((el / RIDE_S) * (targetFloor - 1)));
-    if (f !== curFloor) { curFloor = f; setDisplay("in", f, "▲"); UI.floor.textContent = `▲ ${f}`; }
+    if (f !== curFloor) { curFloor = f; setDisplay("in", f, "▲"); }
+    const left = Math.max(0, Math.ceil(RIDE_S - el));
+    const key = `${f}|${left}`;
+    if (UI.floor.dataset.k !== key) {
+      UI.floor.dataset.k = key;
+      UI.floor.innerHTML = `<span class="lf-k">Elevator pitch</span><span class="lf-row"><b>Level ${f}</b><span class="lf-of">of ${targetFloor}</span><span class="lf-t${left <= 10 ? " low" : ""}">0:${String(left).padStart(2, "0")}</span></span><i style="width:${Math.min(100, (el / RIDE_S) * 100).toFixed(1)}%"></i>`;
+    }
     UI.floor.classList.remove("hidden");
     if (cityGroup) cityGroup.position.y = -Math.min(1, el / RIDE_S) * (targetFloor - 1) * FLOOR_H;
     if (el >= RIDE_S) arrive();
@@ -1663,12 +1715,12 @@ function tick() {
         else {
           npc.turnToward(Math.atan2(player.x - npc.root.position.x, player.z - npc.root.position.z), dt);
           npc.state.lookAt = new THREE.Vector3(player.x, player.eye, player.z); npc.state.wave = true; npc.state.mood = "happy";
-          if (!npc.said) { npc.said = true; npc.saidAt = arriveT; say(npc, "You know what — come with me. There's a networking thing up on the rooftop tonight.", g, 5500); }
+          if (!npc.said) { npc.said = true; npc.saidAt = arriveT; say(npc, "You know what, come with me. There's a networking party up on the rooftop tonight.", g, 5500); }
           if (arriveT - npc.saidAt > 5.5) enterRoofFromPitch(true);
         }
       } else {
         // polite exit into their office; you don't follow
-        if (!npc.said) { npc.said = true; say(npc, "Right, this is me. I've got to run — good luck!", g, 3500); }
+        if (!npc.said) { npc.said = true; say(npc, "Right, this is me. I've got to run. Good luck!", g, 3500); }
         const route = [[LIFT_A + 0.5, Z - 0.9], [LIFT_A + 0.45, Z + 0.35], [3.2, -3.1], [3.2, -2.2]];
         if (npc.routeI < route.length) { npc.state.phoneOut = npc.routeI >= 2; if (npc.walkToward(route[npc.routeI][0], route[npc.routeI][1], dt, 1.25)) npc.routeI++; }
         else if (npc.root.visible) { npc.root.visible = false; UI.choice.classList.remove("hidden"); }
@@ -1799,12 +1851,13 @@ function tick() {
   }
 
   updateSay();
+  updateTalkHud();
 
   // ---- camera ----
   const seated = player.eye < EYE - 0.1;
   camera.position.y = player.eye + (seated ? 0 : Math.sin(player.bob) * 0.035) + (state === "riding" ? Math.sin(t * 7) * 0.002 : 0);
   camera.position.x = player.x; camera.position.z = player.z;
-  const faceTarget = convo && area === "lobby" ? npc : (guide && (guide.stage === "greet" || guide.stage === "ask")) ? greeter : null;
+  const faceTarget = convo && area === "lobby" ? npc : (area === "lobby" && guide && (guide.stage === "greet" || guide.stage === "ask")) ? greeter : null;
   if (faceTarget && !(faceTarget.leaving)) {
     faceTarget.head.getWorldPosition(camLook); camLook.y += 0.05;
     const yaw = Math.atan2(-(camLook.x - player.x), -(camLook.z - player.z));
@@ -1992,7 +2045,7 @@ window.Lift3D = {
         title: $("title3d"), say: $("say3d"), choice: $("l3Choice"), toast: $("toast3d"), hud: document.querySelector("#lift3d .hud"), act: $("act3d"), subs: $("subs3d"), type: $("type3d"), typeIn: $("type3dIn"),
         channelBtns: [...document.querySelectorAll("#l3Channel button")],
       });
-      Object.assign(UI, { guide: $("guide3d") });
+      Object.assign(UI, { guide: $("guide3d"), voice: $("voice3d"), voiceLabel: $("voiceLabel"), plate: $("plate3d"), plateName: $("plateName"), plateRole: $("plateRole") });
       build();
       $("guideA").onclick = () => chooseLift("A"); $("guideB").onclick = () => chooseLift("B");
       document.addEventListener("keydown", (e) => { if (guide?.stage === "ask" && visible()) { if (e.key === "1") chooseLift("A"); if (e.key === "2") chooseLift("B"); } });
@@ -2032,7 +2085,7 @@ window.Lift3D = {
         if (e.key === "Enter") { e.preventDefault(); sendTyped(); }
         else if (e.key === "Escape") { e.preventDefault(); closeTyping(); }
       });
-      const paintMusic = () => { $("l3Music").textContent = musicOn ? "♪ Music: on" : "♪ Music: off"; };
+      const paintMusic = () => { $("l3Music").textContent = musicOn ? "Music on" : "Music off"; };
       paintMusic();
       $("l3Music").onclick = () => { musicOn = !musicOn; paintMusic(); try { localStorage.setItem("rapport.music", musicOn ? "on" : "off"); } catch {} if (musicOn) music.start(); };
       // browsers only allow sound after you click or press a key
@@ -2064,7 +2117,7 @@ window.Lift3D = {
   leave() { if (inChat() && S.inWorld) finish("left_the_party", { quiet: true }); closeTyping(); keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); togglePhone(false); crowd?.silence(); },
   togglePhone,
   onCaption(role, text) {
-    subtitle(role, text);
+    subtitle(role, text); lastRole = role;
     if (role === "user") lastUserAt = performance.now();
     else if (S.channel === "text" && !document.getElementById("readAloud")?.checked) textSpeakUntil = performance.now() + Math.min(9000, 700 + text.split(/\s+/).length * 330);
   },
@@ -2082,7 +2135,7 @@ window.Lift3D = {
   _goRoof: () => arriveRooftop(),
   _intro: () => intro && { stage: intro.stage, to: intro.to },
   _introSkip: () => { if (intro?.A) { intro.A.h.root.position.set(intro.guide.x, 0, intro.guide.z); player.x = intro.spot.x; player.z = intro.spot.z; } },
-  _waitress: () => ({ x: waitress.root.position.x, z: waitress.root.position.z }),
+  _waitress: (freeze = false) => { if (freeze) { waitress.pause = 999; waitress.state.walking = false; } return { x: waitress.root.position.x, z: waitress.root.position.z, yaw: waitress.root.rotation.y }; },
   _litter: () => ({ cups: putCups.map((c) => ({ done: c.done, floor: c.floor, y: +c.cup.position.y.toFixed(3), ty: c.ty })), n: litter.length, cleaner: cleaner?.mode, items: litter.map((l) => ({ floor: l.floor, taken: !!l.taken })) }),
   _people: () => roofPeople.map((p) => ({ id: p.c.id, x: +p.h.root.position.x.toFixed(2), z: +p.h.root.position.z.toFixed(2), group: p.group, knows: (p.c.connections || []).map((k) => k.id) })),
   _held: () => held && { ...held },

@@ -36,6 +36,41 @@ export function updateDecor(t) {
 }
 
 /** A potted palm whose fronds move in the breeze (tropical rooftop). */
+/** A snake plant (sansevieria) in a modern planter: tall, slim, upright leaves that don't block the view. */
+let snakeLeafTex = null;
+export function snakePlant(kit, parent, x, z, h = 1.0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+  // planter: matte charcoal ceramic cylinder with a thin brass rim
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.46, 28), new THREE.MeshStandardMaterial({ color: "#2b2b2e", roughness: 0.55 }));
+  pot.position.y = 0.23; pot.castShadow = true; pot.receiveShadow = true; g.add(pot);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: "#b8955a", metalness: 0.8, roughness: 0.3 }));
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.46; g.add(rim);
+  const soil = new THREE.Mesh(new THREE.CircleGeometry(0.22, 24), new THREE.MeshStandardMaterial({ color: "#2a1d14", roughness: 1 }));
+  soil.rotation.x = -Math.PI / 2; soil.position.y = 0.44; g.add(soil);
+  // leaf texture: dark green with wavy pale bands and yellow edges
+  if (!snakeLeafTex) {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 256; const x2 = c.getContext("2d");
+    x2.fillStyle = "#2f5d2a"; x2.fillRect(0, 0, 64, 256);
+    for (let y = 0; y < 256; y += 9) { x2.strokeStyle = y % 18 ? "rgba(150,190,120,.35)" : "rgba(20,45,20,.5)"; x2.lineWidth = 3; x2.beginPath(); for (let xx = 0; xx <= 64; xx += 8) x2.lineTo(xx, y + Math.sin(xx * 0.2 + y) * 3); x2.stroke(); }
+    x2.fillStyle = "#d8c65a"; x2.fillRect(0, 0, 5, 256); x2.fillRect(59, 0, 5, 256);
+    snakeLeafTex = new THREE.CanvasTexture(c); snakeLeafTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const leafMat = new THREE.MeshStandardMaterial({ map: snakeLeafTex, roughness: 0.45, side: THREE.DoubleSide });
+  const shape = new THREE.Shape(); shape.moveTo(-0.04, 0); shape.quadraticCurveTo(-0.055, 0.5, 0, 1); shape.quadraticCurveTo(0.055, 0.5, 0.04, 0); shape.lineTo(-0.04, 0);
+  const geo = new THREE.ShapeGeometry(shape, 10);
+  const uv = geo.attributes.uv, pos = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + 0.055) / 0.11, pos.getY(i));
+  for (let i = 0; i < 13; i++) {
+    const a = (i / 13) * Math.PI * 2 + (i % 3) * 0.4, r = 0.03 + (i % 4) * 0.035;
+    const leaf = new THREE.Mesh(geo, leafMat);
+    const lh = h * (0.65 + ((i * 37) % 10) / 28);
+    leaf.scale.set(1 + (i % 2) * 0.3, lh, 1);
+    leaf.position.set(Math.cos(a) * r, 0.42, Math.sin(a) * r);
+    leaf.rotation.set(Math.sin(a) * 0.1, a + 1.2, Math.cos(a) * 0.12);
+    leaf.castShadow = true; g.add(leaf);
+  }
+  return g;
+}
+
 export function pottedPalm(kit, parent, x, z, h = 2.4) {
   const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
   const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.5, 10), kit.m("#6b4a35")); pot.position.y = 0.25; g.add(pot);

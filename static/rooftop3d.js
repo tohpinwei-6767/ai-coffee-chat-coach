@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { makeHuman } from "./humans3d.js";
 import { makeAvatar } from "./avatar3d.js";
 import { swapIn, place } from "./models3d.js";
-import { christmasTree, garland, skylineRing, duskSky, presents, wreath, marinaBay, pottedPalm, flames } from "./decor3d.js";
+import { christmasTree, garland, skylineRing, duskSky, presents, wreath, marinaBay, pottedPalm, snakePlant, flames } from "./decor3d.js";
 
 export const RX = 400;                                  // where the rooftop lives in the scene
 export const ROOF = { minX: RX - 12, maxX: RX + 12, minZ: -9, maxZ: 9 };
@@ -137,7 +137,7 @@ export function buildRooftop(kit) {
     stools.push({ x: X(-9.35), z, yaw: Math.PI / 2, hit, seat, eye: 1.48, kind: "stool", stand: { x: X(-8.75), z } });
   }
   garland(kit, g, [X(-11.72), 2.9, -4.2], [X(-11.72), 2.9, 2.2], { sag: 0.12 });   // along the top of the back bar
-  const bartender = makeAvatar("business_male_06");
+  const bartender = makeAvatar("business_male_03");   // black suit behind the bar (the waiter wears the white shirt)
   bartender.root.position.set(X(-11.1), 0, -0.5); bartender.root.rotation.y = Math.PI / 2; g.add(bartender.root);
 
   // food counter (north): a chef carving a roast turkey
@@ -371,11 +371,10 @@ export function buildRooftop(kit) {
     const l = new THREE.PointLight(c, i * 1.8, 11, 1.4); l.position.set(X(lx), 2.8, lz); g.add(l);
   });
 
-  // a few potted palms swaying in the warm breeze
-  [[-11.2, 2.4], [11.3, -8.3], [-11.3, -6.0], [5.6, 8.6]].forEach(([lx, lz]) => {
-    const palm = pottedPalm(kit, g, X(lx), lz, 2.2 + Math.abs(lx) % 0.6);
-    swapIn(g, palm, "island_tree_01", { fit: "height", scale: 1.15 });
-    kit.colliders.push({ minX: X(lx) - 0.35, maxX: X(lx) + 0.35, minZ: lz - 0.35, maxZ: lz + 0.35, id: "roof:palm" });
+  // snake plants in modern planters: green, but slim and low, so they never block your view of people
+  [[-11.2, 2.4], [11.3, -8.3], [-11.3, -6.0], [5.6, 8.6]].forEach(([lx, lz], i) => {
+    snakePlant(kit, g, X(lx), lz, 0.85 + (i % 2) * 0.2);
+    kit.colliders.push({ minX: X(lx) - 0.3, maxX: X(lx) + 0.3, minZ: lz - 0.3, maxZ: lz + 0.3, id: "roof:plant" });
   });
 
   // surroundings: night sky, a New York-style skyline far below, and a Marina Bay Sands-style landmark across the bay (north)

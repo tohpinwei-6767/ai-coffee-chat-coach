@@ -107,7 +107,7 @@ export function makeAvatar(id) {
     walking: false, walkSpeed: 1.3, speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false,
     carve: false, sweep: false, whisk: false, mood: "neutral", surpriseUntil: 0, lookAt: null,
   };
-  let mixer = null, actions = {}, current = null, headBone = null, neck = null, faces = [], ready = false;
+  let mixer = null, actions = {}, current = null, headBone = null, neck = null, faces = [], ready = false, arm = null, trayMesh = null;
   let blinkAt = 2 + Math.random() * 3, headYaw = 0, headPitch = 0;
   let resolveReady; const readyP = new Promise((r) => (resolveReady = r));
   const api = { root, state: st, head, update, walkToward, turnToward, isAvatar: true, ready: readyP };
@@ -130,6 +130,9 @@ export function makeAvatar(id) {
       if (o.morphTargetDictionary) faces.push(o);
     });
     model.traverse((o) => { if (o.isBone && o.name === "Bip01_Head") headBone = o; if (o.isBone && o.name === "Bip01_Neck") neck = o; });
+    const bone = (n) => { let b = null; model.traverse((o) => { if (!b && o.isBone && o.name === n) b = o; }); return b; };
+    const up = bone("Bip01_L_UpperArm"), fore = bone("Bip01_L_Forearm"), hand = bone("Bip01_L_Hand");
+    if (up && fore && hand) arm = { up, fore, hand };
     root.add(model);
     mixer = new THREE.AnimationMixer(model);
     for (const [k, clip] of Object.entries(clips)) actions[k] = mixer.clipAction(clip);
@@ -146,6 +149,41 @@ export function makeAvatar(id) {
     const next = actions[name], prev = actions[current];
     next.reset().play(); if (prev) next.crossFadeFrom(prev, 0.35, false);
     current = name;
+  }
+
+  /** Bend an arm bone so it points along a world direction (keeps the animation's twist). */
+  function aim(b, child, dir) {
+    b.updateWorldMatrix(true, false);
+    const cur = b.getWorldQuaternion(new THREE.Quaternion());
+    const axis = child.position.clone().normalize().applyQuaternion(cur);
+    const want = new THREE.Quaternion().setFromUnitVectors(axis, dir).multiply(cur);
+    const parentQ = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+    b.quaternion.copy(parentQ.multiply(want)); b.updateWorldMatrix(false, true);
+  }
+  /** A waiter's carry: upper arm down by the side, forearm forward, a round tray of drinks level on the hand. */
+  function holdTray() {
+    const y = root.rotation.y, fwd = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), left = new THREE.Vector3(Math.cos(y), 0, -Math.sin(y)), upv = new THREE.Vector3(0, 1, 0);
+    aim(arm.up, arm.fore, upv.clone().multiplyScalar(-1).addScaledVector(fwd, 0.18).addScaledVector(left, 0.12).normalize());
+    aim(arm.fore, arm.hand, fwd.clone().addScaledVector(upv, 0.12).addScaledVector(left, -0.2).normalize());
+    if (!trayMesh) {
+      trayMesh = new THREE.Group();
+      const metal = new THREE.MeshStandardMaterial({ color: "#c9cdd2", metalness: 0.9, roughness: 0.25 });
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.012, 32), metal); trayMesh.add(plate);
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.008, 6, 32), metal); lip.rotation.x = Math.PI / 2; lip.position.y = 0.008; trayMesh.add(lip);
+      const glass = new THREE.MeshStandardMaterial({ color: "#e8f1f8", transparent: true, opacity: 0.35, roughness: 0.05 });
+      const wine = new THREE.MeshStandardMaterial({ color: "#6d1220", roughness: 0.3 }), fizz = new THREE.MeshStandardMaterial({ color: "#e6cf8a", roughness: 0.3 });
+      [[-0.08, -0.05, wine], [0.06, -0.07, fizz], [0.0, 0.08, wine], [0.1, 0.06, fizz]].forEach(([gx, gz, drink]) => {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.08, 6), glass); stem.position.set(gx, 0.046, gz);
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.02, 0.07, 14, 1, true), glass); bowl.position.set(gx, 0.12, gz);
+        const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.02, 0.035, 14), drink); liq.position.set(gx, 0.105, gz);
+        trayMesh.add(stem, bowl, liq);
+      });
+      trayMesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      root.add(trayMesh);
+    }
+    trayMesh.visible = true;
+    const p = arm.hand.getWorldPosition(new THREE.Vector3()); p.y += 0.05;
+    root.worldToLocal(p); trayMesh.position.copy(p); trayMesh.position.x -= 0.02;
   }
 
   function setMorph(name, w) {
@@ -182,6 +220,8 @@ export function makeAvatar(id) {
       q.setFromAxisAngle(up, headYaw * 0.8).multiply(new THREE.Quaternion().setFromAxisAngle(right, headPitch * 0.7));
       headBone.quaternion.copy(parentQ.invert().multiply(q.multiply(worldQ)));
     }
+
+    if (st.tray && arm) holdTray(); else if (trayMesh) trayMesh.visible = false;
 
     // face: mood, blinking, surprise, and the mouth moving while they talk
     const mood = MOODS[performance.now() < st.surpriseUntil ? "surprised" : st.mood] || MOODS.neutral;
