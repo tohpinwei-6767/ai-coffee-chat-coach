@@ -79,7 +79,7 @@ window.Report = (() => {
     .report .coach .say .lbl { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 6px; }
     .report .graph { margin: 16px 22px 0; background: #221f1b; border-radius: 6px; height: 96px; overflow: hidden; }
     .report .graph svg { width: 100%; height: 100%; display: block; }
-    .report .stats { margin: 18px 22px 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .report .stats { margin: 18px 22px 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; } .report .stats.one { grid-template-columns: 1fr; } .report .stats.one .stat { display: flex; align-items: baseline; justify-content: center; gap: 10px; text-align: left; } .report .stats.one .stat b { font-size: 40px; }
     .report .stat { background: #3a352e; border-radius: 12px; padding: 14px 10px 12px; text-align: center; }
     .report .stat b { display: block; font-size: 34px; line-height: 1; } .report .stat b i { font-style: normal; font-size: 16px; color: var(--panel-mute); }
     .report .stat span { display: block; margin-top: 6px; font-size: 14px; color: var(--panel-mute); line-height: 1.3; }
@@ -217,13 +217,10 @@ window.Report = (() => {
     return `
       <div class="ptitle display">Conversation Review</div>
       <div class="coach"><div class="who">Coach</div><div class="say">${esc(r.coach_line || r.overall_summary || "")}</div></div>
-      <div class="stats">
+      <div class="stats one">
         <div class="stat mint"><b class="display">${scored && r.overall_score != null ? r.overall_score : "—"}</b><span>${scored ? "score out of 100" : "no score without a key"}</span></div>
-        <div class="stat"><b class="display">${last != null ? `${last}<i>/10</i>` : "—"}</b><span>${esc(firstC)}'s interest${first != null && first !== last ? `, from ${first}` : ""}</span></div>
-        <div class="stat"><b class="display">${worst ? counts[worst[0]] : "0"}</b><span>${worst ? (counts[worst[0]] === 1 ? worst[1].name.toLowerCase() : (PLURAL[worst[0]] || worst[1].name.toLowerCase())) : "misses"}</span></div>
       </div>
       ${(r.phases || []).length ? `<div class="strip">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span title="${esc(p.note)}"><span class="dot" style="background:${V.c}">${V.icon}</span>${esc(p.label === "Close" ? "Ending" : p.label)}</span>`; }).join("")}</div>` : ""}
-      <div class="listen-slot" id="coachListen"></div>
       ${(r.turns || []).length ? `<div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>` : ""}`;
   }
 
@@ -243,6 +240,7 @@ window.Report = (() => {
     return `
       <div class="ptitle display"><button class="back" id="stepBack">← Summary</button>Turn ${i + 1} of ${turns.length}</div>
       <div class="coach"><div class="face">Coach</div><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
+      ${(r.wrong_assumptions || []).filter((w) => w.turn === t.turn).map((w) => `<div class="note-block"><div class="t">${esc(firstC)}'s profile says</div><div class="b">${esc(w.what_profile_says)}</div></div>`).join("")}
       ${said ? `<div class="note-block"><div class="t">What ${esc(firstC)} had just said</div><div class="b">“${esc(said)}”</div></div>` : ""}
       ${best ? `<div class="best"><div class="t">Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}</div>` : ""}
       <div class="foot">
@@ -410,16 +408,13 @@ window.Report = (() => {
         <aside class="panel" id="reviewPanel"></aside>
       </div>
       ${r.next_time?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.next_time.map((t) => `<li>${esc(t.tip)}</li>`).join("")}</ol></section>` : r.recommendations?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></section>` : ""}
-      <details class="more"><summary>See the full breakdown</summary><div class="more-body">
-      ${tilesHtml(r)}
-      ${flat(`What you got wrong about ${esc(firstC)}`, wrongHtml(r))}
-      ${scored ? flat("Rubric", `<p class="lede">Each score is out of 100 and rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>` + r.criteria.map((c) => criterionHtml(c, false)).join("") + `<div id="elSlot"></div>`) : ""}
-      ${r.better_responses?.length ? flat("Try these instead", r.better_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}”</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p>${hearBtn(b.turn)}</div>`).join("")) : ""}
-      ${flat("Who was in the group", groupHtml(r))}
-      </div></details>
+      ${scored ? `<details class="more"><summary>How you were scored</summary><div class="more-body">
+      <section class="flat"><p class="lede">Five things from the team's rubric, each out of 100, each backed by quotes from what you actually said${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>${r.criteria.map((c) => criterionHtml(c, false)).join("")}<div id="elSlot"></div></section>
+      ${groupHtml(r) ? `<section class="flat"><h2 class="display">Who was in the group</h2>${groupHtml(r)}</section>` : ""}
+      </div></details>` : ""}
     `;
     setStep(false);
-    window.ReportExtras?.mount(r, { listen: $("coachListen"), el: $("elSlot") });
+    window.ReportExtras?.mount(r, { el: $("elSlot") });
     if ($("reportBack")) $("reportBack").onclick = () => go(backTo);
     $("seeSample")?.addEventListener("click", () => openReport("sample", { backTo }));
     $("reportBody").querySelectorAll("[data-turn].turn-link, [data-turn].evidence").forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); jumpTo(b.dataset.turn); }));
