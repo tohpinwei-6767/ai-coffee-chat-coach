@@ -16,10 +16,11 @@ import re
 import threading
 import time
 import traceback
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import assessment, character, coach_voice, config, context_search, documents, el_analysis, llm, manager, own_voice, profile, session, speech_metrics, voice
+from engine import assessment, character, coach_voice, config, context_search, documents, el_analysis, llm, manager, navigation_voice, own_voice, profile, session, speech_metrics, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rapport.server")
@@ -58,6 +59,23 @@ def _session(sid: str) -> session.Session:
 
 
 def route(method: str, path: str, body: dict) -> dict:
+    if method == "POST" and path == "/api/navigation/speech":
+        if not config.ELEVENLABS_API_KEY:
+            raise ApiError(503, "Voice navigation needs ELEVENLABS_API_KEY with Speech to Text access. WASD still works.")
+        try:
+            audio = base64.b64decode(body.get("data") or "", validate=True)
+        except (ValueError, TypeError, binascii.Error) as e:
+            raise ApiError(400, "Invalid navigation audio.") from e
+        if len(audio) < 100 or len(audio) > 4_000_000:
+            raise ApiError(400, "Record a short instruction while holding M.")
+        result = speech_metrics.transcribe(audio, str(body.get("mime") or "audio/webm")[:80])
+        return {"text": result.get("text", "")}
+    if method == "POST" and path == "/api/navigation/resolve":
+        return navigation_voice.resolve(body.get("text"), body.get("targets"))
+    if method == "POST" and path == "/api/navigation/token":
+        if not config.ELEVENLABS_API_KEY:
+            raise ApiError(503, "Voice navigation needs ELEVENLABS_API_KEY with Speech to Text access. WASD still works.")
+        return navigation_voice.token()
     if method == "GET" and path == "/api/status":
         return status_payload()
     if method == "GET" and path == "/api/sample-profile":
@@ -290,6 +308,29 @@ class Handler(BaseHTTPRequestHandler):
 
     def _handle(self, method: str):
         path = self.path.split("?", 1)[0]
+        if method == "GET" and path == "/api/navigation/announcement":
+            params = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                stream = navigation_voice.announcement_stream(params.get("kind", [""])[0], params.get("target", [""])[0])
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            except voice.VoiceError as e:
+                return self._json(503, {"error": str(e)})
+            # Stream audio as it arrives, rather than buffering a complete MP3.
+            self.close_connection = True
+            try:
+                with stream:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "audio/mpeg")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    while chunk := stream.read1(4096):
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+            except (OSError, TimeoutError):
+                pass  # The player can interrupt playback or leave while audio is streaming.
+            return
         if not path.startswith("/api/"):
             return self._static(path)
         m = re.fullmatch(r"/api/tts/([0-9a-f]{20})\.mp3", path)   # cached text-mode read-aloud clips (engine/voice.py tts_parts)

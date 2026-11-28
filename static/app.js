@@ -241,26 +241,32 @@ function voiceFor(character, index) {
 
 // ---------------- starting a session (used by custom practice AND the world) ----------------
 async function startConversation({ profile, personality, mode, channel, voice_id = null, origin = "setup", npcId = null, view = "2d", gender = "female", inWorld = false }) {
-  if (channel === "voice") {
-    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); }
-    catch { throw new Error("Microphone permission was blocked. Allow the mic in your browser's address bar and try again."); }
+  window.VoiceNav?.pauseConversation();
+  try {
+    if (channel === "voice") {
+      try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((tr) => tr.stop()); }
+      catch { throw new Error("Microphone permission was blocked. Allow the mic in your browser's address bar and try again."); }
+    }
+    // character_id: the server sends that character's own designed voice + pace (data/character_voices.json)
+    const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id, character_id: npcId,
+      gender: origin === "setup" ? null : gender, clone_voice: channel === "voice" && cloneOptIn() });   // Custom practice: the server reads the gender from the profile itself
+    Object.assign(S, {
+      session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
+      ended: false, lastCoffee: null, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
+      aiSpeaking: false, userSpeaking: false, muted: false, cue: "",
+      inWorld,   // 3D walk-up chat: stay in the 3D world (subtitles only), no conversation screen
+    });
+    S.voiceSource = res.voice_source || "";   // whose voice this call uses (static/voice_lines.js speakerFor)
+    if (origin === "setup" && res.gender) S.npcGender = res.gender;   // read-aloud / avatar voice matches the person
+    enterLive(profile);
+    if (channel === "voice") {
+      try { await startVoice(res); }
+      catch (e) { S.ended = true; clearInterval(S.timerId); stopMicRecording(false); if (S.inWorld) throw e; show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
+    } else startText(res);
+  } catch (error) {
+    window.VoiceNav?.resumeConversation();
+    throw error;
   }
-  // character_id: the server sends that character's own designed voice + pace (data/character_voices.json)
-  const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id, character_id: npcId,
-    gender: origin === "setup" ? null : gender, clone_voice: channel === "voice" && cloneOptIn() });   // Custom practice: the server reads the gender from the profile itself
-  Object.assign(S, {
-    session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
-    ended: false, lastCoffee: null, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
-    aiSpeaking: false, userSpeaking: false, muted: false, cue: "",
-    inWorld,   // 3D walk-up chat: stay in the 3D world (subtitles only), no conversation screen
-  });
-  S.voiceSource = res.voice_source || "";   // whose voice this call uses (static/voice_lines.js speakerFor)
-  if (origin === "setup" && res.gender) S.npcGender = res.gender;   // read-aloud / avatar voice matches the person
-  enterLive(profile);
-  if (channel === "voice") {
-    try { await startVoice(res); }
-    catch (e) { S.ended = true; clearInterval(S.timerId); stopMicRecording(false); if (S.inWorld) throw e; show(origin); if (origin === "world") window.World?.enter(); if (origin === "lift3d") window.Lift3D?.enter(); throw e; }
-  } else startText(res);
 }
 
 function enterLive(profile) {
@@ -622,6 +628,7 @@ async function finish(reason, { quiet = false } = {}) {
     }
     await openReport(S.session.session_id, { backTo: S.origin });
   } catch (e) { setStatus("Couldn't save: " + e.message); if (S.inWorld) window.Lift3D?.onChatEnded?.(S.session.session_id, reason, e.message); }
+  finally { window.VoiceNav?.resumeConversation(); }
 }
 
 /** Shows the report screen and asks the Assessment Engine for the report. */

@@ -48,6 +48,10 @@ let hemi, sun, roof = null;
 let area = "lobby";                           // lobby | roof
 let state = "lobby";
 const keys = new Set();
+const MOVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+let voiceMove = null;
+let voiceRoute = null;
+let navigationOutcome = null;
 const player = { x: 0, z: 5.5, yaw: 0, pitch: -0.02, bob: 0, eye: EYE }; // yaw 0 = facing -z
 const colliders = [];                         // {minX,maxX,minZ,maxZ,id}
 let doors = {}, displays = {}, buttons = {}, lobbyGroup, floorGroup, floorSign;
@@ -83,7 +87,7 @@ function box(w, h, d, color, x, y, z, parent, o = {}) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), o.material || m(color, o.mat));
   b.position.set(x, y, z); b.castShadow = o.cast ?? true; b.receiveShadow = true;
   (parent || scene).add(b);
-  if (o.collide) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, id: o.collide });
+  if (o.collide) colliders.push({ minX: x - w / 2, maxX: x + w / 2, minY: y - h / 2, maxY: y + h / 2, minZ: z - d / 2, maxZ: z + d / 2, id: o.collide });
   return b;
 }
 function canvasTex(w, h, draw) {
@@ -719,15 +723,16 @@ function updateRoofExtras(dt, t) {
 let navGrid = null;
 const NAV_CELL = 0.35, NAV_PAD = 0.33;
 function buildNav() {
-  const x0 = ROOF.minX, z0 = ROOF.minZ, w = Math.ceil((ROOF.maxX - x0) / NAV_CELL), h = Math.ceil((ROOF.maxZ - z0) / NAV_CELL);
+  const bounds = area === "roof" ? ROOF : LOBBY;
+  const x0 = bounds.minX, z0 = bounds.minZ, w = Math.ceil((bounds.maxX - x0) / NAV_CELL), h = Math.ceil((bounds.maxZ - z0) / NAV_CELL);
   const blocked = new Uint8Array(w * h);
-  const roofCols = colliders.filter((c) => c.id.startsWith("roof:"));
+  const roofCols = colliders.filter((c) => area === "roof" ? c.id.startsWith("roof:") : !c.id.startsWith("roof:"));
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = x0 + (i + 0.5) * NAV_CELL, z = z0 + (j + 0.5) * NAV_CELL;
-    const edge = x < ROOF.minX + NAV_PAD || x > ROOF.maxX - NAV_PAD || z < ROOF.minZ + NAV_PAD || z > ROOF.maxZ - NAV_PAD;
+    const edge = x < bounds.minX + NAV_PAD || x > bounds.maxX - NAV_PAD || z < bounds.minZ + NAV_PAD || z > bounds.maxZ - NAV_PAD;
     blocked[j * w + i] = edge || roofCols.some((c) => x > c.minX - NAV_PAD && x < c.maxX + NAV_PAD && z > c.minZ - NAV_PAD && z < c.maxZ + NAV_PAD) ? 1 : 0;
   }
-  navGrid = { x0, z0, w, h, blocked };
+  navGrid = { x0, z0, w, h, blocked, area };
 }
 function navCell(x, z) { const g = navGrid; return [Math.max(0, Math.min(g.w - 1, Math.floor((x - g.x0) / NAV_CELL))), Math.max(0, Math.min(g.h - 1, Math.floor((z - g.z0) / NAV_CELL)))]; }
 const navFree = (i, j) => i >= 0 && j >= 0 && i < navGrid.w && j < navGrid.h && !navGrid.blocked[j * navGrid.w + i];
@@ -741,8 +746,8 @@ function lineFree(ax, az, bx, bz) {
   for (let k = 1; k < n; k++) { const [i, j] = navCell(ax + (bx - ax) * k / n, az + (bz - az) * k / n); if (!navFree(i, j)) return false; }
   return true;
 }
-function navPath(ax, az, bx, bz) {
-  if (!navGrid) buildNav();
+function navPath(ax, az, bx, bz, strict = false) {
+  if (!navGrid || navGrid.area !== area) buildNav();
   const g = navGrid, [si, sj] = nearestFree(...navCell(ax, az)), [ti, tj] = nearestFree(...navCell(bx, bz));
   const key = (i, j) => j * g.w + i, cost = new Float32Array(g.w * g.h).fill(Infinity), from = new Int32Array(g.w * g.h).fill(-1);
   const open = [[0, si, sj]]; cost[key(si, sj)] = 0;
@@ -758,7 +763,7 @@ function navPath(ax, az, bx, bz) {
       if (c < cost[key(ni, nj)]) { cost[key(ni, nj)] = c; from[key(ni, nj)] = key(i, j); open.push([c + hdist(ni, nj), ni, nj]); }
     }
   }
-  if (from[key(ti, tj)] === -1 && !(si === ti && sj === tj)) return [[bx, bz]];   // no route found: go straight
+  if (from[key(ti, tj)] === -1 && !(si === ti && sj === tj)) return strict ? [] : [[bx, bz]];
   const cells = []; for (let k = key(ti, tj); k !== -1; k = from[k]) cells.unshift([g.x0 + ((k % g.w) + 0.5) * NAV_CELL, g.z0 + (Math.floor(k / g.w) + 0.5) * NAV_CELL]);
   cells[cells.length - 1] = navFree(...navCell(bx, bz)) ? [bx, bz] : cells[cells.length - 1];
   const out = []; let cur = [ax, az];   // smooth: skip corners we can see past
@@ -1039,6 +1044,131 @@ function collides(x, z) {
   return false;
 }
 
+function sceneDestinations() {
+  if (area === "lobby") return [
+    { id: "reception", label: "reception desk and receptionist", kind: "place", x: 6.2, z: 0.5 },
+    ...["A", "B"].map((id) => ({ id: `lift:${id}`, label: id === "A" ? "elevator pitch lift entrance" : "networking rooftop lift entrance",
+      kind: "place", x: buttons[id].mesh.getWorldPosition(new THREE.Vector3()).x, z: LOBBY.minZ + 0.6 })),
+  ];
+  const people = roofPeople.filter((p) => !p.away && !p.h.leaving && !p.walkOff && !p.leading && p.h.root.visible);
+  const individual = people.map((p) => ({ id: `person:${p.c.id}`, label: p.c.profile.full_name, kind: "person", count: 1,
+    x: p.h.root.position.x, z: p.h.root.position.z }));
+  const groups = [...new Set(people.map((p) => p.group))].map((g) => {
+    const members = people.filter((p) => p.group === g);
+    return { id: `group:${g}`, label: `${members.length} people talking: ${members.map((p) => firstName(p.c)).join(", ")}`,
+      kind: "group", count: members.length, x: members.reduce((s, p) => s + p.h.root.position.x, 0) / members.length,
+      z: members.reduce((s, p) => s + p.h.root.position.z, 0) / members.length,
+      members: members.map((p) => ({ x: p.h.root.position.x, z: p.h.root.position.z })) };
+  }).filter((g) => g.count >= 2);
+  const places = Object.entries(roof.spots).map(([id, spot]) => ({ id: `place:${id}`, label: spot.label, kind: "place", x: spot.npc.x, z: spot.npc.z }));
+  // Food is anchored to its actual counter, rather than an invitation's standing spot.
+  const foodTarget = places.find((p) => p.id === "place:food");
+  if (foodTarget && roof.foodStations[0]) Object.assign(foodTarget, { x: roof.foodStations[0].x, z: roof.foodStations[0].z, label: "food counter and chef" });
+  return [...groups, ...individual, ...places];
+}
+
+function inNavigationView(target) {
+  camera.updateMatrixWorld();
+  const point = new THREE.Vector3(target.x, 1.25, target.z);
+  const clip = point.clone().project(camera);
+  if (clip.z < -1 || clip.z > 1 || Math.abs(clip.x) > 1 || Math.abs(clip.y) > 1) return null;
+  const origin = new THREE.Vector3(player.x, player.eye, player.z), delta = point.clone().sub(origin);
+  const distance = delta.length(), ray = new THREE.Ray(origin, delta.normalize());
+  const hit = new THREE.Vector3();
+  for (const c of colliders) {
+    if ((area === "roof") !== c.id.startsWith("roof:")) continue;
+    const bounds = new THREE.Box3(new THREE.Vector3(c.minX, c.minY ?? 0, c.minZ), new THREE.Vector3(c.maxX, c.maxY ?? 0, c.maxZ));
+    if (ray.intersectBox(bounds, hit) && hit.distanceTo(origin) < distance - 0.5) return null;
+  }
+  return { id: target.id, label: target.label, kind: target.kind, count: target.count || 0,
+    screen_x: +clip.x.toFixed(3), distance: +distance.toFixed(2) };
+}
+
+function navigationTargets() {
+  return sceneDestinations().map(inNavigationView).filter(Boolean);
+}
+
+function navigateTo(id) {
+  cancelVoiceMovement();
+  const target = sceneDestinations().find((t) => t.id === id);
+  if (navigationContext().reason || !target || !inNavigationView(target)) return { ok: false, message: "That destination is no longer in view. Look toward it and try again." };
+  let best = null;
+  for (const anchor of target.members || [target]) for (let k = 0; k < 16; k++) {
+    const angle = k * Math.PI / 8, radius = target.kind === "place" ? 1.5 : 1.25;
+    const x = anchor.x + Math.cos(angle) * radius, z = anchor.z + Math.sin(angle) * radius;
+    if (collides(x, z)) continue;
+    const path = navPath(player.x, player.z, x, z, true);
+    if (!path.length || Math.hypot(path.at(-1)[0] - x, path.at(-1)[1] - z) > 0.1) continue;
+    let last = [player.x, player.z], length = 0;
+    for (const point of path) { length += Math.hypot(point[0] - last[0], point[1] - last[1]); last = point; }
+    if (!best || length < best.length) best = { path, length };
+  }
+  if (!best) return { ok: false, message: "I can't find a clear walking route there. Try another destination." };
+  voiceRoute = { id, x: target.x, z: target.z, path: best.path, index: 0, stuck: 0, elapsed: 0 };
+  navigationOutcome = { id, status: "moving" };
+  return { ok: true, targetId: id, message: `Walking toward ${target.label}. Press M or use WASD to cancel.` };
+}
+
+function cancelVoiceMovement() {
+  if (voiceRoute) navigationOutcome = { id: voiceRoute.id, status: "cancelled" };
+  voiceMove = null; voiceRoute = null;
+}
+
+function updateVoiceRoute(dt) {
+  if (!voiceRoute) return;
+  if (navigationContext().reason) { cancelVoiceMovement(); return; }
+  if (state === "roofArrive" && roof.lifts[roofCar].doors.open < 0.85) return;
+  const r = voiceRoute, target = sceneDestinations().find((t) => t.id === r.id);
+  if (!target || Math.hypot(target.x - r.x, target.z - r.z) > 1) {
+    cancelVoiceMovement(); window.VoiceNav?.status("The destination moved. Look toward it and ask again."); return;
+  }
+  const goal = r.path[r.index], dx = goal[0] - player.x, dz = goal[1] - player.z, distance = Math.hypot(dx, dz);
+  if (distance < 0.08) {
+    if (++r.index >= r.path.length) {
+      turnToFace(Math.atan2(-(target.x - player.x), -(target.z - player.z)), 1);
+      cancelVoiceMovement(); navigationOutcome = { id: target.id, status: "arrived" };
+      window.VoiceNav?.status(`Arrived near ${target.label}`);
+    }
+    return;
+  }
+  const step = Math.min(distance, SPEED * dt), oldX = player.x, oldZ = player.z;
+  if (!collides(player.x + dx / distance * step, player.z)) player.x += dx / distance * step;
+  if (!collides(player.x, player.z + dz / distance * step)) player.z += dz / distance * step;
+  turnToFace(Math.atan2(-dx, -dz), dt); player.bob += dt * 9;
+  r.elapsed += dt;
+  r.stuck = Math.hypot(player.x - oldX, player.z - oldZ) < 0.005 ? r.stuck + dt : 0;
+  if (r.stuck > 0.8 || r.elapsed > 40) { cancelVoiceMovement(); window.VoiceNav?.status("The route is blocked. Try another destination or use WASD."); }
+}
+
+function navigationContext() {
+  let reason = "";
+  if (S.screen !== "lift3d" || document.body.classList.contains("menu-open")) reason = "Open the lobby or rooftop to navigate";
+  else if (!S.ended || S.conv || chatStarting) reason = "Paused during conversation — WASD available";
+  else if (MOVE_KEYS.some((key) => keys.has(key))) reason = "Voice paused while keyboard movement is active";
+  else if (typing || phone.open || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)
+    || [UI.panel, $("helpPanel"), $("load3d")].some((el) => el && !el.classList.contains("hidden"))) reason = "Paused while a panel is open";
+  else if (!WALKABLE.includes(state) || guide?.lead || invite?.stage === "walk" || intro) reason = "Paused during lift travel or guided movement";
+  else if (seat) reason = "Stand up to use voice navigation";
+  const showIndicator = S.screen === "lift3d" && area === "roof" && (state === "roofArrive" || player.z < ROOF.maxZ)
+    && ["roofArrive", "roam", "talking", "seated", "roofCalling", "roofOpen"].includes(state)
+    && !document.body.classList.contains("menu-open");
+  // Stepping out of the arriving rooftop lift is part of the same navigation journey.
+  const navigationState = state === "roofArrive" ? "roam" : state;
+  return { key: `${S.screen}:${area}:${navigationState}:${!!reason}`, reason, showIndicator };
+}
+
+function voiceCommand(action) {
+  if (action === "stop") { cancelVoiceMovement(); return true; }
+  if (navigationContext().reason || MOVE_KEYS.some((key) => keys.has(key))) return false;
+  voiceRoute = null;
+  const moves = { forward: [1, 0], back: [-1, 0], left: [0, -1], right: [0, 1] };
+  const turns = { turnLeft: Math.PI / 4, turnRight: -Math.PI / 4, turnAround: Math.PI };
+  if (moves[action]) voiceMove = { f: moves[action][0], s: moves[action][1], remaining: 1 / SPEED };
+  else if (turns[action]) voiceMove = { turn: turns[action], remaining: 0.4 };
+  else return false;
+  return true;
+}
+
 function movePlayer(dt) {
   if (!WALKABLE.includes(state) || invite?.stage === "walk" || typing || guide?.lead) return;
   if (state === "seated" || (state === "talking" && seat)) {   // seated you can look around but not walk: E stands you up
@@ -1050,6 +1180,17 @@ function movePlayer(dt) {
   if (keys.has("KeyS") || keys.has("ArrowDown")) f -= 1;
   if (keys.has("KeyD") || keys.has("ArrowRight")) s += 1;
   if (keys.has("KeyA") || keys.has("ArrowLeft")) s -= 1;
+  if (f || s) voiceMove = null; // physical movement always wins
+  else if (voiceMove) {
+    if (navigationContext().reason) voiceMove = null;
+    else {
+      const step = Math.min(dt, voiceMove.remaining);
+      if (voiceMove.turn) player.yaw += voiceMove.turn * step / 0.4;
+      else { f = voiceMove.f; s = voiceMove.s; dt = step; }
+      voiceMove.remaining -= step;
+      if (voiceMove.remaining < 0.0001) voiceMove = null;
+    }
+  }
   if (f || s) {
     const len = Math.hypot(f, s), sp = SPEED * (running && f > 0 ? RUN : 1) * dt / len;
     const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
@@ -1177,6 +1318,7 @@ function openOntoRoof(withLiftPerson) {
   showTitle("Networking Event");
   setTimeout(() => actTip("Walk up to someone, face them and just start talking"), 3200);
   state = "roofArrive"; openT = 0;
+  window.VoiceNav?.onRoofArrival();
 }
 
 // test helper / quick jump: straight into the rooftop lift with the doors opening
@@ -1816,8 +1958,10 @@ function updateTalkHud() {
 function tick() {
   requestAnimationFrame(tick);
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
+  window.VoiceNav?.sync();
+  updateVoiceRoute(dt);
   if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); window.Sfx?.ambience(null); return; }
-  AudioMix.update(inChat());   // in a conversation: ambient speech, SFX and music duck (static/audio_mix.js MIX)
+  AudioMix.update(inChat() || window.VoiceNav?.isAnnouncing());
   window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", 0.3);   // ElevenLabs SFX if generated, else silent (sfx.js applies the duck)
   // café music: normal in the lobby, very soft at the rooftop party, softer still while you're talking to someone
   music.setTrack?.(state === "menu" ? "menu" : area === "lobby" ? "lobby" : "synth");
@@ -2139,9 +2283,20 @@ function backToRoof() {
 }
 
 // ---------------- input ----------------
+function clearMovementInput() {
+  keys.clear(); running = false; cancelVoiceMovement();
+}
+
 function onKey(e, down) {
+  // Releases must be handled even after focus/screen changes; otherwise a key stays held.
+  if (!down) {
+    keys.delete(e.code);
+    if (e.code === "KeyW" || e.code === "ArrowUp") running = false;
+    return;
+  }
   if (S.screen !== "lift3d") return;
-  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
+  if (down && MOVE_KEYS.includes(e.code)) window.VoiceNav?.keyboard();
   if (down) keys.add(e.code); else keys.delete(e.code);
   if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
   if (down && e.code === "KeyE") interact();
@@ -2282,6 +2437,13 @@ window.Lift3D = {
       });
       document.addEventListener("keydown", (e) => onKey(e, true));
       document.addEventListener("keyup", (e) => onKey(e, false));
+      window.addEventListener("blur", clearMovementInput);
+      document.addEventListener("visibilitychange", () => { if (document.hidden) clearMovementInput(); });
+      document.addEventListener("focusin", (e) => {
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable) {
+          clearMovementInput(); window.VoiceNav?.keyboard();
+        }
+      });
       $("l3Back").onclick = () => showMenu();
       UI.coffeeEnd.onclick = () => endCoffee();
       UI.typeIn.addEventListener("keydown", (e) => {
@@ -2326,7 +2488,14 @@ window.Lift3D = {
   },
   get loaded() { return loadDone; },
   mountInLive() { if (renderer) { mount($("stage3d")); UI.floor.textContent = area === "roof" ? "⏱ 00:00" : `▲ ${curFloor}`; } },
-  leave() { document.body.classList.remove("in-game"); if (inChat() && S.inWorld && !returnToMenu) finish("left_the_party", { quiet: true }); closeTyping(); keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); togglePhone(false); crowd?.silence(); },
+  leave() { window.VoiceNav?.leave(); voiceMove = null; document.body.classList.remove("in-game"); if (inChat() && S.inWorld && !returnToMenu) finish("left_the_party", { quiet: true }); closeTyping(); keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); togglePhone(false); crowd?.silence(); },
+  navigationContext,
+  navigationTargets,
+  navigateTo,
+  navigationTarget: () => voiceRoute?.id || null,
+  navigationOutcome: () => navigationOutcome && { ...navigationOutcome },
+  voiceCommand,
+  cancelVoiceMovement,
   togglePhone,
   onCaption(role, text) {
     subtitle(role, text); lastRole = role;
@@ -2354,7 +2523,7 @@ window.Lift3D = {
   _seat: () => ({ seat: seat && { x: +seat.x.toFixed(2), z: +seat.z.toFixed(2), kind: seat.kind }, saved: savedSeat && { x: +savedSeat.seat.x.toFixed(2), z: +savedSeat.seat.z.toFixed(2) }, eye: player.eye, state }),
   _saveFireSeat: () => saveSeatFor(roof.spots.fire.seats.find((st) => !st.taken)),
   _sip: () => focus?.sip?.(roof.coffeeCups?.npc),
-  _debug: () => ({ state, area, running, hovered, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,
+  _debug: () => ({ state, area, running, hovered, voiceRoute: voiceRoute && { ...voiceRoute }, voiceMovement: voiceMove && { ...voiceMove }, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,
     roof: roofPeople.map((p) => p.c.id), focus: focusChar?.id, sitting: focus?.state.sitting,
     phone: npc?.state.phoneOut, speaking: npc?.state.speaking, lookAt: !!npc?.state.lookAt, holdDoor: npc?.state.holdDoor }),
   _teleport: (x, z, yaw = 0, pitch = 0) => { if (guide && state === "guided") { guide = null; state = "lobby"; UI.guide.classList.add("hidden"); } player.x = x; player.z = z; player.yaw = yaw; player.pitch = pitch; },
