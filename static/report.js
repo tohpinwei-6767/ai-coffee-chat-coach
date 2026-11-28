@@ -77,7 +77,7 @@ window.Report = (() => {
     .report .coach .face { width: 54px; height: 54px; border-radius: 50%; background: #d9cdb6; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--panel-bg); flex-shrink: 0; }
     .report .coach .say { background: #ffffff; color: var(--cream-ink); border-radius: 12px; padding: 12px 14px; font-size: 15px; line-height: 1.5; }
     .report .coach .say .lbl { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 6px; }
-    .report .graph { margin: 16px 22px 0; background: #221f1b; border-radius: 6px; height: 72px; overflow: hidden; }
+    .report .graph { margin: 16px 22px 0; background: #221f1b; border-radius: 6px; height: 96px; overflow: hidden; }
     .report .graph svg { width: 100%; height: 100%; display: block; }
     .report .cols { display: grid; grid-template-columns: 120px 1fr 1fr; align-items: center; row-gap: 8px; padding: 16px 22px 0; font-size: 14px; }
     .report .cols .c { text-align: center; } .report .cols b.name { font-weight: 700; }
@@ -85,7 +85,8 @@ window.Report = (() => {
     .report .cols .score.them { background: var(--panel-rule); color: var(--panel-ink); } .report .cols .score small { font-size: 12px; font-weight: 500; color: var(--panel-mute); }
     .report .cols .under { color: var(--panel-mute); font-size: 13px; }
     .report .counts, .report .phases { margin: 14px 22px 0; border-top: 1px solid var(--panel-rule); padding-top: 12px; display: grid; row-gap: 11px; font-size: 14px; align-items: center; }
-    .report .counts { grid-template-columns: 96px 1fr 32px 1fr; } .report .phases { grid-template-columns: 96px 1fr; }
+    .report .counts { grid-template-columns: 1fr 1fr 1fr; row-gap: 10px; } .report .phases { grid-template-columns: 96px 1fr; }
+    .report .counts .cnt { display: flex; align-items: center; gap: 8px; } .report .counts .cnt b { margin-left: auto; padding-right: 14px; font-size: 15px; }
     .report .counts .k, .report .phases .k { color: var(--panel-mute); } .report .counts .n { text-align: center; font-weight: 700; } .report .counts .h { color: var(--panel-mute); }
     .report .dot { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
     .report .phases .v { display: flex; align-items: center; gap: 8px; color: var(--panel-ink); }
@@ -101,7 +102,6 @@ window.Report = (() => {
     .report .nav .arrows { display: flex; gap: 8px; } .report .nav .arrows button { width: 40px; height: 40px; border: 1px solid #5a564f; border-radius: 8px; background: transparent; color: var(--panel-ink); font-size: 18px; cursor: pointer; }
     .report .nav .arrows button:disabled { opacity: .35; cursor: default; }
     .report .nav .dots { display: flex; gap: 6px; align-items: center; } .report .nav .dots span { width: 10px; height: 10px; border-radius: 50%; display: block; cursor: pointer; } .report .nav .dots span.on { width: 14px; height: 14px; outline: 2px solid var(--panel-ink); outline-offset: 2px; }
-    .report .retry-note { font-size: 13px; color: var(--panel-mute); text-align: center; }
     /* secondary sections */
     .report details.sec { border: 1px solid var(--rule); border-radius: 12px; background: var(--card); }
     .report details.sec > summary { list-style: none; cursor: pointer; padding: 16px 20px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
@@ -196,7 +196,7 @@ window.Report = (() => {
           <span class="tag" style="color:${L ? L.c : "var(--mute)"}">${L ? `${L.icon} ${L.name}` : ""}<small>turn ${l.turn}</small></span></div>`;
       }
       return segments(l.text, firstC).map(([who, txt], i) =>
-        `<div class="line ai"${i === 0 ? ` id="line-${l.turn}"` : ""}><span class="who">${esc(who)}</span><span class="txt">${tagHtml(txt)}${l.interrupted && i === 0 ? " <i style='color:var(--mute)'>(cut off)</i>" : ""}</span></div>`).join("");
+        `<div class="line ai"${i === 0 ? ` id="line-${l.turn}"` : ""}><span class="who">${esc(who)}</span><span class="txt">${esc(txt.replace(/\[[a-z][a-z ]*\]\s*/gi, ""))}${l.interrupted && i === 0 ? " <i style='color:var(--mute)'>(cut off)</i>" : ""}</span></div>`).join("");
     }).join("");
   }
 
@@ -205,7 +205,7 @@ window.Report = (() => {
     const traj = r.analytics?.interest_trajectory || [];
     const turns = r.turns || [];
     if (!traj.length || !turns.length) return "";
-    const W = 436, H = 72, n = turns.length;
+    const W = 436, H = 96, n = turns.length;
     const valueAfter = (i) => { let v = traj[0].value; for (const p of traj) if (p.turn <= i) v = p.value; return v; };
     const pts = turns.map((t, idx) => { const i = idx + 1; const x = n === 1 ? W / 2 : (i - 1) / (n - 1) * (W - 20) + 10; const y = H - 10 - (valueAfter(i) - 1) / 9 * (H - 20); return { x, y, c: t.rated === false ? "#b9b2a4" : LABEL[t.label].c }; });
     const start = { x: 0, y: H - 10 - (traj[0].value - 1) / 9 * (H - 20) };
@@ -233,7 +233,7 @@ window.Report = (() => {
         <span></span><span class="c under">${scored ? "out of 100" : "needs a key"}</span><span class="c under">interest at the end</span>
       </div>
       <div class="counts">
-        ${Object.entries(LABEL).map(([k, L]) => `<span class="k">${L.name}</span><span class="n" style="color:${L.c}">${counts[k] ?? 0}</span><span class="dot" style="background:${L.c}">${L.icon}</span><span class="h">${L.help}</span>`).join("")}
+        ${Object.entries(LABEL).map(([k, L]) => `<span class="cnt" title="${L.help}"><span class="dot" style="background:${L.c}">${L.icon}</span><span class="k">${L.name}</span><b style="color:${L.c}">${counts[k] ?? 0}</b></span>`).join("")}
       </div>
       ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><span class="dot" style="background:${V.c};width:20px;height:20px">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
       ${(r.turns || []).length ? `<div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>` : ""}`;
@@ -249,7 +249,8 @@ window.Report = (() => {
     const turns = r.turns || [], t = turns[i], L = t.rated === false ? { c: "#b9b2a4", icon: "–", name: "Not rated", help: "" } : LABEL[t.label];
     const said = prevCharacterLine(r, t.turn, firstC);
     const hf = r.headline_fix;
-    const best = hf && hf.turn === t.turn && hf.try_instead ? hf : null;
+    const alt = (r.better_responses || []).find((b) => b.turn === t.turn && b.suggested);
+    const best = hf && hf.turn === t.turn && hf.try_instead ? hf : alt ? { try_instead: alt.suggested, why: alt.why } : null;
     return `
       <div class="ptitle display"><button class="back" id="stepBack">← Summary</button><span class="star">★</span> Turn ${i + 1} of ${turns.length}</div>
       <div class="coach"><div class="face">Coach</div><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
@@ -260,7 +261,6 @@ window.Report = (() => {
           <div class="arrows"><button id="stepPrev" aria-label="Previous turn" ${i === 0 ? "disabled" : ""}>‹</button><button id="stepNext" aria-label="Next turn" ${i === turns.length - 1 ? "disabled" : ""}>›</button></div>
           <div class="dots">${turns.map((x, j) => `<span data-i="${j}" class="${j === i ? "on" : ""}" style="background:${x.rated === false ? "#b9b2a4" : LABEL[x.label].c}"></span>`).join("")}</div>
         </div>
-        ${LABEL[t.label] && (t.label === "miss" || t.label === "mistake" || t.label === "blunder") ? `<button class="bigbtn display" id="stepRetry">Retry this turn</button><div class="retry-note" id="retryNote"></div>` : ""}
       </div>`;
   }
 
@@ -282,8 +282,6 @@ window.Report = (() => {
       $("stepPrev").onclick = () => setStep(true, i - 1);
       $("stepNext").onclick = () => setStep(true, i + 1);
       panel.querySelectorAll(".dots span").forEach((d) => (d.onclick = () => setStep(true, +d.dataset.i)));
-      const retry = $("stepRetry");
-      if (retry) retry.onclick = () => { $("retryNote").textContent = "Retry comes with the voice build."; };
     } else {
       panel.innerHTML = summaryHtml(cur.r, cur.firstC);
       const first = cur.turns.findIndex((t) => t.label !== "good" && t.label !== "great" && t.label !== "brilliant");
