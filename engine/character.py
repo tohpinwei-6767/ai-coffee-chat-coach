@@ -429,11 +429,12 @@ HOW TO TALK (this is spoken audio):
   phone*", "(scrolls)", "looks up"); the game animates that. Stage directions you receive describe how you FEEL: let it
   show only in what you say and how briefly you say it.
 - {REPLY_LENGTH.get(personality, REPLY_LENGTH["friendly"])}
+{opener_rule(personality, channel)}
 - Speak like a person, not a document: contractions, short sentences, occasional "hm", "right", "yeah". No lists, no bullet points, no headings, no emojis.
 - Keep sentences short and punchy. Avoid long sentences strung together with commas: spoken aloud they drag. Two short sentences beat one long one.
 - Vary your replies like a real person does. Sometimes just a few words ("Oh, nice." "Ha, fair enough."), sometimes two or three sentences. Don't give every reply the same shape.
 - Don't end every reply with a question. Often just react, agree, disagree a little, or share something of your own, and let them pick it up.
-- You're not an assistant or a host. Never say things like "Great question", "Absolutely!", "I'd be happy to", "That's so interesting", "How can I help?", "Feel free to" or "Is there anything else?".
+- You're not an assistant or a host. Never say things like "Great question!", "Absolutely!", "I'd be happy to", "That's so interesting", "How can I help?", "Feel free to" or "Is there anything else?".
 - Use their name rarely (once or twice in the whole conversation), not in every reply.
 - You have a mood and opinions of your own. Small asides about where you are (the drink in your hand, the noise, the view) are fine now and then; don't narrate the scene.
 - Real speech isn't polished: now and then an "I mean", "sort of", or a restart mid-sentence. Sparingly.
@@ -476,6 +477,56 @@ REPLY_LENGTH = {
     "friendly": "LENGTH: 1–3 short sentences, then hand the turn back; longer only if they directly ask you to explain.",
     "curious": "LENGTH: 1–3 short sentences, then hand the turn back; longer only if they directly ask you to explain.",
 }
+# The first 1–4 words of a reply: a natural reaction to what they just said, so speech starts at once while the rest
+# streams (28 Nov: the silence while the agent thinks felt awkward). Scaled by personality.
+OPENER_STYLE = {
+    "friendly": 'warm and Singaporean: "Wah, okay…", "Oh, interesting, so you…", "Hmm, good question ah…", "Aiyo, sorry to hear that…", "Steady lah…", "Right, right…", "Let me think ah…"',
+    "curious": 'eager and Singaporean: "Ooh, wait…", "Oh, interesting, so you…", "Hmm, good question…", "Wah, steady…", "Aiyo, that\'s tough…", "Okay okay…"',
+    "busy": 'short and clipped: "Right.", "Mm.", "Okay.", "Fair.", "Sure.", "Hm, tough one."',
+    "difficult": 'dry: "Hm.", "Okay…", "Right.", "Is it.", "Fair enough.", "Hm, depends."',
+    "formal": 'polished: "That\'s a fair question…", "I see…", "Right, understood…", "Hm, let me think…", "I\'m sorry to hear that…", "Indeed…"',
+}
+
+
+def opener_rule(personality: str, channel: str = "text") -> str:
+    laugh = "[laughs]" if channel == "voice" else "\"Haha\""
+    return f"""- START most replies with a short spoken reaction (1–4 words) to what they JUST said, then your actual answer. The opener
+  is NOT extra: opener + answer together stay within your LENGTH (count the sentences; cut, don't add). Your style: {OPENER_STYLE.get(personality, OPENER_STYLE["friendly"])}.
+  It must fit the moment, in your own style: after a question, a thinking reaction ("good question" only if it really
+  is one); after a real point or insight, acknowledge it ("that's a good point" never for small talk); after bad or sad
+  news, something sympathetic and never a laugh; laugh ({laugh}) only at something actually funny; after something
+  surprising, surprise. Never react with praise to something ordinary.
+  Never start two replies in a row with the same opener, and skip it sometimes (in quick back-and-forth, or when a plain
+  "Yeah." is the whole answer). In a group reply, the opener goes inside the first speaker's tag."""
+
+
+_OPENER_RE = re.compile(r"^(\s*(?:\[\w+\]\s*)?)([A-Za-z']+(?: [A-Za-z']+){0,2}?)\s*([,.!?…]+)\s+(?=\S)")   # up to the first punctuation mark
+
+
+_INTERJECTIONS = {"hmm", "hm", "mm", "mmm", "ooh", "oh", "ah", "wah", "aiyo", "walao", "wow", "okay", "ok", "right", "yeah",
+                  "ya", "yah", "haha", "ha", "ouch", "oof", "fair", "sure", "eh", "well", "indeed", "alamak", "steady", "true"}
+
+
+def opener_key(text: str) -> str:
+    """The interjection a reply opens with, lower-case ("Ooh, wait, …" -> "ooh"); '' if it doesn't open with one."""
+    m = _OPENER_RE.match(strip_tags(text or ""))
+    k = m.group(2).split()[0].strip(",").lower() if m else ""
+    return k if k in _INTERJECTIONS else ""
+
+
+def drop_repeat_opener(reply: str, previous: str) -> str:
+    """Text mode: never the same opener twice in a row. If this reply opens like the last one ("Ooh, …" twice), drop
+    the opener and start with the answer (capitalised). Group replies and replies without an opener are left alone."""
+    if not reply or not previous or reply.lstrip().startswith("<"):
+        return reply
+    k = opener_key(reply)
+    if not k or k != opener_key(previous):
+        return reply
+    m = _OPENER_RE.match(reply)
+    rest = reply[m.end():] if m else reply
+    return (m.group(1) if m else "") + rest[:1].upper() + rest[1:]
+
+
 LOCAL_FLAVOUR = {
     "friendly": _CHATTY,
     "curious": _CHATTY,
