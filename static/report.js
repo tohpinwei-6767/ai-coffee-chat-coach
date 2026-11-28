@@ -359,13 +359,13 @@ window.Report = (() => {
     root.querySelectorAll("button[data-hear]").forEach((b) => (b.onclick = async (e) => {
       e.preventDefault(); e.stopPropagation();
       const turn = +b.dataset.hear, key = `${cur.r.is_sample ? "sample" : cur.r.session_id}-${turn}`;
-      if (hearAudio[key]) { hearAudio[key].currentTime = 0; hearAudio[key].play(); return; }
+      if (hearAudio[key]) { hearAudio[key].currentTime = 0; hearAudio[key].play().catch(() => {}); b.textContent = "Hear it in your voice"; return; }
       b.disabled = true; const was = b.textContent; b.textContent = "Making the audio…";
       try {
         const res = await api(`/api/report/${cur.r.is_sample ? "sample" : cur.r.session_id}/say`, { turn });
         hearAudio[key] = new Audio("data:audio/mpeg;base64," + res.audio_b64);
-        hearAudio[key].play();
         b.textContent = was;
+        await hearAudio[key].play().catch(() => { b.textContent = "Click again to play"; });   // Safari may refuse a play that follows a fetch
       } catch (err) { b.textContent = "Couldn't play it"; b.title = err.message || ""; setTimeout(() => { b.textContent = was; }, 4000); }
       finally { b.disabled = false; }
     }));
