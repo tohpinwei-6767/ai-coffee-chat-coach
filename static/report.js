@@ -46,8 +46,8 @@ window.Report = (() => {
     .report .head h1 { margin: 0; font-size: 34px; line-height: 1.05; }
     .report .head p { margin: 6px 0 0; font-size: 14px; color: var(--mute); }
     /* the review: transcript + panel */
-    .report .review { display: grid; grid-template-columns: minmax(0, 1fr) 480px; border: 1px solid var(--rule); border-radius: 14px; background: var(--card); min-height: 640px; align-items: start; }
-    .report .script { padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; }
+    .report .review { display: grid; grid-template-columns: minmax(0, 1fr) 480px; gap: 16px; align-items: start; }
+    .report .script { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 22px 26px; display: flex; flex-direction: column; gap: 10px; }
     /* chat bubbles shaped like WhatsApp's: rounded, a small tail at the top outer corner, theirs on the left, yours on
      * the right, no name next to each one (names only inside group chats, like WhatsApp groups). Colours are ours. */
     .report .script .line { display: flex; flex-direction: column; align-items: flex-start; font-size: 16px; line-height: 1.5; transition: opacity .2s; max-width: 78%;
@@ -65,56 +65,54 @@ window.Report = (() => {
     .report .script .line.user .txt { background: var(--cream); color: var(--cream-ink); border-top-right-radius: 0; margin-right: 8px; }
     .report .script .line.user .txt::before { right: -8px; border-width: 0 0 9px 8px; border-color: transparent transparent transparent var(--cream); }
     /* the label under your bubble is plain text, not a chip (.tag elsewhere in the report is a chip) */
-    .report .script .line.user .tag { background: none; padding: 0; border-radius: 0; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 700; margin: 4px 10px 0 0; }
+    .report .script .line.user .tag { background: none; padding: 0; border-radius: 0; text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 700; margin: 5px 10px 0 0; }
     .report .script .line.user .tag small { display: none; }
-    .report .script.stepping .line { opacity: .3; } .report .script.stepping .line.focus { opacity: 1; }
+    .report .script.stepping .line { opacity: .22; } .report .script.stepping .line.focus { opacity: 1; }
     .report .script .line.focus .txt { box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
-    .report .panel { background: var(--panel-bg); color: var(--panel-ink); border-left: 1px solid var(--rule); display: flex; flex-direction: column; position: sticky; top: 80px; align-self: start; min-height: 640px; max-height: calc(100vh - 96px); overflow: auto; border-radius: 0 13px 13px 0; }
+    .report .panel { background: var(--panel-bg); color: var(--panel-ink); border: 1px solid var(--rule); border-radius: 14px; display: flex; flex-direction: column; position: sticky; top: 80px; align-self: start; max-height: calc(100vh - 96px); overflow: auto; }
     .report .panel .ptitle { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; border-bottom: 1px solid var(--panel-rule); font-size: 18px; }
     .report .panel .ptitle .star { color: var(--green); } .report .panel .ptitle .back { position: absolute; left: 16px; color: var(--panel-mute); font-size: 13px; font-weight: 500; background: none; border: 0; cursor: pointer; }
     .report .panel .ptitle { position: relative; }
-    .report .coach { padding: 20px 22px 0; display: flex; align-items: flex-start; gap: 12px; }
-    .report .coach .face { width: 54px; height: 54px; border-radius: 50%; background: #d9cdb6; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--panel-bg); flex-shrink: 0; }
+    .report .coach { padding: 20px 22px 0; display: flex; flex-direction: column; gap: 6px; }
+    .report .coach .who { font-size: 14px; font-weight: 700; color: var(--panel-mute); }
     .report .coach .say { background: #ffffff; color: var(--cream-ink); border-radius: 12px; padding: 12px 14px; font-size: 15px; line-height: 1.5; }
     .report .coach .say .lbl { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 6px; }
     .report .graph { margin: 16px 22px 0; background: #221f1b; border-radius: 6px; height: 96px; overflow: hidden; }
     .report .graph svg { width: 100%; height: 100%; display: block; }
-    .report .cols { display: grid; grid-template-columns: 120px 1fr 1fr; align-items: center; row-gap: 8px; padding: 16px 22px 0; font-size: 14px; }
-    .report .cols .c { text-align: center; } .report .cols b.name { font-weight: 700; }
-    .report .cols .score { display: inline-block; background: #ffffff; color: var(--cream-ink); font-weight: 700; font-size: 20px; padding: 6px 14px; border-radius: 6px; min-width: 44px; }
-    .report .cols .score.them { background: var(--panel-rule); color: var(--panel-ink); } .report .cols .score small { font-size: 12px; font-weight: 500; color: var(--panel-mute); }
-    .report .cols .under { color: var(--panel-mute); font-size: 13px; }
-    .report .counts, .report .phases { margin: 14px 22px 0; border-top: 1px solid var(--panel-rule); padding-top: 12px; display: grid; row-gap: 11px; font-size: 14px; align-items: center; }
-    .report .counts { grid-template-columns: 1fr 1fr 1fr; row-gap: 10px; } .report .phases { grid-template-columns: 96px 1fr; }
-    .report .counts .cnt { display: flex; align-items: center; gap: 8px; } .report .counts .cnt b { margin-left: auto; padding-right: 14px; font-size: 15px; }
-    .report .counts .k, .report .phases .k { color: var(--panel-mute); } .report .counts .n { text-align: center; font-weight: 700; } .report .counts .h { color: var(--panel-mute); }
+    .report .stats { margin: 18px 22px 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .report .stat { background: #3a352e; border-radius: 12px; padding: 14px 10px 12px; text-align: center; }
+    .report .stat b { display: block; font-size: 34px; line-height: 1; } .report .stat b i { font-style: normal; font-size: 16px; color: var(--panel-mute); }
+    .report .stat span { display: block; margin-top: 6px; font-size: 14px; color: var(--panel-mute); line-height: 1.3; }
+    .report .stat.mint { background: #3fd0a0; color: #16130f; } .report .stat.mint span, .report .stat.mint b i { color: #16130f; }
+    .report .phases { margin: 16px 22px 0; border-top: 1px solid var(--panel-rule); padding-top: 14px; display: grid; grid-template-columns: 96px 1fr; row-gap: 11px; font-size: 14px; align-items: center; }
+    .report .phases .k { color: var(--panel-mute); }
     .report .dot { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
     .report .phases .v { display: flex; align-items: center; gap: 8px; color: var(--panel-ink); }
-    .report .panel .foot { margin-top: auto; padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 10px; }
+    .report .panel .foot { padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 10px; }
     .report .bigbtn { display: flex; align-items: center; justify-content: center; height: 54px; background: var(--green); color: #16130f; border-radius: 8px; font-size: 18px; font-weight: 700; border: 0; cursor: pointer; width: 100%; }
     .report .bigbtn.quiet { background: #3a3733; color: var(--panel-ink); font-size: 15px; height: 46px; }
     .report .note-block { margin: 18px 22px 0; display: flex; flex-direction: column; gap: 6px; }
     .report .note-block .t { font-size: 14px; font-weight: 600; } .report .note-block .b { font-size: 15px; line-height: 1.5; color: var(--panel-ink); }
     .report .best { margin: 18px 22px 0; background: #1f1d1a; border: 1px solid var(--panel-rule); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
-    .report .best .t { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #3fd0a0; font-weight: 700; }
+    .report .best .t { font-size: 13px; color: #3fd0a0; font-weight: 700; }
     .report .best .q { font-size: 15px; line-height: 1.5; } .report .best .w { font-size: 14px; color: var(--panel-mute); line-height: 1.5; }
     .report .nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .report .nav .arrows { display: flex; gap: 8px; } .report .nav .arrows button { width: 40px; height: 40px; border: 1px solid #5a564f; border-radius: 8px; background: transparent; color: var(--panel-ink); font-size: 18px; cursor: pointer; }
+    .report .nav .arrows { display: flex; gap: 8px; } .report .nav .arrows button { width: 46px; height: 46px; border: 1px solid #5a564f; border-radius: 10px; background: transparent; color: var(--panel-ink); font-size: 22px; cursor: pointer; }
     .report .nav .arrows button:disabled { opacity: .35; cursor: default; }
-    .report .nav .dots { display: flex; gap: 6px; align-items: center; } .report .nav .dots span { width: 10px; height: 10px; border-radius: 50%; display: block; cursor: pointer; } .report .nav .dots span.on { width: 14px; height: 14px; outline: 2px solid var(--panel-ink); outline-offset: 2px; }
+    .report .nav .dots { display: flex; gap: 7px; align-items: center; } .report .nav .dots span { width: 12px; height: 12px; border-radius: 50%; display: block; cursor: pointer; } .report .nav .dots span.on { width: 16px; height: 16px; outline: 2px solid var(--panel-ink); outline-offset: 2px; }
     /* secondary sections */
     .report details.sec { border: 1px solid var(--rule); border-radius: 12px; background: var(--card); }
     .report details.sec > summary { list-style: none; cursor: pointer; padding: 16px 20px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
     .report details.sec > summary::-webkit-details-marker { display: none; } .report details.sec > summary::after { content: "+"; color: var(--mute); font-size: 20px; } .report details.sec[open] > summary::after { content: "–"; }
     .report details.sec .body { padding: 0 20px 20px; font-size: 14px; }
     .report details.sec h2 { display: none; }
-    .report .lede, .report .honest { font-size: 14px; color: var(--mute); margin: 0 0 12px; } .report .honest { margin: 12px 0 0; }
+    .report .lede, .report .honest { font-size: 14px; color: var(--mute); margin: 0 0 14px; line-height: 1.5; } .report .honest { margin: 14px 0 0; }
     .report .big3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 4px 0 16px; }
     .report .big { border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; } .report .big b { display: block; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; } .report .big span { display: block; font-size: 12px; color: var(--mute); margin-top: 6px; }
     .report .ledger { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin: 0; padding: 0; list-style: none; }
     .report .ledger li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14px; } .report .ledger li span:first-child { color: var(--mute); } .report .ledger li b { font-weight: 600; white-space: nowrap; }
     .report .ledger li b.yes { color: var(--green); } .report .ledger li b.no { color: #e07a62; }
-    .report .turn-link { border-radius: 4px; background: transparent; border: 1px solid var(--rule); color: var(--mute); font-size: 11px; padding: 1px 6px; margin-left: 4px; cursor: pointer; }
+    .report .turn-link { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--green); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
     .report .moments { list-style: none; padding: 0; margin: 0; } .report .moment { display: grid; grid-template-columns: 56px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); align-items: start; } .report .moment:last-child { border-bottom: 0; }
     .report .moment .delta { font-weight: 600; font-size: 16px; text-align: center; border: 1px solid var(--rule); border-radius: 4px; padding: 6px 0; } .report .moment .delta.up { color: var(--green); } .report .moment .delta.down { color: #e07a62; } .report .moment .delta small { display: block; font-size: 10px; color: var(--mute); font-weight: 500; }
     .report .moment q { display: block; font-size: 14px; line-height: 1.45; } .report .moment .reason { font-size: 12px; color: var(--mute); margin-top: 3px; }
@@ -125,7 +123,7 @@ window.Report = (() => {
     .report .wrong { margin-top: 12px; border-left: 3px solid #e07a62; padding: 6px 12px; font-size: 14px; } .report .wrong p { margin: 4px 0; }
     .report .crit { border-top: 1px solid var(--rule); } .report .crit:last-of-type { border-bottom: 1px solid var(--rule); } .report .crit summary { display: flex; align-items: center; gap: 16px; padding: 14px 4px; cursor: pointer; list-style: none; } .report .crit summary::-webkit-details-marker { display: none; }
     .report .crit-name { flex: 1; font-weight: 600; font-size: 15px; } .report .crit-bar { width: 140px; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; } .report .crit-bar span { display: block; height: 100%; background: var(--green); } .report .crit-score { width: 30px; text-align: right; font-weight: 700; font-size: 16px; }
-    .report .crit-na { font-size: 13px; color: var(--mute); } .report .crit-body { padding: 0 4px 16px; font-size: 15px; } .report .crit-body p { margin: 0 0 10px; } .report .crit-body .ev-list { margin: 0 0 12px; }
+    .report .crit-na { font-size: 14px; color: var(--mute); background: none; border: 0; padding: 0; border-radius: 0; } .report .crit-body { padding: 0 4px 16px; font-size: 15px; } .report .crit-body p { margin: 0 0 10px; } .report .crit-body .ev-list { margin: 0 0 12px; } .report .crit-body .advice { padding-left: 14px; border-left: 3px solid var(--green); }
     .report .ev-list { display: flex; flex-direction: column; gap: 8px; }
     .report .evidence { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid var(--rule); border-radius: 0; padding: 4px 12px; font-size: 15px; font-style: italic; cursor: pointer; color: var(--ink); } .report .evidence:hover { border-left-color: var(--green); } .report .ev-note { display: block; font-style: normal; color: var(--mute); font-size: 14px; margin-top: 2px; }
     .report .tag { border-radius: 4px; background: rgba(63, 208, 160, .15); color: var(--green); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; }
@@ -137,11 +135,11 @@ window.Report = (() => {
     .report .next { padding: 8px 4px 0; max-width: 720px; } .report .next h2 { margin: 0 0 10px; font-size: 24px; } .report .next .recs li { font-size: 15px; padding: 7px 0; }
     .report details.more > summary { list-style: none; cursor: pointer; color: var(--green); font-weight: 600; font-size: 15px; padding: 10px 4px 18px; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
     .report details.more > summary::-webkit-details-marker { display: none; } .report details.more[open] > summary { text-decoration: none; }
-    .report .more-body { display: flex; flex-direction: column; gap: 40px; padding-bottom: 24px; }
+    .report .more-body { display: flex; flex-direction: column; gap: 48px; padding-bottom: 24px; } .report #reportExtras { display: flex; flex-direction: column; gap: 48px; }
     .report .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     .report .tile { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 18px 16px; }
     .report .tile b { display: block; font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: 36px; line-height: 1; letter-spacing: -0.02em; } .report .tile b i { font-style: normal; font-size: 20px; color: var(--mute); }
-    .report .tile span { display: block; margin-top: 8px; font-size: 14px; color: var(--ink); } .report .tile small { display: block; font-size: 13px; color: var(--mute); margin-top: 2px; }
+    .report .tile span { display: block; margin-top: 8px; font-size: 14px; color: var(--ink); } .report .tile small { display: none; }
     .report .flat { max-width: 760px; }
     .report .coach-script { margin: 0 0 14px; padding: 0 0 0 14px; border-left: 3px solid var(--green); background: none; border-radius: 0; font-size: 16px; line-height: 1.55; }
     .report .coach-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -167,7 +165,7 @@ window.Report = (() => {
   }  ensureCss();   // at load, not at first render: the sheet also themes Home, Reports and Custom practice
 
 
-  const turnBtn = (t) => (t == null ? "" : `<button class="turn-link" data-turn="${t}">turn ${t}</button>`);
+  const turnBtn = (t) => (t == null ? "" : `<button class="turn-link" data-turn="${t}">see turn ${t}</button>`);
   const SPEAKER_TAG = /<([A-Za-z][\w' -]{0,30})>([\s\S]*?)<\/\1>/g;
   function segments(text, lead) {
     const out = []; let pos = 0, m;
@@ -201,43 +199,27 @@ window.Report = (() => {
   }
 
   // ---------- the panel, summary mode ----------
-  function graphHtml(r) {
-    const traj = r.analytics?.interest_trajectory || [];
-    const turns = r.turns || [];
-    if (!traj.length || !turns.length) return "";
-    const W = 436, H = 96, n = turns.length;
-    const valueAfter = (i) => { let v = traj[0].value; for (const p of traj) if (p.turn <= i) v = p.value; return v; };
-    const pts = turns.map((t, idx) => { const i = idx + 1; const x = n === 1 ? W / 2 : (i - 1) / (n - 1) * (W - 20) + 10; const y = H - 10 - (valueAfter(i) - 1) / 9 * (H - 20); return { x, y, c: t.rated === false ? "#b9b2a4" : LABEL[t.label].c }; });
-    const start = { x: 0, y: H - 10 - (traj[0].value - 1) / 9 * (H - 20) };
-    const path = [start, ...pts].map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-    const area = `${path} L${pts[pts.length - 1].x.toFixed(1)},${H} L0,${H} Z`;
-    return `<div class="graph"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="How their interest moved across your turns">
-      <path d="${area}" fill="rgba(240, 236, 228, .16)"/><path d="${path}" fill="none" stroke="#f0ece4" stroke-width="2"/>
-      ${pts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="${p.c}"/>`).join("")}</svg></div>`;
-  }
+
 
   function summaryHtml(r, firstC) {
     const traj = r.analytics?.interest_trajectory || [];
-    const finalInterest = traj.length ? traj[traj.length - 1].value : null;
-    const counts = r.counts || {};
+    const first = traj.length ? traj[0].value : null, last = traj.length ? traj[traj.length - 1].value : null;
     const scored = r.status === "ok";
+    const counts = r.counts || {};
+    const PLURAL = { miss: "misses", mistake: "mistakes", blunder: "blunders" };
+    const worst = [...Object.entries(LABEL)].reverse().find(([k]) => counts[k] && k !== "good" && k !== "great" && k !== "brilliant") || null;
     return `
-      <div class="ptitle display"><span class="star">★</span> Conversation Review</div>
-      <div class="coach"><div class="face">Coach</div><div class="say">${esc(r.coach_line || r.overall_summary || "")}</div></div>
-      ${graphHtml(r)}
-      <div class="cols">
-        <span></span><b class="name c">You</b><b class="name c">${esc(firstC)}</b>
-        <span class="k">${scored ? "Score" : "Review"}</span>
-        <span class="c"><span class="score">${scored && r.overall_score != null ? r.overall_score : "<small>No score</small>"}</span></span>
-        <span class="c"><span class="score them">${finalInterest != null ? `${finalInterest}<small>/10</small>` : "—"}</span></span>
-        <span></span><span class="c under">${scored ? "out of 100" : "needs a key"}</span><span class="c under">interest at the end</span>
+      <div class="ptitle display">Conversation Review</div>
+      <div class="coach"><div class="who">Coach</div><div class="say">${esc(r.coach_line || r.overall_summary || "")}</div></div>
+      <div class="stats">
+        <div class="stat mint"><b class="display">${scored && r.overall_score != null ? r.overall_score : "—"}</b><span>${scored ? "score out of 100" : "no score without a key"}</span></div>
+        <div class="stat"><b class="display">${last != null ? `${last}<i>/10</i>` : "—"}</b><span>${esc(firstC)}'s interest${first != null && first !== last ? `, from ${first}` : ""}</span></div>
+        <div class="stat"><b class="display">${worst ? counts[worst[0]] : "0"}</b><span>${worst ? (counts[worst[0]] === 1 ? worst[1].name.toLowerCase() : (PLURAL[worst[0]] || worst[1].name.toLowerCase())) : "misses"}</span></div>
       </div>
-      <div class="counts">
-        ${Object.entries(LABEL).map(([k, L]) => `<span class="cnt" title="${L.help}"><span class="dot" style="background:${L.c}">${L.icon}</span><span class="k">${L.name}</span><b style="color:${L.c}">${counts[k] ?? 0}</b></span>`).join("")}
-      </div>
-      ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><span class="dot" style="background:${V.c};width:20px;height:20px">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
+      ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><span class="dot" style="background:${V.c}">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
       ${(r.turns || []).length ? `<div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>` : ""}`;
   }
+
 
   // ---------- the panel, step mode ----------
   function prevCharacterLine(r, turn, firstC) {
@@ -252,10 +234,10 @@ window.Report = (() => {
     const alt = (r.better_responses || []).find((b) => b.turn === t.turn && b.suggested);
     const best = hf && hf.turn === t.turn && hf.try_instead ? hf : alt ? { try_instead: alt.suggested, why: alt.why } : null;
     return `
-      <div class="ptitle display"><button class="back" id="stepBack">← Summary</button><span class="star">★</span> Turn ${i + 1} of ${turns.length}</div>
+      <div class="ptitle display"><button class="back" id="stepBack">← Summary</button>Turn ${i + 1} of ${turns.length}</div>
       <div class="coach"><div class="face">Coach</div><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
       ${said ? `<div class="note-block"><div class="t">What ${esc(firstC)} had just said</div><div class="b">“${esc(said)}”</div></div>` : ""}
-      ${best ? `<div class="best"><div class="t"><span class="dot" style="background:#3fd0a0;width:20px;height:20px">★</span>Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}</div>` : ""}
+      ${best ? `<div class="best"><div class="t">Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}</div>` : ""}
       <div class="foot">
         <div class="nav">
           <div class="arrows"><button id="stepPrev" aria-label="Previous turn" ${i === 0 ? "disabled" : ""}>‹</button><button id="stepNext" aria-label="Next turn" ${i === turns.length - 1 ? "disabled" : ""}>›</button></div>
@@ -300,7 +282,7 @@ window.Report = (() => {
         ${insufficient ? `<span class="crit-na">Insufficient evidence</span>` : `<span class="crit-bar"><span style="width:${c.score}%"></span></span><b class="crit-score">${c.score}</b>`}
       </summary><div class="crit-body"><p>${esc(c.explanation)}</p>
         ${c.evidence.length ? `<div class="ev-list">${c.evidence.map(evidenceHtml).join("")}</div>` : ""}
-        ${c.improvement ? `<p>${esc(c.improvement)}</p>` : ""}</div></details>`;
+        ${c.improvement ? `<p class="advice">${esc(c.improvement)}</p>` : ""}</div></details>`;
   }
   function balanceBar(share) {
     if (share == null) return "";
@@ -383,11 +365,12 @@ window.Report = (() => {
     const share = a.user_word_share;
     const tile = (big, label, sub = "") => `<div class="tile"><b>${big}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
     return `<div class="tiles">
-      ${tile(rc.questions ?? a.user_questions ?? "—", "questions you asked", rc.questions ? `${rc.open_questions ?? 0} open` : "")}
+      ${tile(rc.questions ?? a.user_questions ?? "—", rc.questions ? `questions you asked, ${rc.open_questions ?? 0} open` : "questions you asked")}
       ${tile(rc.follow_up_questions ?? "—", "follow-ups on their words")}
-      ${tile(hw && hw.total ? `${hw.used}<i>/${hw.total}</i>` : "—", "profile facts you used")}
+      ${tile(hw && hw.total ? hw.used : "—", hw && hw.total ? `of ${hw.total} profile facts used` : "profile facts you used")}
       ${tile(share != null ? Math.round(share * 100) + "%" : "—", "of the words were yours")}
-    </div>`;
+      ${r.channel === "voice" ? `${tile(a.speaking_pace_wpm ?? "—", "words a minute")}${tile(a.filler_words ?? "—", "filler words")}${tile(a.hesitations ?? "—", "hesitations")}${tile(a.filler_per_100_words ?? "—", "fillers per 100 words")}` : ""}
+    </div>${r.channel === "voice" ? `<p class="honest">The voice numbers come from your microphone. Accent and pronunciation are never measured or judged.</p>` : ""}`;
   }
   function wrongHtml(r) {
     const wrong = r.wrong_assumptions || [];
@@ -424,7 +407,7 @@ window.Report = (() => {
       <details class="more"><summary>See the full breakdown</summary><div class="more-body">
       ${tilesHtml(r)}
       ${flat(`What you got wrong about ${esc(firstC)}`, wrongHtml(r))}
-      ${scored ? flat("Rubric", r.criteria.map((c) => criterionHtml(c, false)).join("") + `<p class="honest">Every score rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>`) : ""}
+      ${scored ? flat("Rubric", `<p class="lede">Each score is out of 100 and rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>` + r.criteria.map((c) => criterionHtml(c, false)).join("")) : ""}
       ${r.better_responses?.length ? flat("Try these instead", r.better_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}” ${turnBtn(b.turn)}</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p>${hearBtn(b.turn)}</div>`).join("")) : ""}
       ${flat("Who was in the group", groupHtml(r))}
       <div id="reportExtras"></div>
