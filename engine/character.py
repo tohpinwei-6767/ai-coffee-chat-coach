@@ -142,11 +142,11 @@ MODES: dict[str, dict] = {
     },
     "lift": {
         "label": "Elevator Pitch (lift)",
-        "minutes": 0.7,   # the 3D lift ride is 40 s (lift3d.js); 42 s here so the wrap-up cues land just before the doors open
+        "minutes": 0.75,   # the 3D lift ride is 45 s (lift3d.js RIDE_S); the goodbye is cued at exactly 0:00
         "scene": (
             "SCENE: You are riding the lift in your office tower, heading up to your office on one of the top floors after a "
             "meeting. Your mind is on your messages, not on chatting. A stranger stepped in just before the doors closed. You did not plan to "
-            "talk to anyone. The ride takes about forty seconds, then you step out at your floor."
+            "talk to anyone. The ride takes about forty-five seconds, then you step out at your floor."
         ),
         "rules": (
             "- Do NOT start the conversation. Wait for the other person to speak first. If they say nothing, say nothing.\n"
