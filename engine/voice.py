@@ -540,7 +540,7 @@ def backfill_transcript(s) -> dict:
         for t in conv.get("transcript") or []:
             text = (t.get("message") or "").strip()
             n = _norm(text)
-            if t.get("role") != "user" or not n or any(n == o or n in o or o in n for o in ours if o):
+            if t.get("role") != "user" or not n or text.startswith("(The lift has stopped at your floor") or any(n == o or n in o or o in n for o in ours if o):   # the game's 0:00 cue is not the player's line
                 continue
             s.transcript.append({"turn": 0, "role": "user", "text": text, "t_ms": int(float(t.get("time_in_call_secs") or 0) * 1000),
                                  "source": "elevenlabs_transcript"})
