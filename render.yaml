@@ -19,3 +19,21 @@ services:
         sync: false
       - key: ELEVENLABS_AGENT_ID
         sync: false
+      - key: ELEVENLABS_AGENT_ID_FRIENDLY
+        sync: false
+      - key: ELEVENLABS_AGENT_ID_BUSY
+        sync: false
+      - key: ELEVENLABS_AGENT_ID_CURIOUS
+        sync: false
+      - key: ELEVENLABS_AGENT_ID_FORMAL
+        sync: false
+      - key: ELEVENLABS_AGENT_ID_DIFFICULT
+        sync: false
+      - key: MY_VOICE_ID
+        value: B4AkInnhXqF4Dlv8JmTs
+      - key: INWORLD_API_KEY
+        sync: false
+      - key: INWORLD_VOICE_ID
+        value: playful-ibis-9110__germaine_rapport_demo
+      - key: OWN_VOICE_PROVIDER
+        value: inworld
