@@ -67,6 +67,15 @@ def route(method: str, path: str, body: dict) -> dict:
         return json.loads((config.DATA_DIR / "news.json").read_text())
     if method == "GET" and path == "/api/characters":
         return json.loads((config.DATA_DIR / "characters.json").read_text())
+    if method == "POST" and path == "/api/profile/read-pdf":   # personalised practice: a LinkedIn "Save to PDF" file, read instantly
+        try:
+            text = documents.scrub_contact(documents.text_from_upload(body.get("filename", ""), body.get("data", "")))
+        except documents.DocumentError as e:
+            raise ApiError(400, str(e)) from e
+        if profile.is_linkedin_export(text):   # LinkedIn's own PDF layout: the built-in parser reads it in milliseconds, no AI call
+            plain = re.sub(r"\s*\((?:she|he|they)\s*/\s*(?:her|him|them)(?:\s*/\s*\w+)?\)", "", text, flags=re.I)   # "Sarah Lim (She/Her)" -> name
+            return {"text": text, "profile": profile._derive(profile.parse_linkedin(plain)), "how": "linkedin"}
+        return {"text": text, "profile": profile.extract(text), "how": "ai"}   # any other CV or document: Claude reads it
     if method == "POST" and path == "/api/profile/from-url":   # personalised practice: the whole profile from a LinkedIn link (public web search)
         try:
             return context_search.profile_from_url(body.get("url", ""))
