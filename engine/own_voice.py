@@ -121,7 +121,22 @@ INWORLD_MODEL = config._env("INWORLD_TTS_MODEL", "inworld-tts-2")
 
 
 def inworld_ready() -> bool:
+    """Inworld speaks the lines when the provider says so and no clone was just made from the call: a call clone is the
+    voice of whoever actually spoke, opted in, and must win over a preset presenter voice."""
+    if _call_clone().get("voice_id") and config.ELEVENLABS_API_KEY:
+        return False
     return PROVIDER == "inworld" and bool(config._env("INWORLD_API_KEY") and config._env("INWORLD_VOICE_ID"))
+
+
+def status_line() -> str:
+    """One line for the server banner: which voice "Hear it in your voice" will play."""
+    if _call_clone().get("voice_id") and config.ELEVENLABS_API_KEY:
+        return "your voice: ElevenLabs clone from the last call"
+    if inworld_ready():
+        return "your voice: Inworld clone ready"
+    if config.ELEVENLABS_API_KEY and config._env("MY_VOICE_ID"):
+        return "your voice: ElevenLabs clone ready"
+    return "your voice: no clone, so Hear it in your voice stays hidden (tools/clone_voice.py or clone_voice_inworld.py)"
 
 
 def synthesize_inworld(text: str) -> bytes:
@@ -137,6 +152,8 @@ def synthesize_inworld(text: str) -> bytes:
         detail = e.read().decode(errors="replace")[:300]
         if e.code in (401, 403):
             raise voice.VoiceError("Inworld rejected the key for Text to Speech.") from e
+        if e.code == 404:
+            raise voice.VoiceError("Inworld does not know this voice id: check INWORLD_VOICE_ID in .env.") from e
         raise voice.VoiceError(f"Inworld TTS error {e.code}: {detail}") from e
     except (urllib.error.URLError, KeyError, ValueError) as e:
         raise voice.VoiceError(f"Could not get audio from Inworld: {e}") from e
@@ -157,6 +174,8 @@ def synthesize(text: str, vid: str) -> bytes:
             raise voice.VoiceError("ElevenLabs rejected the key for Text to Speech (check its permissions).") from e
         if e.code in (402, 429) or "quota" in detail.lower():
             raise voice.VoiceError("ElevenLabs credits used up for Text to Speech.") from e
+        if e.code == 404:
+            raise voice.VoiceError("ElevenLabs does not know this voice id: check MY_VOICE_ID in .env, or the clone was deleted.") from e
         raise voice.VoiceError(f"ElevenLabs TTS error {e.code}: {detail}") from e
     except urllib.error.URLError as e:
         raise voice.VoiceError(f"Could not reach ElevenLabs: {e.reason}") from e
