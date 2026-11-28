@@ -235,13 +235,19 @@
           <header class="mp-head"><button class="mp-back" data-back>Back</button><div><span class="mp-k">Personalised practice</span><h2>Who are you meeting?</h2></div></header>
           <div class="mp-body">
             <div class="mp-step"><span class="mp-n">1</span><div class="mp-c">
-              <label class="mp-l">Paste their LinkedIn profile link
-                <span class="url-row"><input id="pUrl" autocomplete="off" placeholder="https://www.linkedin.com/in/their-name" /><button class="gold-btn" id="pFill" type="button">Fill in</button></span>
+              <h3>Add their LinkedIn profile as a PDF</h3>
+              <ol class="pdf-steps-inline">
+                <li>Open their LinkedIn profile on a computer.</li>
+                <li>Click <b>More</b>, under their name and headline.</li>
+                <li>Choose <b>Save to PDF</b>, then drop the file here.</li>
+              </ol>
+              <label class="drop" id="pDrop"><input type="file" id="pFile" accept=".pdf,.docx,.txt" hidden />
+                <span class="drop-ic"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg></span>
+                <span id="pDropText"><b>Drop their LinkedIn PDF here</b><small>or click to choose the file</small></span>
               </label>
               <p class="mp-msg" id="pMsg"></p>
-              <div id="pSources" class="src-list"></div>
               <div class="mp-row"><button class="linkish" id="pSample" type="button">Use the sample profile</button></div>
-              <p class="mp-fine">We never log in to LinkedIn or open the page. We search the public web for them and only keep facts with a source.</p>
+              <p class="mp-fine">The file is read on this computer's server and never shared. Contact details in it are removed before anything else happens.</p>
             </div></div>
             <div class="mp-step" id="pReview"><span class="mp-n">2</span><div class="mp-c">
               <h3>Check the details <span id="pSampleBadge" class="sample-badge hidden">Sample profile</span></h3>
@@ -255,8 +261,8 @@
               <label class="mp-l">Education <small>One per line. Degree | School | Years</small><textarea id="pEdu" rows="2"></textarea></label>
               <label class="mp-l">Highlights <small>One per line</small><textarea id="pHigh" rows="2"></textarea></label>
               <div class="ctx">
-                <div class="ctx-head"><b>Recent context</b><button class="ghost" id="pFind" type="button">Find recent news</button></div>
-                <p class="mp-fine">Public news about them, each with its source. Untick anything that is not them.</p>
+                <div class="ctx-head"><b>Talking points from their profile</b></div>
+                <p class="mp-fine">Untick anything you don't want the conversation to use.</p>
                 <div id="pCtx" class="ctx-list"></div>
                 <label class="mp-l">Your own talking points <small>One per line, for example a recent post of theirs</small><textarea id="pCtxManual" rows="2" placeholder="Just won the NUS Datathon 2026 with her team."></textarea></label>
               </div>
