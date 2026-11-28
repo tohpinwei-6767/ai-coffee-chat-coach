@@ -113,9 +113,12 @@ def check() -> None:
 
 
 def delete() -> None:
+    from engine import own_voice   # the clone made from a call (the report's consent tick box), if any
+    if own_voice.delete_call_clone():
+        print("The clone made from a call was deleted from ElevenLabs.")
     vid = current_id()
     if not vid:
-        print(f"Nothing to delete: {ENV_KEY} is not set in .env.")
+        print(f"Nothing else to delete: {ENV_KEY} is not set in .env.")
         return
     _request("DELETE", f"/v1/voices/{vid}")
     _write_env("")

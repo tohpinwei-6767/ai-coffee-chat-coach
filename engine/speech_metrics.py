@@ -80,6 +80,7 @@ def metrics_from_words(words: list[dict]) -> dict:
         "hesitations": hesitations,
         "audio_events": events,
         "scribe_words": n,
+        "speaking_s": round(speaking_s, 1),   # how much of you there is to clone from (engine/own_voice.py)
     }
 
 

@@ -28,8 +28,71 @@ AUDIO_DIR = assessment.REPORTS_DIR / "audio"
 _PLACEHOLDER = re.compile(r"\s*\[[^\]]*\]")   # "[what the model valued]" is the student's to fill; spoken as a pause
 
 
+# ---- clone from the call itself (opt-in tick box): the user's own mic audio from that voice call ----
+# One clone only ("Rapport – your voice"), replaced by each new opted-in call; the mic audio is never stored.
+CALL_CLONE_FILE = assessment.REPORTS_DIR / "own_voice_from_call.json"   # data/reports/ is git-ignored
+MIN_SPEECH_S = 30          # less than this and an instant clone sounds unlike you
+
+
+def _call_clone() -> dict:
+    try:
+        return json.loads(CALL_CLONE_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
 def voice_id() -> str:
-    return config._env("MY_VOICE_ID")
+    """The newest clone made from a call, else the one made by hand (tools/clone_voice.py -> MY_VOICE_ID)."""
+    return _call_clone().get("voice_id") or config._env("MY_VOICE_ID")
+
+
+def clone_from_call(session_id: str, audio: bytes, mime: str, speaking_s: float | None) -> dict:
+    """Instant Voice Clone from the user's mic recording of this call (they ticked the consent box). Replaces the
+    previous call clone. Returns {"ok", "note"}; never raises (the report works without it)."""
+    if not config.ELEVENLABS_API_KEY:
+        return {"ok": False, "note": "Voice clone not made: no ElevenLabs key."}
+    if not speaking_s or speaking_s < MIN_SPEECH_S:
+        return {"ok": False, "note": f"Voice clone not made: only about {round(speaking_s or 0)} s of your speech. "
+                                     f"Talk for at least {MIN_SPEECH_S} s in a call to hear the better lines in your voice."}
+    boundary = "----rapport" + hashlib.sha1(audio[:64]).hexdigest()[:16]
+    ext = "webm" if "webm" in mime else "ogg" if "ogg" in mime else "m4a" if "mp4" in mime else "audio"
+    fields = {"name": "Rapport – your voice", "remove_background_noise": "true",
+              "description": "Rapport: the user's own voice, from their practice call, with their consent. Replaced by the next call; delete after the event.",
+              "labels": json.dumps({"use": "rapport-demo", "consent": "self", "source": "call"})}
+    body = b"".join(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode() for k, v in fields.items())
+    body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"call.{ext}\"\r\n"
+             f"Content-Type: {mime}\r\n\r\n").encode() + audio + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(f"{voice.API}/v1/voices/add", data=body, method="POST",
+                                 headers={"xi-api-key": config.ELEVENLABS_API_KEY, "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            vid = json.loads(r.read() or b"{}").get("voice_id", "")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")[:200]
+        return {"ok": False, "note": f"Voice clone not made (ElevenLabs {e.code}): {detail}"}
+    except urllib.error.URLError as e:
+        return {"ok": False, "note": f"Voice clone not made: could not reach ElevenLabs ({e.reason})."}
+    if not vid:
+        return {"ok": False, "note": "Voice clone not made: ElevenLabs returned no voice id."}
+    old = _call_clone().get("voice_id")
+    CALL_CLONE_FILE.write_text(json.dumps({"voice_id": vid, "session_id": session_id, "speech_s": round(speaking_s)}))
+    if old and old != vid and old != config._env("MY_VOICE_ID"):   # only ever deletes the previous CALL clone
+        try:
+            voice._request("DELETE", f"/v1/voices/{old}")
+        except voice.VoiceError:
+            pass
+    return {"ok": True, "note": f"Your voice was cloned from this call ({round(speaking_s)} s of speech). The audio itself was not stored."}
+
+
+def delete_call_clone() -> bool:
+    vid = _call_clone().get("voice_id")
+    if vid:
+        try:
+            voice._request("DELETE", f"/v1/voices/{vid}")
+        except voice.VoiceError:
+            pass
+    CALL_CLONE_FILE.unlink(missing_ok=True)
+    return bool(vid)
 
 
 def ready() -> bool:

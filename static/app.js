@@ -247,7 +247,7 @@ async function startConversation({ profile, personality, mode, channel, voice_id
   }
   // character_id: the server sends that character's own designed voice + pace (data/character_voices.json)
   const res = await api("/api/session/start", { profile, personality, mode, channel, voice_id, character_id: npcId,
-    gender: origin === "setup" ? null : gender });   // Custom practice: the server reads the gender from the profile itself
+    gender: origin === "setup" ? null : gender, clone_voice: channel === "voice" && cloneOptIn() });   // Custom practice: the server reads the gender from the profile itself
   Object.assign(S, {
     session: res, mode: res.mode, personality: res.personality, channel, minutes: res.minutes,
     ended: false, lastCoffee: null, closingSent: { soon: false, up: false }, userTurnSeq: 0, origin, npcId, demo: false, view, interest: null, npcGender: gender, leaving: false, lastPoll: Date.now(),
@@ -330,7 +330,7 @@ async function startMicRecording() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     const mime = MediaRecorder.isTypeSupported?.("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
-    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });   // 64 kbps: clean enough to clone from
     const chunks = [];
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.start(1000);
@@ -347,9 +347,34 @@ async function stopMicRecording(upload) {
   if (blob.size < 2000 || blob.size > 6e6) return;
   const b64 = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(String(fr.result).split(",")[1] || ""); fr.onerror = () => resolve(""); fr.readAsDataURL(blob); });
   if (!b64) return;
-  setStatus("Measuring your speaking pace (ElevenLabs Scribe)…");
-  try { await api(`/api/session/${S.session.session_id}/speech`, { data: b64, mime: blob.type }); } catch {}
+  setStatus(cloneOptIn() ? "Measuring your speaking pace and cloning your voice (ElevenLabs)…" : "Measuring your speaking pace (ElevenLabs Scribe)…");
+  try {
+    const res = await api(`/api/session/${S.session.session_id}/speech`, { data: b64, mime: blob.type });
+    if (res.own_voice) {   // report.js shows "Hear it in your voice" when this is true
+      if (S.status) S.status.own_voice_ready = !!res.own_voice_ready;
+      setStatus(res.own_voice.note);
+    }
+  } catch {}
 }
+
+// ---------------- "Clone my voice from this call" (consent tick box, off by default; remembered on this device) ----------------
+const CLONE_KEY = "rapport.cloneFromCall";
+function cloneOptIn() { try { return localStorage.getItem(CLONE_KEY) === "1"; } catch { return false; } }
+function mountCloneTick() {
+  if ($("cloneTick")) return;
+  const at = $("channelNote");
+  if (!at) return;
+  const lab = document.createElement("label");
+  lab.className = "readaloud clone-tick";
+  lab.title = "Your mic audio from the call makes an ElevenLabs voice clone, then is discarded. One clone is kept and replaced by your next call.";
+  lab.innerHTML = `<input type="checkbox" id="cloneTick" /> 🗣 Clone my voice from this call, so the report can play the better lines in my own voice (voice calls, needs 30 s+ of you talking; headphones recommended)`;
+  at.before(lab);
+  const box = $("cloneTick");
+  box.checked = cloneOptIn();
+  box.onchange = () => { try { localStorage.setItem(CLONE_KEY, box.checked ? "1" : "0"); } catch {} };
+}
+document.addEventListener("DOMContentLoaded", mountCloneTick);
+if (document.readyState !== "loading") mountCloneTick();
 
 /** Tells our server the ElevenLabs conversation ID, so the report can fetch ElevenLabs' post-call analysis. */
 function saveConversationId(tries = 0, fromEvent = null) {
