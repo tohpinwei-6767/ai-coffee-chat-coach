@@ -69,6 +69,7 @@ COACH_VOICE_ID = _env("COACH_VOICE_ID")                             # optional v
 SCRIBE_MODEL = _env("SCRIBE_MODEL", "scribe_v2")                    # speech metrics (Scribe)
 
 PORT = int(_env("PORT", "8765") or 8765)
+HOST = _env("HOST", "127.0.0.1")        # 0.0.0.0 on a host like Render, where the platform's proxy connects from outside
 
 # Offline demo mode: no usable LLM key -> scripted stand-in Conversation Manager / replies / assessment.
 MOCK_MODE = not LLM_READY

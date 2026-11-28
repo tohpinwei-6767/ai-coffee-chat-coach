@@ -46,3 +46,13 @@ Needs an ElevenLabs plan with Instant Voice Cloning (Starter or above) and a key
 - Voice connects then dies after a second: `.venv/bin/python setup_agents.py --fix-overrides`.
 - Review is slow: the assessment runs on the main model with medium effort; a 6-turn conversation takes about 20 to 40 seconds. Start it while you talk about the receipts, which show instantly.
 - No key at all: the whole demo still runs in offline mode. The report shows receipts, moments, homework and the turn labels derived from the interest changes; it just has no score.
+
+## Deploying for the submission link (Render)
+
+The app is one Python server, so it runs on Render's free plan as is. `render.yaml` in the repo describes the service.
+
+1. The repo must be reachable by Render: make it public (Settings, Danger Zone, Change visibility) or have the owner connect GitHub to Render. Nothing secret is in git; `.env` is ignored.
+2. On render.com: New, Blueprint, paste the repo URL. Render reads `render.yaml` and asks for the secret values: paste each key and id from your `.env` (Claude, ElevenLabs and the five agent ids, `MY_VOICE_ID`, Inworld key and voice id).
+3. Deploy. The first build takes a few minutes. The URL is `https://rapport-….onrender.com`; the page needs https for the microphone, which Render gives.
+4. Known limits of the free plan: the service sleeps after 15 minutes idle and the first visitor waits about a minute while it wakes; the disk is wiped on each deploy, so reports do not persist; one instance, so one live voice call at a time is the safe assumption.
+5. Check after deploy: open `/api/status` on the URL (voice_ready and own_voice_ready true), then the sample report and the voice button.
