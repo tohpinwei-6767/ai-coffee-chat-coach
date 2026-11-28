@@ -84,6 +84,12 @@ window.Report = (() => {
     .report .stat b { display: block; font-size: 34px; line-height: 1; } .report .stat b i { font-style: normal; font-size: 16px; color: var(--panel-mute); }
     .report .stat span { display: block; margin-top: 6px; font-size: 14px; color: var(--panel-mute); line-height: 1.3; }
     .report .stat.mint { background: #3fd0a0; color: #16130f; } .report .stat.mint span, .report .stat.mint b i { color: #16130f; }
+    .report .strip { margin: 16px 22px 0; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; } .report .strip > span { display: inline-flex; align-items: center; gap: 7px; }
+    .report .listen-slot { margin: 14px 22px 0; } .report .listen-slot:empty { display: none; }
+    .report .listen { font: inherit; font-size: 14px; font-weight: 600; height: 38px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--green); background: transparent; color: var(--green); cursor: pointer; } .report .listen:disabled { opacity: .5; cursor: default; }
+    .report .crit-band { width: 88px; text-align: right; color: var(--mute); font-size: 14px; }
+    .report .el-line { margin-top: 18px; font-size: 14px; color: var(--mute); } .report .el-line summary { cursor: pointer; color: var(--green); list-style: none; font-weight: 600; display: inline; } .report .el-line summary::-webkit-details-marker { display: none; }
+    .report .el-line .el-body { margin-top: 10px; }
     .report .phases { margin: 16px 22px 0; border-top: 1px solid var(--panel-rule); padding-top: 14px; display: grid; grid-template-columns: 96px 1fr; row-gap: 11px; font-size: 14px; align-items: center; }
     .report .phases .k { color: var(--panel-mute); }
     .report .dot { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
@@ -216,7 +222,8 @@ window.Report = (() => {
         <div class="stat"><b class="display">${last != null ? `${last}<i>/10</i>` : "—"}</b><span>${esc(firstC)}'s interest${first != null && first !== last ? `, from ${first}` : ""}</span></div>
         <div class="stat"><b class="display">${worst ? counts[worst[0]] : "0"}</b><span>${worst ? (counts[worst[0]] === 1 ? worst[1].name.toLowerCase() : (PLURAL[worst[0]] || worst[1].name.toLowerCase())) : "misses"}</span></div>
       </div>
-      ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><span class="dot" style="background:${V.c}">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
+      ${(r.phases || []).length ? `<div class="strip">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span title="${esc(p.note)}"><span class="dot" style="background:${V.c}">${V.icon}</span>${esc(p.label === "Close" ? "Ending" : p.label)}</span>`; }).join("")}</div>` : ""}
+      <div class="listen-slot" id="coachListen"></div>
       ${(r.turns || []).length ? `<div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>` : ""}`;
   }
 
@@ -279,7 +286,7 @@ window.Report = (() => {
     const insufficient = c.score == null;
     return `<details class="crit"${open ? " open" : ""}><summary>
         <span class="crit-name">${esc(c.name)}</span>
-        ${insufficient ? `<span class="crit-na">Insufficient evidence</span>` : `<span class="crit-bar"><span style="width:${c.score}%"></span></span><b class="crit-score">${c.score}</b>`}
+        ${insufficient ? `<span class="crit-na">Insufficient evidence</span>` : `<span class="crit-bar"><span style="width:${c.score}%"></span></span><b class="crit-score">${c.score}</b><span class="crit-band">${esc(c.band || "")}</span>`}
       </summary><div class="crit-body"><p>${esc(c.explanation)}</p>
         ${c.evidence.length ? `<div class="ev-list">${c.evidence.map(evidenceHtml).join("")}</div>` : ""}
         ${c.improvement ? `<p class="advice">${esc(c.improvement)}</p>` : ""}</div></details>`;
@@ -338,7 +345,7 @@ window.Report = (() => {
     return `<p class="lede">${hw ? `You brought up <b>${hw.used} of ${hw.total}</b> things from ${r.receipts?.group ? "their profiles" : esc(firstC) + "'s profile"}.` : ""} ${wrong.length ? `The review found <b>${wrong.length}</b> thing${wrong.length === 1 ? "" : "s"} you got wrong about them.` : r.status === "ok" ? "Nothing you said about them contradicted their profile." : ""}</p>
       <div class="facts">${(hw?.facts || []).map((f) => `<span class="fact${f.mentioned ? " hit" : ""}"><i>${esc(f.kind)}:</i>${esc(f.fact)}${f.mentioned ? ` ${turnBtn(f.turn)}` : ""}</span>`).join("")}</div>
       ${hw?.hooks_total ? `<p class="honest">You asked <b>${hw.hooks_used.length} of ${hw.hooks_total}</b> questions from your prep card.${hw.hooks_used.length ? " " + hw.hooks_used.map((h) => `“${esc(h.question)}” ${turnBtn(h.turn)}`).join(", ") : ""}</p>` : ""}
-      ${wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}” ${turnBtn(w.turn)}</p><p style="color:var(--mute)">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("")}`;
+      ${wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}”</p><p style="color:var(--mute)">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("")}`;
   }
   // "Hear it in your voice": the suggested line spoken in the presenter's own cloned voice (tools/clone_voice.py)
   const ownVoice = () => typeof S !== "undefined" && !!(S.status && S.status.own_voice_ready);
@@ -362,19 +369,18 @@ window.Report = (() => {
   const flat = (title, body) => (body ? `<section class="flat"><h2 class="display">${title}</h2>${body}</section>` : "");
   function tilesHtml(r) {
     const a = r.analytics || {}, rc = r.receipts || {}, hw = rc.homework;
-    const share = a.user_word_share;
-    const tile = (big, label, sub = "") => `<div class="tile"><b>${big}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</div>`;
+    const tile = (big, label) => `<div class="tile"><b>${big}</b><span>${label}</span></div>`;
+    const voice = r.channel === "voice";
     return `<div class="tiles">
-      ${tile(rc.questions ?? a.user_questions ?? "—", rc.questions ? `questions you asked, ${rc.open_questions ?? 0} open` : "questions you asked")}
-      ${tile(rc.follow_up_questions ?? "—", "follow-ups on their words")}
-      ${tile(hw && hw.total ? hw.used : "—", hw && hw.total ? `of ${hw.total} profile facts used` : "profile facts you used")}
-      ${tile(share != null ? Math.round(share * 100) + "%" : "—", "of the words were yours")}
-      ${r.channel === "voice" ? `${tile(a.speaking_pace_wpm ?? "—", "words a minute")}${tile(a.filler_words ?? "—", "filler words")}${tile(a.hesitations ?? "—", "hesitations")}${tile(a.filler_per_100_words ?? "—", "fillers per 100 words")}` : ""}
-    </div>${r.channel === "voice" ? `<p class="honest">The voice numbers come from your microphone. Accent and pronunciation are never measured or judged.</p>` : ""}`;
+      ${tile(rc.questions ?? a.user_questions ?? "—", rc.questions ? `questions asked, ${rc.open_questions ?? 0} open` : "questions asked")}
+      ${tile(hw && hw.total ? hw.used : "—", hw && hw.total ? `of ${hw.total} profile facts used` : "profile facts used")}
+      ${voice ? tile(a.speaking_pace_wpm ?? "—", "words a minute") : tile(a.user_word_share != null ? Math.round(a.user_word_share * 100) + "%" : "—", "of the words were yours")}
+      ${voice ? tile(a.filler_words ?? "—", a.filler_words === 1 ? "filler word" : "filler words") : tile(rc.follow_up_questions ?? "—", "follow-ups on their words")}
+    </div>${voice ? `<p class="honest">The voice numbers come from your microphone. Accent and pronunciation are never measured or judged.</p>` : ""}`;
   }
   function wrongHtml(r) {
     const wrong = r.wrong_assumptions || [];
-    return wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}” ${turnBtn(w.turn)}</p><p style="color:var(--mute)">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("");
+    return wrong.map((w) => `<div class="wrong"><p>You said “${esc(w.quote)}”</p><p style="color:var(--mute)">Their profile says: ${esc(w.what_profile_says)}</p></div>`).join("");
   }
   const sec = (title, body, open = false) => (body ? `<details class="sec"${open ? " open" : ""}><summary class="display">${title}</summary><div class="body">${body}</div></details>` : "");
 
@@ -403,18 +409,17 @@ window.Report = (() => {
         <div class="script${(scriptHtml.html = scriptHtml(r, firstC), scriptHtml.group ? " group" : "")}" id="reviewScript">${scriptHtml.html}</div>
         <aside class="panel" id="reviewPanel"></aside>
       </div>
-      ${r.next_time?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.next_time.map((t) => `<li>${esc(t.tip)} ${turnBtn(t.turn)}</li>`).join("")}</ol></section>` : r.recommendations?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></section>` : ""}
+      ${r.next_time?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.next_time.map((t) => `<li>${esc(t.tip)}</li>`).join("")}</ol></section>` : r.recommendations?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></section>` : ""}
       <details class="more"><summary>See the full breakdown</summary><div class="more-body">
       ${tilesHtml(r)}
       ${flat(`What you got wrong about ${esc(firstC)}`, wrongHtml(r))}
-      ${scored ? flat("Rubric", `<p class="lede">Each score is out of 100 and rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>` + r.criteria.map((c) => criterionHtml(c, false)).join("")) : ""}
-      ${r.better_responses?.length ? flat("Try these instead", r.better_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}” ${turnBtn(b.turn)}</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p>${hearBtn(b.turn)}</div>`).join("")) : ""}
+      ${scored ? flat("Rubric", `<p class="lede">Each score is out of 100 and rests on quotes from your transcript${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>` + r.criteria.map((c) => criterionHtml(c, false)).join("") + `<div id="elSlot"></div>`) : ""}
+      ${r.better_responses?.length ? flat("Try these instead", r.better_responses.map((b) => `<div class="swap"><p class="swap-orig">You said “${esc(b.original)}”</p><p class="swap-new">“${esc(b.suggested)}”</p><p class="swap-why">${esc(b.why)}</p>${hearBtn(b.turn)}</div>`).join("")) : ""}
       ${flat("Who was in the group", groupHtml(r))}
-      <div id="reportExtras"></div>
       </div></details>
     `;
     setStep(false);
-    window.ReportExtras?.mount(r, $("reportExtras"));
+    window.ReportExtras?.mount(r, { listen: $("coachListen"), el: $("elSlot") });
     if ($("reportBack")) $("reportBack").onclick = () => go(backTo);
     $("seeSample")?.addEventListener("click", () => openReport("sample", { backTo }));
     $("reportBody").querySelectorAll("[data-turn].turn-link, [data-turn].evidence").forEach((b) => (b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); jumpTo(b.dataset.turn); }));
