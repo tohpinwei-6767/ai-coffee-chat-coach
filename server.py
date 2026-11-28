@@ -142,6 +142,7 @@ def route(method: str, path: str, body: dict) -> dict:
         cv = voice.call_voice(cid, s.personality, body.get("voice_id") if isinstance(body.get("voice_id"), str) else None, prof,
                               gender=str(body.get("gender") or "").lower() or None)
         s.tts_voice = cv
+        s.clone_voice = channel == "voice" and body.get("clone_voice") is True   # consent tick box (off by default)
         out["voice_source"] = cv["source"]
         if channel == "voice":
             agent_id = config.agent_for(s.personality)
@@ -212,7 +213,11 @@ def route(method: str, path: str, body: dict) -> dict:
                 s.speech_metrics = {**speech_metrics.EMPTY, "note": "Speech metrics not measured: the recording was empty."}
             else:
                 s.speech_metrics = speech_metrics.analyse(audio, str(body.get("mime") or "audio/webm")[:40])
-            return {"metrics": s.speech_metrics}
+            out = {"metrics": s.speech_metrics}
+            if getattr(s, "clone_voice", False) and len(audio) >= 2000:   # the user ticked "clone my voice from this call"
+                res = own_voice.clone_from_call(s.id, audio, str(body.get("mime") or "audio/webm")[:40], s.speech_metrics.get("speaking_s"))
+                out.update(own_voice=res, own_voice_ready=own_voice.ready())
+            return out
         if method == "POST" and action == "correct":
             s.correct_last_ai_line(body.get("text", ""), keep_text=bool(body.get("keep_text")))
             s.add_event("ai_response_truncated", speaker="ai", text=body.get("text", ""))
