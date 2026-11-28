@@ -1,38 +1,21 @@
-# Render blueprint: one web service running the Python server. Secrets are entered in the Render dashboard, never here.
+# Free demo: generated reports are temporary. See docs/RENDER.md.
+# Secrets go in the dashboard. This Blueprint does not create paid resources.
 services:
   - type: web
     name: rapport
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: python server.py
+    startCommand: python -u server.py
     healthCheckPath: /api/status
     envVars:
       - key: HOST
         value: 0.0.0.0
-      - key: PYTHON_VERSION
-        value: 3.12.7
       - key: LLM_PROVIDER
         value: anthropic
-      - key: OWN_VOICE_PROVIDER
-        value: inworld
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: ELEVENLABS_API_KEY
         sync: false
-      - key: ELEVENLABS_AGENT_ID_FRIENDLY
-        sync: false
-      - key: ELEVENLABS_AGENT_ID_BUSY
-        sync: false
-      - key: ELEVENLABS_AGENT_ID_CURIOUS
-        sync: false
-      - key: ELEVENLABS_AGENT_ID_FORMAL
-        sync: false
-      - key: ELEVENLABS_AGENT_ID_DIFFICULT
-        sync: false
-      - key: MY_VOICE_ID
-        sync: false
-      - key: INWORLD_API_KEY
-        sync: false
-      - key: INWORLD_VOICE_ID
+      - key: ELEVENLABS_AGENT_ID
         sync: false

@@ -378,7 +378,7 @@ def main():
     httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     mode = config.mode_label()
     vmode = "voice ready" if config.VOICE_READY else "voice NOT set up (text mode only)"
-    print(f"\n  Rapport is running →  http://localhost:{config.PORT}\n  {mode} · {vmode}\n  {own_voice.status_line()}\n  Press Ctrl+C to stop.\n")
+    print(f"\n  Rapport is running →  http://{config.HOST}:{httpd.server_port}\n  {mode} · {vmode}\n  {own_voice.status_line()}\n  Press Ctrl+C to stop.\n")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
