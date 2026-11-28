@@ -109,8 +109,10 @@ ASR_KEYTERMS = ["LinkedIn", "NTU", "ElevenLabs",
 assert len(ASR_KEYTERMS) <= 50
 ASR_SETTINGS = {"provider": "scribe_v3_live", "quality": "high", "keywords": ASR_KEYTERMS}
 VAD_SETTINGS = {"background_voice_detection": True}             # ignore other people talking in the background
-# Backchannels that should NOT count as interrupting the character (exactly the dashboard's English list).
-IGNORE_TERMS = ["mmhmm", "uhhuh", "uh huh", "uh", "mm", "hmm", "okay", "ok", "okey", "i see", "go on", "go ahead", "right", "gotcha"]
+# Backchannels that should NOT count as interrupting the character: the dashboard's English list plus yeah/yep/ya/mhm
+# (28 Nov). Ignored words also don't fire the browser's onInterruption, so they never count towards irritation.
+IGNORE_TERMS = ["mmhmm", "uhhuh", "uh huh", "uh", "mm", "hmm", "mhm", "okay", "ok", "okey", "i see", "go on", "go ahead", "right",
+                "gotcha", "yeah", "yep", "ya"]   # backchannels: saying these while they talk doesn't cut them off
 SHARED_TURN_SETTINGS = {
     "turn_model": "turn_v3",
     "speculative_turn": True,                  # starts preparing the reply before your turn has fully ended (faster)

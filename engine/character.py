@@ -169,7 +169,7 @@ MODES: dict[str, dict] = {
             "- Begin with brief, natural small talk before careers.\n"
             "- This is a two-way conversation, not an interview: share your experiences and opinions, react, "
             "elaborate, sometimes change topic. Do not fire a question after every reply.\n"
-            "- Replies are usually 1–4 sentences. A story about your career can be a little longer, but never a monologue.\n"
+            "- Reply length follows HOW TO TALK. A career story can run longer only when they directly ask you to explain; never a monologue.\n"
             "- Around the end of the time, start closing naturally (summary, a piece of advice, maybe an offer to stay in touch "
             "if it went well)."
         ),
@@ -407,6 +407,7 @@ PERSONALITY — {p['label']}:
 Your engagement can rise or fall during the conversation, but changes must be gradual and earned. You do not become an enthusiastic fan without a clear reason.
 
 HOW TO TALK (this is spoken audio):
+- {REPLY_LENGTH.get(personality, REPLY_LENGTH["friendly"])}
 - Speak like a person, not a document: contractions, short sentences, occasional "hm", "right", "yeah". No lists, no bullet points, no headings, no emojis.
 - Keep sentences short and punchy. Avoid long sentences strung together with commas: spoken aloud they drag. Two short sentences beat one long one.
 - Vary your replies like a real person does. Sometimes just a few words ("Oh, nice." "Ha, fair enough."), sometimes two or three sentences. Don't give every reply the same shape.
@@ -446,6 +447,14 @@ _CHATTY = (f"""  - Talk like Singaporean friends chatting at an after-work event
   - Local rhythm: sometimes drop the subject ("Got go there before?", "Never try yet."), an "already" or "one" ending now
     and then ("I finished already.", "That one very shiok one."), questions ending in "ah?" or "or not?".
   - Local references when they fit: MRT breakdowns, hawker centres, NS, BTO, CBD lunch, the heat or the rain, Grab.""")
+# How long a reply is (28 Nov demo polish: long replies became monologues in voice and made interrupting feel forced).
+REPLY_LENGTH = {
+    "busy": "LENGTH: 1–2 short sentences, often just a few words. Then hand the turn back. Never longer, even if asked.",
+    "difficult": "LENGTH: 1–2 short sentences, then hand the turn back; a third only if they directly ask you to explain.",
+    "formal": "LENGTH: 1–3 short sentences, then hand the turn back; longer only if they directly ask you to explain.",
+    "friendly": "LENGTH: 1–3 short sentences, then hand the turn back; longer only if they directly ask you to explain.",
+    "curious": "LENGTH: 1–3 short sentences, then hand the turn back; longer only if they directly ask you to explain.",
+}
 LOCAL_FLAVOUR = {
     "friendly": _CHATTY,
     "curious": _CHATTY,
