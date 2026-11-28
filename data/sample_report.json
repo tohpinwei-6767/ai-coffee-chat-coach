@@ -1,6 +1,6 @@
 {
   "session_id": "sample",
-  "generated_at": 1795762708.5998201,
+  "generated_at": 1795792619.7289422,
   "is_sample": true,
   "rubric": {
     "name": "Rapport networking rubric v1",
@@ -462,6 +462,73 @@
     "Reflect one detail back before you change topic."
   ],
   "wrong_assumptions": [],
+  "coach_line": "Good opener, she noticed you had done your homework. Then you told her what you want but not why.",
+  "turns": [
+    {
+      "turn": 2,
+      "label": "good",
+      "note": "You used her name and thanked her for the time, which a busy person notices."
+    },
+    {
+      "turn": 4,
+      "label": "brilliant",
+      "note": "Only Sarah could answer this, and she said \"you did your homework\"."
+    },
+    {
+      "turn": 6,
+      "label": "miss",
+      "note": "She had just called her move \"a hard call\" and you asked about an MBA her profile already answers."
+    },
+    {
+      "turn": 8,
+      "label": "mistake",
+      "note": "You said you want M&A and stopped there, no reason and nothing you have done."
+    },
+    {
+      "turn": 10,
+      "label": "good",
+      "note": "A short question about how to practise, and she took it well."
+    },
+    {
+      "turn": 12,
+      "label": "good",
+      "note": "You read that she was busy and asked for one specific next step."
+    }
+  ],
+  "phases": [
+    {
+      "id": "opening",
+      "label": "Opening",
+      "verdict": "good",
+      "note": "name, course, thanked her"
+    },
+    {
+      "id": "questions",
+      "label": "Questions",
+      "verdict": "mixed",
+      "note": "one brilliant, one you could have looked up"
+    },
+    {
+      "id": "pitch",
+      "label": "Your pitch",
+      "verdict": "bad",
+      "note": "what you want, not why"
+    },
+    {
+      "id": "close",
+      "label": "Ending",
+      "verdict": "good",
+      "note": "asked for LinkedIn, she said yes"
+    }
+  ],
+  "counts": {
+    "brilliant": 1,
+    "great": 0,
+    "good": 3,
+    "miss": 1,
+    "mistake": 1,
+    "blunder": 0
+  },
   "evidence_dropped": 0,
   "slop_removed": 0
 }

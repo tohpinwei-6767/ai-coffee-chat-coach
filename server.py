@@ -13,11 +13,13 @@ import json
 import logging
 import mimetypes
 import re
+import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from engine import assessment, character, coach_voice, config, context_search, documents, el_analysis, llm, manager, profile, session, speech_metrics, voice
+from engine import assessment, character, coach_voice, config, context_search, documents, el_analysis, llm, manager, own_voice, profile, session, speech_metrics, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("rapport.server")
@@ -42,6 +44,7 @@ def status_payload() -> dict:
         "llm_label": config.LLM_LABEL,
         "claude_model": config.CLAUDE_MODEL,
         "voice_llm": config.VOICE_LLM,
+        "own_voice_ready": own_voice.ready(),   # "Hear it in your voice": the presenter's own clone (tools/clone_voice.py)
         "personalities": {k: {"label": v["label"], "blurb": v["blurb"]} for k, v in character.PERSONALITIES.items()},
         "modes": {k: {"label": v["label"], "minutes": v["minutes"]} for k, v in character.MODES.items()},
     }
@@ -59,10 +62,13 @@ def route(method: str, path: str, body: dict) -> dict:
         return status_payload()
     if method == "GET" and path == "/api/sample-profile":
         return profile.SAMPLE_PROFILE
+    m = re.fullmatch(r"/api/sample-profile/(\w+)", path)
+    if m and method == "GET":   # the sample person for a personality, so name and voice match (character.sample_for)
+        return character.sample_for(m.group(1), profile.SAMPLE_PROFILE)
     if method == "POST" and path == "/api/profile/extract":
         return profile.extract(body.get("text", ""))
     if method == "GET" and path == "/api/voices":
-        return {"voices": voice.list_voices()}
+        return {"voices": voice.list_voices(), "character_voices": voice.load_character_voices()}
     if method == "GET" and path == "/api/news":
         return json.loads((config.DATA_DIR / "news.json").read_text())
     if method == "GET" and path == "/api/characters":
@@ -102,6 +108,16 @@ def route(method: str, path: str, body: dict) -> dict:
             return el_analysis.for_session(m.group(1))
         except FileNotFoundError as e:
             raise ApiError(404, "No saved session with that id.") from e
+    m = re.fullmatch(r"/api/report/([\w-]+)/say", path)
+    if m and method == "POST":   # a suggested line from the saved report, in the presenter's own cloned voice
+        try:
+            return own_voice.say(m.group(1), int(body.get("turn", 0)))
+        except FileNotFoundError as e:
+            raise ApiError(404, "No saved report with that id.") from e
+        except voice.VoiceError as e:
+            raise ApiError(502, str(e)) from e
+        except (TypeError, ValueError) as e:
+            raise ApiError(400, "turn must be a number.") from e
     m = re.fullmatch(r"/api/report/([\w-]+)/coach", path)
     if m and method == "POST":   # spoken report card (ElevenLabs TTS); audio only when speak=true
         try:
@@ -126,9 +142,17 @@ def route(method: str, path: str, body: dict) -> dict:
             raise ApiError(400, "Voice isn't set up yet (missing ElevenLabs key or agent). Use text mode for now.")
         s = session.create(prof, body.get("personality", "friendly"), body.get("mode", "coffee"), channel)
         out = {
-            "session_id": s.id, "mode": s.mode, "personality": s.personality,
+            "session_id": s.id, "mode": s.mode, "personality": s.personality, "gender": voice.profile_gender(prof),
             "minutes": character.MODES[s.mode]["minutes"], "first_message": s.first_message,
         }
+        # voice + pace: the character's own voice (data/character_voices.json), else the one picked, else the agent
+        # default (engine/voice.py call_voice). Text mode uses it too, to read replies aloud in that voice.
+        cid = body.get("character_id") if isinstance(body.get("character_id"), str) else None
+        cv = voice.call_voice(cid, s.personality, body.get("voice_id") if isinstance(body.get("voice_id"), str) else None, prof,
+                              gender=str(body.get("gender") or "").lower() or None)
+        s.tts_voice = cv
+        s.clone_voice = channel == "voice" and body.get("clone_voice") is True   # consent tick box (off by default)
+        out["voice_source"] = cv["source"]
         if channel == "voice":
             agent_id = config.agent_for(s.personality)
             out["voice"] = voice.conversation_token(agent_id)
@@ -138,8 +162,11 @@ def route(method: str, path: str, body: dict) -> dict:
             # allowed on the ElevenLabs free plan). An empty line is meant to make the agent wait for the user
             # (lift/event modes). NOT LIVE-TESTED for the empty case.
             overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "language": "en"}}
-            if body.get("voice_id"):
-                overrides["tts"] = {"voiceId": body["voice_id"]}
+            tts = {k: v for k, v in (("voiceId", cv["voice_id"]), ("speed", cv["speed"])) if v}
+            if tts:
+                overrides["tts"] = tts
+            if cv["source"].startswith("agent default (gender"):
+                out["voice_note"] = "voice: default (couldn't tell this person's gender; pick a voice to change it)"
             out["overrides"], dropped = voice.safe_overrides(agent_id, overrides)
             out["dynamic_variables"] = {voice.OPENING_VAR: s.first_message}
             if dropped:   # visible label instead of a call that dies after one second
@@ -171,6 +198,9 @@ def route(method: str, path: str, body: dict) -> dict:
             if not text:
                 return {"ok": True}
             s.add_line(role, text, t_ms=body.get("t_ms"))
+            if s.ended_at is not None:   # arrived after the call was saved (e.g. the lift's last line): keep it
+                s.save()
+                return {"ok": True}
             if role == "user":
                 st = s.on_user_turn()
                 return {"stage_direction": st.get("stage_direction", ""), "state": _public_state(st)}
@@ -192,7 +222,11 @@ def route(method: str, path: str, body: dict) -> dict:
                 s.speech_metrics = {**speech_metrics.EMPTY, "note": "Speech metrics not measured: the recording was empty."}
             else:
                 s.speech_metrics = speech_metrics.analyse(audio, str(body.get("mime") or "audio/webm")[:40])
-            return {"metrics": s.speech_metrics}
+            out = {"metrics": s.speech_metrics}
+            if getattr(s, "clone_voice", False) and len(audio) >= 2000:   # the user ticked "clone my voice from this call"
+                res = own_voice.clone_from_call(s.id, audio, str(body.get("mime") or "audio/webm")[:40], s.speech_metrics.get("speaking_s"))
+                out.update(own_voice=res, own_voice_ready=own_voice.ready())
+            return out
         if method == "POST" and action == "correct":
             s.correct_last_ai_line(body.get("text", ""), keep_text=bool(body.get("keep_text")))
             s.add_event("ai_response_truncated", speaker="ai", text=body.get("text", ""))
@@ -207,14 +241,29 @@ def route(method: str, path: str, body: dict) -> dict:
                 s.add_event("stage_direction_sent", text=note)
                 out["stage_direction"] = f"[Stage direction] {note}"
             return out
+        if method == "POST" and action == "tts":   # text mode: the reply read aloud in the character's own voice
+            return {"parts": voice.tts_parts(s, str(body.get("text") or ""))}
         if method == "POST" and action == "nudge":   # text mode: let the character say goodbye on their own
             return {"reply": s.nudge()}
         if method == "POST" and action == "text":
             reply = s.text_reply(body.get("text", ""))
             return {"reply": reply, "state": _public_state(s.state), "stage_direction": s.state.get("stage_direction", "")}
         if method == "POST" and action == "end":
-            return s.end(body.get("reason", "user_ended"))
+            out = s.end(body.get("reason", "user_ended"))
+            if s.channel == "voice" and s.el_conversation_id:   # fill in lines ElevenLabs heard but we never got
+                if voice.backfill_transcript(s)["added"]:
+                    out = s.summary()
+                threading.Thread(target=_backfill_later, args=(s,), daemon=True).start()
+            return out
     raise ApiError(404, f"No route for {method} {path}")
+
+
+def _backfill_later(s, delays=(2, 4, 6, 8)):
+    """ElevenLabs may still be finishing the call's transcript right after it ends: ask again a few times."""
+    for d in delays:
+        time.sleep(d)
+        if voice.backfill_transcript(s)["done"]:
+            return
 
 
 def _public_state(st: dict) -> dict:
@@ -243,6 +292,10 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if not path.startswith("/api/"):
             return self._static(path)
+        m = re.fullmatch(r"/api/tts/([0-9a-f]{20})\.mp3", path)   # cached text-mode read-aloud clips (engine/voice.py tts_parts)
+        if method == "GET" and m:
+            f = voice.TTS_CACHE / f"{m.group(1)}.mp3"
+            return self._send(200, f.read_bytes(), "audio/mpeg") if f.is_file() else self._send(404, b"Not found", "text/plain")
         try:
             body = {}
             if method == "POST":

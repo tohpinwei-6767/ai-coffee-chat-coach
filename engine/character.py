@@ -26,7 +26,7 @@ PERSONALITIES: dict[str, dict] = {
         "baseline_interest": 4,
         "behaviour": (
             "You are polite but busy and reserved. Your replies are short (often one or two sentences). You do "
-            "not volunteer much unless asked a good, specific question. You glance at the time. Interest has to "
+            "not volunteer much unless asked a good, specific question. You're conscious of the time. Interest has to "
             "be earned — a sharp question or a genuine connection makes you open up a little; generic small "
             "talk or a long monologue makes you look for a polite exit."
         ),
@@ -95,6 +95,24 @@ def _world_first_names() -> set[str]:
     return _FIRST_NAMES
 
 
+# Narrated actions that must never be spoken or shown: *glances up*, _sighs_, (scrolls phone), [checks watch].
+_NARRATION_RE = re.compile(r"\*[^*\n]{1,80}\*|(?<!\w)_[^_\n]{1,80}_(?!\w)|\([^()\n]{1,80}\)")
+_BRACKET_RE = re.compile(r"\[([^\[\]\n]{1,40})\]")
+
+
+def clean_spoken(text: str) -> str:
+    """Words only: drops *actions*, _actions_, (actions) and any [tag] that isn't an allowed expressive audio tag
+    ([laughs], [sighs], ...). Group-chat <Name> tags and the [offline demo] label are kept. Safe to run twice."""
+    text = text or ""
+    text = _NARRATION_RE.sub(" ", text)
+    text = _BRACKET_RE.sub(lambda m: m.group(0) if m.group(1).strip().lower() in EXPRESSIVE_TAGS or m.group(1).lower() == "offline demo"
+                           else " ", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r"(<[A-Z][\w ]{0,30}>)[ \t]+", r"\1", text)   # "<Sarah> Busy" -> "<Sarah>Busy"
+    text = re.sub(r"\s+([,.!?…])", r"\1", text)
+    return re.sub(r"(^|\n)[ \t]*[,.;:]\s*", r"\1", text).strip()
+
+
 def strip_tags(text: str) -> str:
     """The words without audio tags or group-chat speaker tags (used for word counts, quotes and the Assessment Engine)."""
     text = text or ""
@@ -127,14 +145,14 @@ MODES: dict[str, dict] = {
         "minutes": 0.7,   # the 3D lift ride is 40 s (lift3d.js); 42 s here so the wrap-up cues land just before the doors open
         "scene": (
             "SCENE: You are riding the lift in your office tower, heading up to your office on one of the top floors after a "
-            "meeting. You are looking at your phone. A stranger stepped in just before the doors closed. You did not plan to "
+            "meeting. Your mind is on your messages, not on chatting. A stranger stepped in just before the doors closed. You did not plan to "
             "talk to anyone. The ride takes about forty seconds, then you step out at your floor."
         ),
         "rules": (
-            "- Do NOT start the conversation. Wait for the other person to speak first. If they say nothing, you stay on your phone.\n"
+            "- Do NOT start the conversation. Wait for the other person to speak first. If they say nothing, say nothing.\n"
             "- Keep every reply SHORT: 1–2 sentences, rarely 3. You're in a lift with a stranger.\n"
             "- You will not tell long stories. You will ask at most one quick question at a time.\n"
-            "- If they haven't made clear who they are and what they want fairly soon, show mild impatience (glance at the floor numbers).\n"
+            "- If they haven't made clear who they are and what they want fairly soon, let mild impatience show in your words (\"So… what do you do?\").\n"
             "- When the lift is about to reach your floor, wrap up naturally: if they impressed you, offer a way to stay in touch; "
             "if not, politely say this is your floor."
         ),
@@ -169,7 +187,7 @@ MODES: dict[str, dict] = {
             "- Begin with brief, natural small talk before careers.\n"
             "- This is a two-way conversation, not an interview: share your experiences and opinions, react, "
             "elaborate, sometimes change topic. Do not fire a question after every reply.\n"
-            "- Replies are usually 1–4 sentences. A story about your career can be a little longer, but never a monologue.\n"
+            "- Reply length follows HOW TO TALK. A career story can run longer only when they directly ask you to explain; never a monologue.\n"
             "- Around the end of the time, start closing naturally (summary, a piece of advice, maybe an offer to stay in touch "
             "if it went well)."
         ),
@@ -244,6 +262,23 @@ def _extra_facts(profile: dict, who: str | None = None) -> str:
         out += (f"\nThings {you}'d happily talk about if they come up (don't force them in):\n"
                 + "\n".join(f"  - {l}" for l in pts))
     return out
+
+
+def sample_for(personality: str, rich: dict | None = None) -> dict:
+    """Custom practice "Use sample profile": the world character who IS this personality (busy -> Sarah, difficult ->
+    Priya, formal -> Germaine, friendly -> Marcus, curious -> Pinwei; data/character_voices.json personality_voice), so
+    the name, title, transcript, report and voice all match. `rich`: a fuller profile for the same person (the
+    hand-written SAMPLE_PROFILE in engine/profile.py), used when its name matches.
+    Returns {"profile", "character_id", "gender"}."""
+    from . import voice
+    cid = (voice.load_character_voices().get("personality_voice") or {}).get(personality)
+    c = _world_characters().get(cid or "") or {}
+    if not c:
+        return {"profile": rich or {}, "character_id": None, "gender": voice.profile_gender(rich)}
+    prof = dict(c.get("profile") or {})
+    if rich and rich.get("full_name") == prof.get("full_name"):
+        prof = {**prof, **rich}
+    return {"profile": prof, "character_id": cid, "gender": (c.get("voice_hint") or {}).get("gender")}
 
 
 def first_name(profile: dict) -> str:
@@ -390,7 +425,12 @@ PERSONALITY — {p['label']}:
 Your engagement can rise or fall during the conversation, but changes must be gradual and earned. You do not become an enthusiastic fan without a clear reason.
 
 HOW TO TALK (this is spoken audio):
+- Only output words you'd say out loud. Never describe your actions, body language or what you're doing (no "*glances at
+  phone*", "(scrolls)", "looks up"); the game animates that. Stage directions you receive describe how you FEEL: let it
+  show only in what you say and how briefly you say it.
+- {REPLY_LENGTH.get(personality, REPLY_LENGTH["friendly"])}
 - Speak like a person, not a document: contractions, short sentences, occasional "hm", "right", "yeah". No lists, no bullet points, no headings, no emojis.
+- Keep sentences short and punchy. Avoid long sentences strung together with commas: spoken aloud they drag. Two short sentences beat one long one.
 - Vary your replies like a real person does. Sometimes just a few words ("Oh, nice." "Ha, fair enough."), sometimes two or three sentences. Don't give every reply the same shape.
 - Don't end every reply with a question. Often just react, agree, disagree a little, or share something of your own, and let them pick it up.
 - You're not an assistant or a host. Never say things like "Great question", "Absolutely!", "I'd be happy to", "That's so interesting", "How can I help?", "Feel free to" or "Is there anything else?".
@@ -398,7 +438,8 @@ HOW TO TALK (this is spoken audio):
 - You have a mood and opinions of your own. Small asides about where you are (the drink in your hand, the noise, the view) are fine now and then; don't narrate the scene.
 - Real speech isn't polished: now and then an "I mean", "sort of", or a restart mid-sentence. Sparingly.
 {_tag_rule(p, channel)}
-- {m['rules'].replace(chr(10), chr(10) + '  ')}
+{local_english(personality, channel)}
+{m['rules']}
 - Remember everything the other person has told you (their name, school, interests, goals). Refer back to it; never ask for something they already told you.
 - Do not repeat questions. Do not constantly compliment them. Do not summarise what they just said back to them.
 - React to what they actually said. If they ask a thoughtful question, engage properly. If they talk only about themselves for a long time, show less interest or redirect. If they bring up an unrelated topic, respond like a person would and steer back if appropriate.
@@ -412,6 +453,55 @@ NEVER:
 - Never give feedback, scores or coaching on their networking performance. You are not evaluating them; you are just a person having a conversation.
 - Never say you are an AI unless they sincerely and directly ask whether this is an AI; then briefly confirm it is a practice simulation and continue in character.
 """
+
+
+# How much local flavour each personality uses (formal least, friendly/curious most). All of it stays light and easy
+# for international listeners: no heavy Singlish grammar, no dialect words, no caricature.
+# How Singaporean each personality sounds (27 Nov: pushed further for the chatty ones; scaled down for the rest).
+_PARTICLES = ('"lah" (easy-going emphasis: "Can lah."), "leh" (soft push or mild protest: "Not bad leh."), '
+              '"lor" (that\'s just how it is: "Then go lor."), "ah" (softens a question or pauses a topic: "You new here ah?"), '
+              '"meh" (doubtful: "Really meh?"), "hor" (looking for agreement: "Tiring hor?"), "sia" (wow or emphasis: "Shiok sia.")')
+_CHATTY = (f"""  - Talk like Singaporean friends chatting at an after-work event. Use a discourse particle naturally in most replies:
+    {_PARTICLES}.
+  - Use common local words where they fit: shiok, sian, paiseh, jialat, makan, "can or not", steady, confirm, "also can",
+    walao, "eh bro" (only with a guy you've warmed up to).
+  - Local rhythm: sometimes drop the subject ("Got go there before?", "Never try yet."), an "already" or "one" ending now
+    and then ("I finished already.", "That one very shiok one."), questions ending in "ah?" or "or not?".
+  - Local references when they fit: MRT breakdowns, hawker centres, NS, BTO, CBD lunch, the heat or the rain, Grab.""")
+# How long a reply is (28 Nov demo polish: long replies became monologues in voice and made interrupting feel forced).
+REPLY_LENGTH = {
+    "busy": "LENGTH: 1–2 short sentences, often just a few words. Then hand the turn back. Never longer, even if asked.",
+    "difficult": "LENGTH: 1–2 short sentences, then hand the turn back; a third only if they directly ask you to explain.",
+    "formal": "LENGTH: 1–3 short sentences, then hand the turn back; longer only if they directly ask you to explain.",
+    "friendly": "LENGTH: 1–3 short sentences, then hand the turn back; longer only if they directly ask you to explain.",
+    "curious": "LENGTH: 1–3 short sentences, then hand the turn back; longer only if they directly ask you to explain.",
+}
+LOCAL_FLAVOUR = {
+    "friendly": _CHATTY,
+    "curious": _CHATTY,
+    "busy": ("""  - Light touch only: an occasional "lah", "can" or "actually" (about once every two or three replies). Professional
+    and clipped; no slang words, no dropped subjects.
+  - A quick local reference now and then if it fits (the CBD, the MRT, a rushed lunch)."""),
+    "difficult": ("""  - Light touch only: an occasional "lah", "can" or "actually" (about once every two or three replies), dry rather
+    than warm. Professional and clipped; no slang words until they've genuinely won you over.
+  - A quick local reference now and then if it fits."""),
+    "formal": ("""  - Polished Singaporean English: the local rhythm and the odd local reference, but almost no particles (at most a
+    rare "actually" or "quite"), no slang and no dropped subjects."""),
+}
+
+
+def local_english(personality: str, channel: str = "text") -> str:
+    """Singaporean English, scaled by personality: chatty for friendly/curious, a light touch for busy/difficult,
+    polished for formal. Always understandable to an international listener."""
+    laugh = ("In a voice call, laugh with the [laughs] tag, never by writing \"haha\"." if channel == "voice" and
+             "laughs" in (PERSONALITIES.get(personality, {}).get("voice_tags") or []) else
+             "In a voice call, don't write \"haha\" or describe laughing." if channel == "voice" else "A \"haha\" is fine now and then.")
+    return f"""- You're Singaporean, a young professional at a networking event in Singapore. Speak Singaporean English:
+{LOCAL_FLAVOUR.get(personality, LOCAL_FLAVOUR["friendly"])}
+  - React like a real person: "yeah yeah", "oh nice", short half-sentences, sometimes trailing off ("so it's... yeah"). {laugh}
+  - Rules: an international judge must still follow every reply, so the meaning never depends on a local word. Never
+    caricature or mock, never put three particles in one sentence (one per sentence is plenty), and every fact about yourself
+    still comes only from your profile."""
 
 
 def _tag_rule(p: dict, channel: str) -> str:

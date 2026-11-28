@@ -1,0 +1,117 @@
+{
+  "_note": "ElevenLabs voices for the world characters (Singaporean English: Voice Design or Voice Library voices WITHOUT live moderation, which agents can't use), keyed by the id in data/characters.json. Sent per call as the tts voice + speed override (engine/voice.py call_voice); a character missing here uses the agent's default voice. Speed: ElevenLabs allows 0.7-1.2. Also used for group-chat multi-voice. designed_voice_id: the earlier Voice Design voice, kept as a fallback (swap it back into voice_id to revert). staff: pre-recorded scripted lines only (tools/make_voice_lines.py -> static/voice_lines/), never in an agent call, so Voice Library voices WITH live moderation are fine here.",
+  "personality_speed": {
+    "busy": 1.12,
+    "curious": 1.12,
+    "friendly": 1.08,
+    "difficult": 1.05,
+    "formal": 1.0
+  },
+  "personality_voice": {
+    "busy": "sarah",
+    "difficult": "priya",
+    "formal": "meiling",
+    "friendly": "marcus",
+    "curious": "daniel"
+  },
+  "voices": {
+    "sarah": {
+      "name": "Sarah Lim",
+      "voice_id": "SEWXl8lPSO01tdGbWECX",
+      "speed": 1.12,
+      "gender": "female",
+      "designed_voice_id": "1dJDr6vI65eKluv8dwh7",
+      "source": "Voice Library: Cynthia (no live moderation)"
+    },
+    "priya": {
+      "name": "Priya Nair",
+      "voice_id": "KCd8j2vYylzf0kvdLEcU",
+      "speed": 1.05,
+      "gender": "female",
+      "source": "Voice Design (eleven_ttv_v3)"
+    },
+    "meiling": {
+      "name": "Germaine",
+      "voice_id": "ljEOxtzNoGEa58anWyea",
+      "speed": 1.0,
+      "gender": "female",
+      "designed_voice_id": "rsLV56Y97DVSuK031FNi",
+      "source": "Voice Library: Jane (no live moderation)"
+    },
+    "marcus": {
+      "name": "Marcus Tan",
+      "voice_id": "owsLoyJNU4K7ctU6NF7F",
+      "speed": 1.08,
+      "gender": "male",
+      "source": "Voice Library: Mun (no live moderation)",
+      "designed_voice_id": "gcmRyHBydOLlOQjazLOf"
+    },
+    "daniel": {
+      "name": "Pinwei",
+      "voice_id": "O3B4h9iVPqH69Lunrme0",
+      "speed": 1.12,
+      "gender": "male",
+      "source": "Voice Library: Kai (no live moderation)",
+      "designed_voice_id": "rbGotHpVU1WBHHkTPNLm"
+    },
+    "ethan": {
+      "name": "Jovan",
+      "voice_id": "OAQQSa5rh6bJe9HgSD5E",
+      "speed": 1.08,
+      "gender": "male",
+      "designed_voice_id": "1UCawd7r6YB1wYq6aT89",
+      "source": "Voice Library: Han (no live moderation)"
+    }
+  },
+  "staff": {
+    "concierge": {
+      "name": "Concierge",
+      "voice": "Lilian (Voice Library)",
+      "voice_id": "6qpxBH5KUSDb40bij36w",
+      "owner": "0a59a344a78456a81e292669b53a5eacab12890e610e4e62683c55031f099268",
+      "gender": "female"
+    },
+    "receptionist": {
+      "name": "Receptionist",
+      "voice": "Jacqueline (Voice Library)",
+      "voice_id": "keq9BWrGRYbiHfZFjX0i",
+      "owner": "c8d9af7702aac5191e844267d6838a0d6071a2a8001a6378f6eaf49c76765514",
+      "gender": "female"
+    },
+    "bartender": {
+      "name": "Bartender",
+      "voice": "Adam Faris (Voice Library)",
+      "voice_id": "6EYhQ5gVgyv1Z20WprFH",
+      "owner": "51ede43e7f1816477878d528f49a78a518073a83252ec341c541b7be6aae69fd",
+      "gender": "male"
+    },
+    "chef": {
+      "name": "Chef",
+      "voice": "Louis (Voice Library)",
+      "voice_id": "rOVKXrU0YcQMzmTNwaDq",
+      "owner": "3d41b69404c7ab8b87fa087467da193bb0896bb677f20b7ce82c6bb63ab43421",
+      "gender": "male"
+    },
+    "ham_chef": {
+      "name": "Chef",
+      "voice": "Emma (Voice Library)",
+      "voice_id": "1FcaCa84nUabCNNwbzBa",
+      "owner": "e76b35504b242a0b7d1e0b8932ddd11d7a304cdde5784702d3b180a1bfe82ed3",
+      "gender": "female"
+    },
+    "waiter": {
+      "name": "Waiter",
+      "voice": "Lim (Voice Library)",
+      "voice_id": "aFxDLa1A1dSRlzW8nziT",
+      "owner": "1f1b2c52525a4db3e93cd9812cbe499df4e26eb53a9e4d15939681f8a271918c",
+      "gender": "male"
+    },
+    "jun": {
+      "name": "Jun (scripted demo student)",
+      "voice": "Edison (Voice Library)",
+      "voice_id": "ZyIwtt7dzBKVYuXxaRw7",
+      "owner": "e933ae2d93d9abc0b3c21c4f719900a810c00a9b52eb58b9e04902c1149ca81b",
+      "gender": "male"
+    }
+  }
+}
