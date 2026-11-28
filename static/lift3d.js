@@ -622,7 +622,7 @@ function setupRoofPeople(withLiftPerson = false, coffeeWith = null) {
     groups: ["trio", "pair"].map((g) => people.filter((p) => p.group === g)).filter((g) => g.length >= 2),
     container: UI.view, camera, hear: HEAR,
     getPlayer: () => player,
-    canSpeak: () => area === "roof" && S.screen === "lift3d" && state !== "transit",
+    canSpeak: () => false,   // background guests chat silently (body language only): the only background sound is the music
   });
 }
 
@@ -1815,7 +1815,7 @@ function tick() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); window.Sfx?.ambience(null); return; }
   AudioMix.update(inChat());   // in a conversation: ambient speech, SFX and music duck (static/audio_mix.js MIX)
-  window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", 0.3);   // ElevenLabs SFX if generated, else silent (sfx.js applies the duck)
+  window.Sfx?.ambience(null);   // no crowd or lobby murmur loops: the only background sound is the music
   // café music: normal in the lobby, very soft at the rooftop party, softer still while you're talking to someone
   music.setTrack?.(state === "menu" ? "menu" : area === "lobby" ? "lobby" : "synth");
   music.setVolume(!musicOn ? 0 : SET().music * MIX.music * AudioMix.duckTarget() * (state === "menu" ? 0.9 : area === "lobby" ? 1 : state === "roofReady" ? 0.07 : 0.16),
