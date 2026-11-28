@@ -334,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    httpd = ThreadingHTTPServer(("127.0.0.1", config.PORT), Handler)
+    httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     mode = config.mode_label()
     vmode = "voice ready" if config.VOICE_READY else "voice NOT set up (text mode only)"
     print(f"\n  Rapport is running →  http://localhost:{config.PORT}\n  {mode} · {vmode}\n  {own_voice.status_line()}\n  Press Ctrl+C to stop.\n")
