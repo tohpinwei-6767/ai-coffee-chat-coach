@@ -71,7 +71,7 @@ Guidance:
 - user_invited_to: if the human's LATEST turn invites the character to go somewhere at the party together right now: "fire" (sit by the fire pit / the lounge with the fire), "bar" (get a drink at the bar), "food" (get some food / the carvery / turkey / ham), "quiet" (sit down somewhere quieter / the armchairs / a seat in general). Otherwise "".
 - user_asked_intro_to: if the human's LATEST turn asks the character to introduce them to (or connect them with, or take them over to meet) another person at the party, that person's full name from the PEOPLE THE CHARACTER KNOWS list. Just asking ABOUT someone is not a request. Otherwise "".
 - new_user_facts: concrete facts the human revealed about themselves this turn (name, school, course, interests, goals, experience). Empty if none. Never invent.
-- stage_direction: ONE or TWO short sentences, written to the character in second person, e.g. "They asked a sharp question about deal sourcing — open up a bit and give a concrete example from your background, then ask what drew them to M&A." It must be consistent with the personality and must not tell the character to invent facts. Vary it — don't always end with 'ask a question'. Sometimes the right direction is to share, react, or change topic. If the topic is exhausted, suggest a natural transition. If the human is dominating, have the character redirect or show less interest. If they went off-topic, respond briefly then steer back. If it's closing time, start wrapping up naturally."""
+- stage_direction: ONE or TWO short sentences, written to the character in second person, about what they feel, think or want (inner state and intent), NEVER physical actions or gestures (no "glance at your phone", "look away"), because the character would say them out loud, e.g. "They asked a sharp question about deal sourcing — open up a bit and give a concrete example from your background, then ask what drew them to M&A." It must be consistent with the personality and must not tell the character to invent facts. Vary it — don't always end with 'ask a question'. Sometimes the right direction is to share, react, or change topic. If the topic is exhausted, suggest a natural transition. If the human is dominating, have the character redirect or show less interest. If they went off-topic, respond briefly then steer back. If it's closing time, start wrapping up naturally."""
 
 
 def initial_state(personality: str, mode: str, introduced: bool = False) -> dict:
@@ -119,8 +119,8 @@ DEFAULT_THRESHOLDS = (2, 4, 6)
 INTERRUPT_TEXT = {
     "irritated": ("They keep cutting you off and you're a little irritated. Keep your replies noticeably shorter and a bit cooler. "
                   "Don't lecture them about it.", "{first} seems a little irritated."),
-    "disengaged": ("They keep cutting you off and you've checked out. Answer in one or two words (\"Mm. Right.\"), sound distracted, "
-                   "as if you're glancing round the room, and don't ask them anything back.", "{first} is glancing away…"),
+    "disengaged": ("They keep cutting you off and you've checked out: you're distracted and want to leave. Answer in one or two "
+                   "words (\"Mm. Right.\") and don't ask them anything back.", "{first} is glancing away…"),
     "leave": ("That's enough. They keep cutting you off, so end the conversation politely right now, in one short sentence "
               "(e.g. \"Sorry, I should go say hi to someone.\"), and say nothing more.", "{first} is making an excuse to leave."),
 }

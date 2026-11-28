@@ -1,6 +1,6 @@
 /* Scripted demo — plays a pre-written coffee chat to show how a Rapport session
  * works (memory, Conversation Manager, interest changes, honesty about unknown
- * facts, barge-in). Uses the browser's built-in speech voices: no API keys.
+ * facts, barge-in). Pre-recorded ElevenLabs voices (static/voice_lines/): no API calls at runtime.
  * Clearly labelled as scripted: these lines are NOT generated live.
  */
 const DEMO_PROFILE = {
@@ -41,34 +41,30 @@ const DEMO_SCRIPT = [
 let demoRun = 0; // bumping this cancels a running demo
 let demoTranscript = [];
 
-function pickVoices() {
-  const vs = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
-  const find = (names) => vs.find((v) => names.some((n) => v.name.includes(n)));
-  const ai = find(["Samantha", "Karen", "Serena", "Moira", "Tessa", "Female"]) || vs[0];
-  const user = find(["Daniel", "Alex", "Aaron", "Rishi", "Fred", "Male"]) || vs.find((v) => v !== ai) || vs[0];
-  return { ai, user };
-}
+// Pre-recorded Singaporean ElevenLabs voices (static/voice_lines.js): Sarah speaks in her own call voice, the student
+// "Jun" in a staff voice. No clip = silent (the caption still shows), never the browser's robotic voices.
+function pickVoices() { return { ai: "sarah", user: "jun" }; }
+let demoAudio = null;
 
-function speak(text, voice, { rate = 1.04, maxMs } = {}) {
+function speak(text, speaker, { maxMs } = {}) {
   // Resolves with how many characters were spoken (for cutting the caption on interruption).
   return new Promise((resolve) => {
-    const estMs = (text.split(/\s+/).length / 2.7) * 1000 / rate;
-    let spokenChars = 0, done = false;
+    const estMs = (text.split(/\s+/).length / 2.7) * 1000;
+    let done = false;
     const finish = (chars) => { if (!done) { done = true; resolve(chars); } };
-    if (!window.speechSynthesis || !voice) {
-      // No speech available: just wait for a natural reading time.
+    const a = window.VoiceLines?.play(speaker, text);
+    if (!a) {
+      // No clip: just wait for a natural reading time.
       const ms = Math.min(estMs, maxMs ?? Infinity);
       setTimeout(() => finish(maxMs && maxMs < estMs ? Math.floor(text.length * ms / estMs) : text.length), ms);
       return;
     }
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = voice; u.rate = rate;
-    u.onboundary = (e) => { spokenChars = e.charIndex; };
-    u.onend = () => finish(text.length);
-    u.onerror = () => finish(spokenChars || text.length);
-    speechSynthesis.speak(u);
-    if (maxMs) setTimeout(() => { speechSynthesis.cancel(); finish(spokenChars || Math.floor(text.length * maxMs / estMs)); }, maxMs);
-    setTimeout(() => finish(text.length), estMs + 4000); // safety net
+    demoAudio = a;
+    const spoken = () => (a.duration ? Math.floor(text.length * Math.min(1, a.currentTime / a.duration)) : Math.floor(text.length * (maxMs || estMs) / estMs));
+    a.onended = () => finish(text.length);
+    a.onerror = () => finish(text.length);
+    if (maxMs) setTimeout(() => { a.pause(); finish(spoken()); }, maxMs);
+    setTimeout(() => finish(text.length), estMs + 8000); // safety net
   });
 }
 
@@ -85,7 +81,7 @@ async function startDemo() {
   // Show the Director view so the audience sees the Conversation Manager working.
   document.querySelector('.side-tabs button[data-tab="director"]').click();
   setStatus("Scripted demo: lines are pre-written to show how a session works.");
-  if (window.speechSynthesis && !speechSynthesis.getVoices().length) await sleep(400);
+  await window.VoiceLines?.ready;
   const voices = pickVoices();
   const transcript = (demoTranscript = []);
 
@@ -117,7 +113,7 @@ async function startDemo() {
       }
       setOrb("user"); $("chipUser").classList.add("on");
       addCaption("user", step.text);
-      await speak(step.text, voices.user, { rate: 1.08 });
+      await speak(step.text, voices.user);
       if (run !== demoRun) return;
       $("chipUser").classList.remove("on");
       transcript.push({ role: "user", text: step.text });
@@ -131,7 +127,7 @@ async function startDemo() {
 
 function endDemo() {
   demoRun++;
-  window.speechSynthesis?.cancel();
+  demoAudio?.pause();
   clearInterval(S.timerId);
   S.demo = false; S.ended = true;
   $("demoBanner").classList.add("hidden");

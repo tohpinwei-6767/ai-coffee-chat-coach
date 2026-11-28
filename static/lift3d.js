@@ -20,6 +20,7 @@ import { photo, setAnisotropy, texturesSettled, texturesProgress } from "./textu
 import { swapIn, place, modelsSettled, modelsProgress } from "./models3d.js";
 import { buildRooftop, RX, ROOF } from "./rooftop3d.js";
 import { makeCrowd } from "./crowd3d.js";
+import { VoiceLines } from "./voice_lines.js";   // pre-recorded Singaporean voices for every scripted line (Marcus)
 
 const LOBBY = { minX: -9, maxX: 9, minZ: -7, maxZ: 7, h: 4.2 };
 const LIFT_A = -1.9, LIFT_B = 1.9;          // lift centre x positions (A = pitch, B = networking)
@@ -773,23 +774,33 @@ function goTo(h, x, z, dt, speed) {
 }
 
 // ---- a short spoken line with a speech bubble (used for the lift ending and the bartender) ----
+// Spoken by that person's pre-recorded Singaporean ElevenLabs voice (static/voice_lines.js). No clip = subtitle only,
+// never the browser's robotic voice. `gender` is no longer used for the voice (kept so callers don't change).
+let sayAudio = null;
 function say(human, text, gender = "female", ms = 4500) {
   sayInfo = { human, until: performance.now() + ms };
   subtitle("ai", text, nameOf(human), ms);
   try {
-    if (window.speechSynthesis) {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      const vs = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang));
-      const re = gender === "male" ? /Daniel|Alex|Aaron|Rishi|Fred|Male/i : /Samantha|Karen|Serena|Moira|Tessa|Female/i;
-      u.voice = vs.find((v) => re.test(v.name)) || vs[0] || null; u.rate = 1.03;
-      const d = Math.hypot(human.root.getWorldPosition(new THREE.Vector3()).x - player.x, human.root.getWorldPosition(new THREE.Vector3()).z - player.z);
-      u.volume = volumeAt(d) * SET().voice; if (u.volume <= 0.02) return;
-      human.state.speaking = true;
-      u.onend = u.onerror = () => { human.state.speaking = false; };
-      speechSynthesis.speak(u);
-    }
+    if (sayAudio) { sayAudio.pause(); sayAudio = null; }
+    const d = Math.hypot(human.root.getWorldPosition(new THREE.Vector3()).x - player.x, human.root.getWorldPosition(new THREE.Vector3()).z - player.z);
+    const volume = volumeAt(d) * SET().voice; if (volume <= 0.02) return;
+    const a = VoiceLines.play(speakerOf(human), text, { volume });
+    if (!a) return;
+    sayAudio = a; human.state.speaking = true;
+    a.onended = a.onerror = () => { human.state.speaking = false; if (sayAudio === a) sayAudio = null; };
   } catch {}
+}
+/** Whose voice a scripted line uses (static/voice_lines/manifest.json speakers). */
+function speakerOf(h) {
+  if (h === greeter) return "concierge";
+  if (h === receptionist) return "receptionist";
+  if (h === waitress) return "waiter";
+  if (h === roof?.bartender) return "bartender";
+  if (h === roof?.chef) return "chef";
+  if (h === roof?.hamChef) return "ham_chef";
+  if (h === npc) return VoiceLines.speakerFor(npcChar);
+  const p = roofPeople.find((x) => x.h === h);
+  return p ? VoiceLines.speakerFor(p.c) : null;
 }
 /** Voices fade with distance: full volume within ~2 m, silent beyond ~4.5 m (subtitles still show). */
 function volumeAt(d) { return d <= HEAR.full ? 1 : Math.max(0, 1 - (d - HEAR.full) / (HEAR.silent - HEAR.full)); }
@@ -854,7 +865,7 @@ function nearWaitress() {
 }
 function takeFromTray() {
   waitress.pause = Math.max(waitress.pause, 3.5); waitress.state.walking = false;
-  giveItem("drink", waitress, ["Mulled wine? Here you go.", "Something festive for you!", "Please, help yourself."], "female");
+  giveItem("drink", waitress, ["Mulled wine? Here you go.", "Something festive for you!", "Please, help yourself."], "male");   // a waiter (male avatar)
 }
 function nearMachine() {
   if (area !== "roof") return false;

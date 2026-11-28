@@ -111,7 +111,7 @@ class Session:
                 msgs.insert(0, {"role": "user", "content": "(The conversation begins.)"})
             if self.state.get("stage_direction"):
                 msgs.append({"role": "system", "content": self.state["stage_direction"]})
-            reply = llm.chat(self.system_prompt, msgs, effort="low", max_tokens=1500)
+            reply = character.clean_spoken(llm.chat(self.system_prompt, msgs, effort="low", max_tokens=1500))   # words only
         self.add_line("ai", reply)
         return reply
 
@@ -126,7 +126,7 @@ class Session:
                 msgs.insert(0, {"role": "user", "content": "(The conversation begins.)"})
             msgs.append({"role": "user", "content": "(The other person pauses.)"})
             msgs.append({"role": "system", "content": direction})
-            reply = llm.chat(self.system_prompt, msgs, effort="low", max_tokens=800)
+            reply = character.clean_spoken(llm.chat(self.system_prompt, msgs, effort="low", max_tokens=800))
         self.add_event("stage_direction_sent", text=direction)
         self.add_line("ai", reply)
         return reply
