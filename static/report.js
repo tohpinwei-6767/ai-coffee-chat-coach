@@ -13,14 +13,14 @@
 window.Report = (() => {
   const MODE = { elevator: "Elevator pitch", lift: "Elevator pitch", coffee: "Coffee chat", event: "Networking event" };
   const LABEL = {
-    brilliant: { c: "#3fd0a0", icon: "!!", name: "Brilliant", help: "a line only they could answer" },
-    great: { c: "#5b9bd5", icon: "!", name: "Great", help: "changed where it was going" },
+    brilliant: { c: "#3fd0a0", icon: "★", name: "Brilliant", help: "a line only they could answer" },
+    great: { c: "#5b9bd5", icon: "✓", name: "Great", help: "changed where it was going" },
     good: { c: "#8fc26b", icon: "✓", name: "Good", help: "kept it moving" },
-    miss: { c: "#e6b84a", icon: "?!", name: "Miss", help: "an opening you walked past" },
-    mistake: { c: "#e8803a", icon: "?", name: "Mistake", help: "cost you their interest" },
-    blunder: { c: "#e05252", icon: "??", name: "Blunder", help: "they looked for the exit" },
+    miss: { c: "#e6b84a", icon: "–", name: "Miss", help: "an opening you walked past" },
+    mistake: { c: "#e05252", icon: "✗", name: "Mistake", help: "cost you their interest" },
+    blunder: { c: "#b5302f", icon: "✗", name: "Blunder", help: "they looked for the exit" },
   };
-  const VERDICT = { good: { c: "#8fc26b", icon: "✓" }, mixed: { c: "#e6b84a", icon: "!" }, bad: { c: "#e8803a", icon: "?" } };
+  const VERDICT = { good: { c: "#8fc26b", icon: "✓" }, mixed: { c: "#e6b84a", icon: "–" }, bad: { c: "#e05252", icon: "✗" } };
 
   const REPORT_CSS = `
     @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap');
@@ -93,7 +93,7 @@ window.Report = (() => {
     .report .phases { margin: 16px 22px 0; border-top: 1px solid var(--panel-rule); padding-top: 14px; display: grid; grid-template-columns: 96px 1fr; row-gap: 11px; font-size: 14px; align-items: center; }
     .report .phases .k { color: var(--panel-mute); }
     .report .dot { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
-    .report .phases .v { color: var(--panel-ink); line-height: 1.45; } .report .phases .v b { font-weight: 700; }
+    .report .phases .v { display: flex; align-items: center; gap: 8px; color: var(--panel-ink); }
     .report .panel .foot { padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 10px; }
     .report .bigbtn { display: flex; align-items: center; justify-content: center; height: 54px; background: var(--green); color: #16130f; border-radius: 8px; font-size: 18px; font-weight: 700; border: 0; cursor: pointer; width: 100%; }
     .report .bigbtn.quiet { background: #3a3733; color: var(--panel-ink); font-size: 15px; height: 46px; }
@@ -219,9 +219,9 @@ window.Report = (() => {
     const worst = [...Object.entries(LABEL)].reverse().find(([k]) => counts[k] && k !== "good" && k !== "great" && k !== "brilliant") || null;
     return `
       <div class="ptitle display">Conversation Review</div>
-      <div class="coach"><div class="who">Coach</div><div class="say">${esc(r.coach_line || r.overall_summary || "")}</div></div>
+      <div class="coach"><div class="say">${esc(r.coach_line || r.overall_summary || "")}</div></div>
       <div class="score-row"><b class="display">${scored && r.overall_score != null ? r.overall_score : "—"}</b><span>${scored ? "out of 100" : "no score without a key"}</span></div>
-      ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; const word = { good: "Good", mixed: "Mixed", bad: "Weak" }[p.verdict] || "Mixed"; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><b style="color:${V.c}">${word}.</b> ${esc(p.note)}</span>`; }).join("")}</div>` : ""}
+      ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><span class="dot" style="background:${V.c}">${V.icon}</span><span>${esc(p.note)}</span></span>`; }).join("")}</div>` : ""}
       ${(r.turns || []).length ? `<div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>` : ""}`;
   }
 
@@ -240,7 +240,7 @@ window.Report = (() => {
     const best = hf && hf.turn === t.turn && hf.try_instead ? hf : alt ? { try_instead: alt.suggested, why: alt.why } : null;
     return `
       <div class="ptitle display"><button class="back" id="stepBack">← Summary</button>Turn ${i + 1} of ${turns.length}</div>
-      <div class="coach"><div class="face">Coach</div><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
+      <div class="coach"><div class="say"><div class="lbl"><span class="dot" style="background:${L.c}">${L.icon}</span>${L.name}</div>${esc(t.note || L.help[0].toUpperCase() + L.help.slice(1) + ".")}</div></div>
       ${(r.wrong_assumptions || []).filter((w) => w.turn === t.turn).map((w) => `<div class="note-block"><div class="t">${esc(firstC)}'s profile says</div><div class="b">${esc(w.what_profile_says)}</div></div>`).join("")}
       ${said ? `<div class="note-block"><div class="t">What ${esc(firstC)} had just said</div><div class="b">“${esc(said)}”</div></div>` : ""}
       ${best ? `<div class="best"><div class="t">Try this instead</div><div class="q">“${esc(best.try_instead)}”</div>${best.why ? `<div class="w">${esc(best.why)}</div>` : ""}${hearBtn(t.turn)}</div>` : ""}
