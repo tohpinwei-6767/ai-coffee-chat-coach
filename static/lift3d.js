@@ -1877,11 +1877,16 @@ function tick() {
     const key = `${f}|${left}`;
     if (UI.floor.dataset.k !== key) {
       UI.floor.dataset.k = key;
-      UI.floor.innerHTML = `<span class="lf-k">Elevator pitch</span><span class="lf-row"><b>Level ${f}</b><span class="lf-of">of ${targetFloor}</span><span class="lf-t${left <= 10 ? " low" : ""}">0:${String(left).padStart(2, "0")}</span></span><i style="width:${Math.min(100, (el / RIDE_S) * 100).toFixed(1)}%"></i>`;
+      UI.floor.innerHTML = `<span class="lf-k">Elevator pitch</span><span class="lf-row"><b>Level ${f}</b><span class="lf-of">of ${targetFloor}</span><span class="lf-t${left <= 10 ? " low" : ""}">${left > 0 ? "0:" + String(left).padStart(2, "0") : "Arriving"}</span></span><i style="width:${Math.min(100, (el / RIDE_S) * 100).toFixed(1)}%"></i>`;
     }
     UI.floor.classList.remove("hidden");
     if (cityGroup) cityGroup.position.y = -Math.min(1, el / RIDE_S) * (targetFloor - 1) * FLOOR_H;
     if (el >= RIDE_S) liftArrived();
+  } else if (state === "liftWait") {   // 0:00 but someone is mid-sentence: let them finish, however long it takes
+    const busy = S.aiSpeaking || S.userSpeaking || (now - lastUserAt < 400);
+    if (busy) quietSince = 0; else if (!quietSince) quietSince = now;
+    if (S.ended) arrive();
+    else if (quietSince && now - quietSince > 900) sendLiftBye();
   } else if (state === "liftBye") {   // 0:00: they say their goodbye (live voice), then the call ends and the doors open
     if (S.aiSpeaking) byeHeard = true;
     const waited = now - byeAt;
@@ -2076,13 +2081,21 @@ function turnToFace(yaw, dt) {
 
 /** The prompt that makes the person speak at exactly 0:00 (filtered out of subtitles and the transcript). */
 const LIFT_BYE_MARK = "(The lift has stopped at your floor";
-let byeAt = 0, byeHeard = false, liveBye = false;
+let byeAt = 0, byeHeard = false, liveBye = false, quietSince = 0;
 function liftArrived() {
+  liveBye = false;
+  if (S.channel === "voice" && !S.ended && S.conv && typeof S.conv.sendUserMessage === "function") {
+    state = "liftWait"; quietSince = 0;   // never cut anyone off: wait for a quiet moment, then the closing line
+    return;
+  }
+  arrive();
+}
+function sendLiftBye() {
   liveBye = false;
   if (S.channel === "voice" && !S.ended && S.conv && typeof S.conv.sendUserMessage === "function") {
     const good = (S.interest ?? 5) >= 7;
     try {
-      S.conv.sendUserMessage(`${LIFT_BYE_MARK} and the doors are opening. Reply with ONE short sentence only, no question: `
+      S.conv.sendUserMessage(`${LIFT_BYE_MARK} and the doors are opening. Reply in one or two short sentences, no question. If they just said something, first react to it briefly, then `
         + (good ? "say this is your floor and invite them to come up to the rooftop networking party tonight.)" : "a polite goodbye, like: Thanks, this is my floor. Good luck.)"));
       liveBye = true; state = "liftBye"; byeAt = performance.now(); byeHeard = false;
       UI.floor.classList.add("hidden"); setDisplay("in", targetFloor, "");

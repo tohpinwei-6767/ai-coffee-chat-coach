@@ -119,7 +119,7 @@ export function makeAvatar(id) {
     walking: false, walkSpeed: 1.3, speaking: false, phoneOut: false, holdDoor: false, sitting: false, tray: false, wave: false,
     carve: false, sweep: false, whisk: false, mood: "neutral", surpriseUntil: 0, lookAt: null,
   };
-  let mixer = null, actions = {}, current = null, headBone = null, neck = null, faces = [], ready = false, arm = null, trayMesh = null, rarm = null, sip = null;
+  let mixer = null, actions = {}, current = null, headBone = null, neck = null, faces = [], ready = false, arm = null, trayMesh = null, rarm = null, sip = null, phoneMesh = null;
   let blinkAt = 2 + Math.random() * 3, headYaw = 0, headPitch = 0;
   let resolveReady; const readyP = new Promise((r) => (resolveReady = r));
   const api = { root, state: st, head, update, walkToward, turnToward, isAvatar: true, ready: readyP,
@@ -216,6 +216,43 @@ export function makeAvatar(id) {
       cup.position.copy(par.worldToLocal(hp)); cup.rotation.set(sip.homeRot.x, sip.homeRot.y, sip.homeRot.z + tilt);
     }
   }
+  /** A smartphone in their hand while they check it: built in code (dark glass, thin metal frame, lit screen). */
+  function makePhone() {
+    const g = new THREE.Group();
+    const W = 0.071, H = 0.148, D = 0.0078;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), new THREE.MeshStandardMaterial({ color: "#2b2d31", metalness: 0.85, roughness: 0.3 }));
+    g.add(frame);
+    const c = document.createElement("canvas"); c.width = 128; c.height = 256; const x = c.getContext("2d");
+    const grd = x.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, "#1d2a44"); grd.addColorStop(1, "#0f1626"); x.fillStyle = grd; x.fillRect(0, 0, 128, 256);
+    x.fillStyle = "rgba(255,255,255,.85)"; x.fillRect(46, 10, 36, 6);   // the island
+    [[14, 40, 80, "#2f3b55"], [34, 70, 80, "#3b82f6"], [14, 100, 70, "#2f3b55"], [44, 130, 70, "#3b82f6"], [14, 160, 90, "#2f3b55"]].forEach(([bx, by, bw, col]) => {
+      x.fillStyle = col; x.beginPath(); x.roundRect?.(bx, by, bw, 22, 9); x.fill();
+    });
+    x.fillStyle = "#1f2937"; x.fillRect(10, 222, 108, 22);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.006, H - 0.006), new THREE.MeshStandardMaterial({ map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.7, roughness: 0.15 }));
+    screen.position.z = D / 2 + 0.0004; g.add(screen);
+    const cam = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.002), new THREE.MeshStandardMaterial({ color: "#111", metalness: 0.6, roughness: 0.3 }));
+    cam.position.set(-0.017, 0.05, -D / 2 - 0.001); g.add(cam);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    root.add(g);
+    return g;
+  }
+  function holdPhone() {
+    phoneMesh ||= makePhone();
+    phoneMesh.visible = true;
+    const r = rarm.hand.getWorldPosition(new THREE.Vector3());
+    const l = arm ? arm.hand.getWorldPosition(new THREE.Vector3()) : r;
+    const p = r.distanceTo(l) < 0.22 ? r.clone().lerp(l, 0.35) : r.clone();   // two-handed hold: between the hands, nearer the right
+    const y = root.rotation.y, fwd = new THREE.Vector3(Math.sin(y), 0, Math.cos(y));
+    p.addScaledVector(fwd, 0.035).add(new THREE.Vector3(0, 0.03, 0));      // in front of the palm, not inside it
+    const eye = (headBone || head).getWorldPosition(new THREE.Vector3());
+    phoneMesh.position.copy(root.worldToLocal(p.clone()));
+    phoneMesh.up.set(0, 1, 0);
+    const toEye = eye.clone().sub(p);
+    phoneMesh.lookAt(p.clone().add(toEye.normalize()));   // the screen faces their eyes
+    phoneMesh.rotateX(-0.25);
+  }
   /** A waiter's carry: upper arm down by the side, forearm forward, a round tray of drinks level on the hand. */
   function holdTray() {
     const y = root.rotation.y, fwd = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), left = new THREE.Vector3(Math.cos(y), 0, -Math.sin(y)), upv = new THREE.Vector3(0, 1, 0);
@@ -279,6 +316,7 @@ export function makeAvatar(id) {
 
     if (st.tray && arm) holdTray(); else if (trayMesh) trayMesh.visible = false;
     if (sip) updateSip(dt);
+    if (current === "phone" && st.phoneOut && rarm) holdPhone(); else if (phoneMesh) phoneMesh.visible = false;
 
     // face: mood, blinking, surprise, and the mouth moving while they talk
     const nowMs = performance.now();
