@@ -2,6 +2,8 @@
 
 **AI Voice Hackathon · 28 Nov 2026 · Track 2: ElevenLabs**
 
+**Live demo: https://ai-networking-coach.onrender.com/** (free hosting: the first visit after a quiet spell takes about a minute to wake up; use Chrome and allow the microphone for the voice conversations)
+
 Practise networking out loud with an AI that plays the person you're about to meet. It's a practice persona built only
 from a LinkedIn-style profile plus a personality; it never clones a real person or their voice. Try an **elevator pitch**
 in a lift, or work the room at a **rooftop networking party** and land a **coffee chat**. Afterwards, a separate AI reviews
