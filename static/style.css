@@ -689,3 +689,15 @@ body.in-game:has(.coffee-end:not(.hidden)) #lift3d .l3-back { display: none; }
 .voice-nav-feedback:empty { display: none; }
 .voice-nav-accessible { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.menu-open .voice-nav { display: none; }
+
+/* personalised practice: PDF drop */
+.pdf-steps-inline { margin: 0 0 12px; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: #c9ccd2; line-height: 1.45; }
+.pdf-steps-inline b { color: #f2efe8; }
+.drop { display: flex !important; align-items: center; justify-content: center; gap: 14px; min-height: 110px !important; }
+.drop.busy { opacity: .7; cursor: wait; }
+.drop-ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(200,169,106,.14); color: #c8a96a; flex-shrink: 0; }
+.drop-ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#pDropText { display: flex; flex-direction: column; text-align: left; }
+#pDropText b { color: #f2efe8; font-size: 15px; font-weight: 600; } #pDropText small { color: #9a9fa9; font-size: 12px; margin-top: 2px; }
+.ctx-src { display: block; color: #6f7480; font-size: 12px; margin-top: 2px; }
+.ctx-item input[type=checkbox] { width: auto !important; flex: none; margin: 3px 0 0 !important; }

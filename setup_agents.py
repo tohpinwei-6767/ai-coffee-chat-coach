@@ -2,7 +2,7 @@
 
 Each agent has its own turn-taking (see engine/voice.py TURN_PROFILES): the busy and difficult
 characters jump in quickly ("eager"), the friendly one waits patiently, and some say a short
-filler ("Mm.") while they think. Prompt, first line and voice are still sent per conversation.
+filler (contextual, 1.5 s) while they think. Prompt, first line and voice are still sent per conversation.
 Creating agents uses no conversation minutes.
 
 Run:  .venv/bin/python setup_agents.py              (skips personalities that already have an agent)
@@ -105,7 +105,7 @@ for p in wanted:
     config.save_env_value(key, agent_id)
     created.append(p)
     print(f"  {p:9} created {agent_id}  (eagerness={prof['turn_eagerness']}, timeout={prof['turn_timeout']}s, "
-          f"filler={prof['soft_timeout'][1] if prof['soft_timeout'] else 'off'})")
+          f"filler after {voice.SOFT_TIMEOUT_S}s: contextual, else {voice.FILLERS[p][0]!r})")
 
 print(f"\nDone: {len(created)} created, {len(failed)} failed. IDs are saved in .env.")
 if created:

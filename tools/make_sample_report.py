@@ -102,12 +102,12 @@ RAW = {
          "why": "Build on what she just said and invite a story only she can tell, instead of a fact you could look up."},
     ],
     "next_time": [
-        {"tip": "Prepare a 20-second intro: who you are, why this field, one proof point.", "turn": 8},
-        {"tip": "Plan one question per person that only they can answer, and drop anything the profile answers.", "turn": 6},
-        {"tip": "Reflect one detail back before you change topic.", "turn": 6},
+        {"tip": "When she asks what you want, give the why in the same breath: \"M&A, because I liked arguing valuation at 2am more than the model itself.\"", "turn": 8},
+        {"tip": "Swap the MBA question, which her profile answers, for one only she can: \"What did Harbourline teach you that Meridian couldn't?\"", "turn": 6},
+        {"tip": "After she calls the move \"a hard call\", stay on it before changing topic: \"What made it hard, the people or the deals?\"", "turn": 6},
     ],
     "wrong_assumptions": [],
-    "coach_line": "Good opener, she noticed you had done your homework. Then you told her what you want but not why.",
+    "coach_line": "Your Harbourline question won her over and she said yes to LinkedIn. You lost points by asking an MBA question her profile answers, and by saying you want M&A without saying why.",
     "turns": [
         {"turn": 2, "label": "good", "note": "You used her name and thanked her for the time, which a busy person notices."},
         {"turn": 4, "label": "brilliant", "note": "Only Sarah could answer this, and she said \"you did your homework\"."},

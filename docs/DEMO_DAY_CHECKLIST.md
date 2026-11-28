@@ -36,9 +36,23 @@ Needs an ElevenLabs plan with Instant Voice Cloning (Starter or above) and a key
 3. Restart the server. Open a report: "Try this instead" in the step panel and "Try these instead" in the breakdown get a "Hear it in your voice" button. Each line costs about 200 credits the first time, then it is cached.
 4. **After the event**: `.venv/bin/python tools/clone_voice.py delete`. Only the presenter's own voice, with their consent; never clone anyone else.
 
+**On the demo laptop (or any teammate's).** The clones live in the shared ElevenLabs and Inworld accounts, so a laptop needs only the ids, not new recordings. In its `.env`: the same ElevenLabs and Inworld keys, plus `MY_VOICE_ID=…`, `INWORLD_VOICE_ID=…` and `OWN_VOICE_PROVIDER=inworld` copied from Germaine's. Restart the server and read the banner: it says which voice "Hear it in your voice" will play, or that no clone is set. Leave the "Clone my voice from this call" tick box off unless the person speaking wants their own voice; a call clone always wins over the preset one. **Nobody runs `delete` on either tool until after the event**: the accounts are shared, so a delete removes the voice for everyone.
+
+**Inworld as the second vendor.** With `INWORLD_API_KEY` in `.env`: `.venv/bin/python tools/clone_voice_inworld.py add <take1> <take2>` (first 30 s of each), then `OWN_VOICE_PROVIDER=inworld` and restart. The same button plays the Inworld clone. After the event: `.venv/bin/python tools/clone_voice_inworld.py delete`.
+
 ## If something fails on the day
 
 - "Address already in use": `PORT=8766 .venv/bin/python server.py` and open http://localhost:8766.
 - Voice connects then dies after a second: `.venv/bin/python setup_agents.py --fix-overrides`.
 - Review is slow: the assessment runs on the main model with medium effort; a 6-turn conversation takes about 20 to 40 seconds. Start it while you talk about the receipts, which show instantly.
 - No key at all: the whole demo still runs in offline mode. The report shows receipts, moments, homework and the turn labels derived from the interest changes; it just has no score.
+
+## Deploying for the submission link (Render)
+
+The app is one Python server, so it runs on Render's free plan as is. `render.yaml` in the repo describes the service.
+
+1. The repo must be reachable by Render: make it public (Settings, Danger Zone, Change visibility) or have the owner connect GitHub to Render. Nothing secret is in git; `.env` is ignored.
+2. On render.com: New, Blueprint, paste the repo URL. Render reads `render.yaml` and asks for the secret values: paste each key and id from your `.env` (Claude, ElevenLabs and the five agent ids, `MY_VOICE_ID`, Inworld key and voice id).
+3. Deploy. The first build takes a few minutes. The URL is `https://rapport-….onrender.com`; the page needs https for the microphone, which Render gives.
+4. Known limits of the free plan: the service sleeps after 15 minutes idle and the first visitor waits about a minute while it wakes; the disk is wiped on each deploy, so reports do not persist; one instance, so one live voice call at a time is the safe assumption.
+5. Check after deploy: open `/api/status` on the URL (voice_ready and own_voice_ready true), then the sample report and the voice button.

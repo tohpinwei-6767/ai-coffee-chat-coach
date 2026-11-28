@@ -2,11 +2,11 @@
  *
  * The menu sits over a slow drone shot of the rooftop party (drawn by lift3d.js). From here:
  *  - Free play: the tower with the concierge (elevator pitch or rooftop party)
- *  - Personalised practice: LinkedIn URL -> public web search fills the profile (every fact with a source) ->
+ *  - Personalised practice: their LinkedIn "Save to PDF" file -> the profile, read instantly ->
  *    elevator pitch (45 s, in the lift) or coffee chat (up to 10 min, seated at a table on the roof)
  *  - Reports, How to play, Settings (volumes, look and microphone sensitivity, subtitles, microphone test)
  *
- * Nothing is scraped from LinkedIn: we never log in or open the page; the link identifies who to search for.
+ * Nothing is scraped from LinkedIn: the user downloads the PDF themselves; contact details are removed on the server.
  * Uses globals from app.js: $, api, esc, S, go, show, openReport.
  */
 (() => {
@@ -54,17 +54,21 @@
   // ---------------- personalised practice ----------------
   const lines = (s) => (s || "").split("\n").map((x) => x.trim()).filter(Boolean);
   const split3 = (l) => l.split("|").map((x) => x.trim());
-  function fill(p, { sample = false, text = "", gender = "" } = {}) {
+  function fill(p, { sample = false, text = "" } = {}) {
+    M.extra = p || {};   // headline, About, skills, languages, prep questions: kept and sent with the profile
     $("pName").value = p.full_name || ""; $("pTitle").value = p.current_title || ""; $("pCompany").value = p.current_company || "";
     $("pRoles").value = (p.previous_roles || []).map((r) => [r.title, r.company, r.dates].join(" | ")).join("\n");
     $("pEdu").value = (p.education || []).map((e) => [e.degree, e.institution, e.years].join(" | ")).join("\n");
     $("pHigh").value = (p.highlights || []).join("\n");
     M.sample = sample; $("pSampleBadge").classList.toggle("hidden", !sample);
-    // LinkedIn lists pronouns when people add them; otherwise the user picks (we don't guess gender from a name)
-    const pro = gender || (/\b(she\s*\/\s*her)\b/i.test(text) ? "female" : /\b(he\s*\/\s*him)\b/i.test(text) ? "male" : null);
+    // LinkedIn PDFs show pronouns under the name when people add them; otherwise the user picks (we don't guess from a name)
+    const pro = /\(?\b(she\s*\/\s*her)\b/i.test(text) ? "female" : /\(?\b(he\s*\/\s*him)\b/i.test(text) ? "male" : null;
     setGender(pro || (sample ? "female" : null));
-    $("pGenderNote").textContent = pro && !sample ? "Found on a public page about them. It sets their 3D look and voice." : pro ? "Sets their 3D look and voice." : "Not found publicly. Pick one: it sets their 3D look and voice.";
-    M.ctx = []; renderCtx();
+    $("pGenderNote").textContent = pro && !sample ? "From the pronouns on their profile. It sets their 3D look and voice." : pro ? "Sets their 3D look and voice." : "Pick one. It sets their 3D look and voice.";
+    // talking points and good questions, each quoted from their own profile
+    M.ctx = [...(p.talking_points || []).map((t) => ({ kind: "point", text: t.point, source: t.source, on: true })),
+      ...(p.hooks || []).map((h) => ({ kind: "question", text: h.question, source: h.source, on: true }))];
+    renderCtx();
     $("pReview").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   function setGender(g) {
@@ -73,59 +77,54 @@
   }
   function readProfile() {
     const manual = lines($("pCtxManual").value);
-    const chosen = M.ctx.filter((c) => c.on);
+    const on = (kind) => M.ctx.filter((c) => c.on && c.kind === kind);
+    const keep = ["headline", "location", "summary", "skills", "languages", "certifications", "years_experience", "first_name"];
     return {
+      ...Object.fromEntries(keep.filter((k) => M.extra?.[k]).map((k) => [k, M.extra[k]])),
       full_name: $("pName").value.trim(), current_title: $("pTitle").value.trim(), current_company: $("pCompany").value.trim(),
       previous_roles: lines($("pRoles").value).map((l) => { const [title = "", company = "", dates = ""] = split3(l); return { title, company, dates }; }),
       education: lines($("pEdu").value).map((l) => { const [degree = "", institution = "", years = ""] = split3(l); return { degree, institution, years }; }),
-      // recent context becomes allowed talking points (each news item keeps its source)
-      highlights: [...lines($("pHigh").value),
-        ...chosen.map((c) => `Recent${c.date ? ` (${c.date})` : ""}: ${c.fact}`),
-        ...manual.map((m) => `Recent: ${m}`)],
-      recent_sources: chosen.map((c) => ({ fact: c.fact, source_url: c.source_url })),   // kept with the session as evidence
-      linkedin_url: $("pUrl").value.trim() || undefined,
+      highlights: [...lines($("pHigh").value), ...manual.map((m) => `Recent: ${m}`)],
+      talking_points: on("point").map((c) => ({ point: c.text, source: c.source })),
+      hooks: on("question").map((c) => ({ question: c.text, source: c.source })),
     };
   }
 
-  /** Paste a LinkedIn link -> the server searches the public web -> every field that has a source is filled in. */
-  let lastFilled = "";
-  async function fillFromUrl() {
-    const url = $("pUrl").value.trim();
-    if (!/^https?:\/\/([a-z]{2,3}\.)?(www\.)?linkedin\.com\/in\//i.test(url)) { $("pMsg").textContent = "Paste their LinkedIn profile link. It starts with https://www.linkedin.com/in/"; return; }
+  /** Their LinkedIn "Save to PDF" file -> the form, instantly (LinkedIn's layout is parsed directly; other files go through Claude). */
+  async function readFile(file) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { $("pMsg").textContent = "That file is larger than 5 MB."; return; }
     if (M.busy) return;
-    M.busy = true; lastFilled = url; $("pFill").disabled = true; $("pSources").innerHTML = "";
-    $("pMsg").innerHTML = `<span class="spin"></span> Looking them up on the public web…`;
+    M.busy = true; $("pDrop").classList.add("busy");
+    $("pDropText").innerHTML = `<b>${esc(file.name)}</b><small>Reading…</small>`;
+    $("pMsg").innerHTML = `<span class="spin"></span> Reading their profile…`;
+    const t0 = performance.now();
     try {
-      const r = await api("/api/profile/from-url", { url });
-      fill(r.profile || {}, { gender: r.gender });
-      M.ctx = (r.recent || []).map((x) => ({ ...x, on: true })); renderCtx();
-      $("pSources").innerHTML = (r.sources || []).length
-        ? `<span>Filled in from ${r.sources.length} public page${r.sources.length > 1 ? "s" : ""}:</span> ` + r.sources.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || new URL(x.url).hostname)}</a>`).join("")
-        : "";
-      $("pMsg").textContent = r.note || "Done. Check the details below; anything blank wasn't found.";
-    } catch (e) { $("pMsg").textContent = e.message; }
-    finally { M.busy = false; $("pFill").disabled = false; }
+      const b64 = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).split(",")[1] || ""); r.onerror = () => reject(new Error("Couldn't read the file."));
+        r.readAsDataURL(file);
+      });
+      const res = await api("/api/profile/read-pdf", { filename: file.name, data: b64 });
+      fill(res.profile || {}, { text: res.text });
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      $("pDropText").innerHTML = `<b>${esc(file.name)}</b><small>Read in ${secs} s. Drop another file to replace it.</small>`;
+      const missing = [["current_title", "title"], ["current_company", "company"], ["previous_roles", "experience"], ["education", "education"]]
+        .filter(([k]) => !(res.profile?.[k] || []).length).map(([, n]) => n);
+      $("pMsg").textContent = res.how === "linkedin"
+        ? (missing.length ? `Done. Not in their profile: ${missing.join(", ")}. Add it below if you know it.` : "Done. Check the details below.")
+        : "This doesn't look like a LinkedIn PDF, so Claude read it. Please check the details below.";
+    } catch (e) { $("pMsg").textContent = e.message; $("pDropText").innerHTML = `<b>Drop their LinkedIn PDF here</b><small>or click to choose the file</small>`; }
+    finally { M.busy = false; $("pDrop").classList.remove("busy"); }
   }
   async function useSample() {
     fill(await api("/api/sample-profile"), { sample: true });
     $("pMsg").textContent = "Sample profile loaded. A fictional person, for demos.";
   }
-
-  async function findNews() {
-    const name = $("pName").value.trim();
-    if (!name) { $("pCtx").innerHTML = `<p class="mp-fine">Add their name first.</p>`; return; }
-    $("pFind").disabled = true; $("pCtx").innerHTML = `<p class="mp-fine">Searching recent public news…</p>`;
-    try {
-      const r = await api("/api/profile/context", { name, title: $("pTitle").value, company: $("pCompany").value, url: $("pUrl").value });
-      M.ctx = (r.items || []).map((x) => ({ ...x, on: true }));
-      renderCtx(r.note);
-    } catch (e) { $("pCtx").innerHTML = `<p class="mp-fine">${esc(e.message)}</p>`; }
-    finally { $("pFind").disabled = false; }
-  }
-  function renderCtx(note = "") {
-    $("pCtx").innerHTML = M.ctx.map((c, i) => `<label class="ctx-item"><input type="checkbox" data-i="${i}" ${c.on ? "checked" : ""} />
-      <span><b>${esc(c.fact)}</b><a href="${esc(c.source_url)}" target="_blank" rel="noopener noreferrer">${esc(c.source_title || new URL(c.source_url).hostname)}${c.date ? ` · ${esc(c.date)}` : ""}</a></span></label>`).join("")
-      + (note ? `<p class="mp-fine">${esc(note)}</p>` : "");
+  function renderCtx() {
+    $("pCtx").innerHTML = M.ctx.length ? M.ctx.map((c, i) => `<label class="ctx-item"><input type="checkbox" data-i="${i}" ${c.on ? "checked" : ""} />
+      <span><b>${c.kind === "question" ? "Ask: " : ""}${esc(c.text)}</b><small class="ctx-src">From their profile: “${esc(c.source)}”</small></span></label>`).join("")
+      : `<p class="mp-fine">Talking points appear here once their profile is read.</p>`;
     $("pCtx").querySelectorAll("input[type=checkbox]").forEach((cb) => (cb.onchange = () => { M.ctx[+cb.dataset.i].on = cb.checked; }));
   }
 
@@ -141,7 +140,7 @@
     if (!M.gender) { $("pStartMsg").textContent = "Pick their gender so we can set their look and voice."; $("pGender").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     if (!window.Lift3D?.loaded) { $("pStartMsg").textContent = "The 3D world is still loading."; return; }
     $("pStartMsg").textContent = "";
-    try { localStorage.setItem("rapport.personal", JSON.stringify({ profile, gender: M.gender, personality: M.personality, url: $("pUrl").value })); } catch {}
+    try { localStorage.setItem("rapport.personal", JSON.stringify({ profile, gender: M.gender, personality: M.personality })); } catch {}
     const female = M.gender === "female";
     const char = {
       id: "personal", profile, personality: M.personality,
@@ -160,7 +159,7 @@
       $("pRoles").value = (p.previous_roles || []).map((r) => [r.title, r.company, r.dates].join(" | ")).join("\n");
       $("pEdu").value = (p.education || []).map((e) => [e.degree, e.institution, e.years].join(" | ")).join("\n");
       $("pHigh").value = (p.highlights || []).filter((h) => !/^Recent/.test(h)).join("\n");
-      $("pUrl").value = saved.url || ""; M.personality = saved.personality || "friendly"; setGender(saved.gender || null);
+      M.extra = p; M.personality = saved.personality || "friendly"; setGender(saved.gender || null);
     } catch {}
   }
 
@@ -216,11 +215,12 @@
       e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
     });
     // personalised
-    $("pFill").onclick = fillFromUrl;
-    $("pUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fillFromUrl(); } });
-    $("pUrl").addEventListener("paste", () => setTimeout(() => { if ($("pUrl").value.trim() !== lastFilled) fillFromUrl(); }, 50));   // paste = go
+    $("pFile").onchange = (e) => { readFile(e.target.files[0]); e.target.value = ""; };
+    const drop = $("pDrop");
+    ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+    ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+    drop.addEventListener("drop", (e) => readFile(e.dataTransfer.files[0]));
     $("pSample").onclick = useSample;
-    $("pFind").onclick = findNews;
     $("pGender").querySelectorAll("button").forEach((b) => (b.onclick = () => setGender(b.dataset.v)));
     document.querySelectorAll("#panelPersonal .mode-card").forEach((b) => (b.onclick = () => startPersonal(b.dataset.mode)));
     restorePersonal();
