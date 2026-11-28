@@ -1407,7 +1407,10 @@ function onChatEnded(sessionId, reason, error) {
   lastPitchId = sessionId || lastPitchId;
   window.VoiceProximity?.onPlayerLeave?.(focusChar?.id || npcChar?.id);
   closeTyping();
-  if (area !== "roof" || state !== "talking") return;   // the lift ending and introductions handle themselves
+  // The voice call can end before the ride does (the mode's 42 s hard stop, a 30 s silence, a dropped hotspot): the
+  // ride then has no chat to finish on, so arrive now instead of freezing at the last floor with the doors shut.
+  if (area === "lobby" && state === "riding") { arrive(); return; }
+  if (area !== "roof" || state !== "talking") return;   // introductions handle themselves
   const p = roofPeople.find((x) => x.h === focus), name = focusChar ? firstName(focusChar) : "them";
   if (p) {
     p.cool = true; focus.state.speaking = false; focus.state.phoneOut = false;
