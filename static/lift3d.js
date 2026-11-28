@@ -1278,23 +1278,26 @@ function showPanel(c, vibe, onStart, closable) {
 }
 
 /** Elevator pitch: once the doors close and you're beside them, the conversation starts by itself (voice if set up). */
+let liftClock = 0;   // Date.now() when THIS pitch's conversation started (0 = not started yet)
 async function startPitch() {
-  state = "riding"; lastUserAt = performance.now();
+  state = "riding"; lastUserAt = performance.now(); liftClock = 0;
   const channel = S.status?.voice_ready ? "voice" : "text";
   window.VoiceProximity?.onPlayerNear?.(npcChar.id);
   try {
     await startConversation({ profile: npcChar.profile, personality: npcChar.personality, mode: "lift", channel,
       voice_id: voiceFor(npcChar, (S.characters || []).indexOf(npcChar)), origin: "lift3d", npcId: npcChar.id, view: "3d", gender: npcChar.look?.body || npcChar.voice_hint?.gender, inWorld: true });
+    liftClock = S.startedAt || Date.now();
     actTip(channel === "voice" ? "They glance up from their phone… You have until their floor." : "Voice isn't set up: press Enter to type what you'd say", 4500);
   } catch (e) { showStartPanel(); UI.msg.textContent = e.message; }   // fallback: the old start panel
 }
 function showStartPanel() {
   state = "ready";
   showPanel(npcChar, "You recognise them. They glance up from their phone… then back down. You have until their floor — it's your move.", async (channel) => {
-    state = "riding"; lastUserAt = performance.now();
+    state = "riding"; lastUserAt = performance.now(); liftClock = 0;
     try {
       await startConversation({ profile: npcChar.profile, personality: npcChar.personality, mode: "lift", channel,
-        voice_id: voiceFor(npcChar, (S.characters || []).indexOf(npcChar)), origin: "lift3d", npcId: npcChar.id, view: "3d", gender: npcChar.look?.body || npcChar.voice_hint?.gender });
+        voice_id: voiceFor(npcChar, (S.characters || []).indexOf(npcChar)), origin: "lift3d", npcId: npcChar.id, view: "3d", gender: npcChar.look?.body || npcChar.voice_hint?.gender, inWorld: true });
+      liftClock = S.startedAt || Date.now();
     } catch (e) { state = "ready"; throw e; }
   }, false);
 }
@@ -1707,7 +1710,7 @@ async function runLoading() {
     cam.position.set(x, y, z); cam.rotation.set(-0.05, yaw, 0, "YXZ"); cam.updateMatrixWorld();
     const prev = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(prev);
     setPct(88 + (i + 1) / views.length * 12);
-    await new Promise((r) => requestAnimationFrame(() => r()));
+    await new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 150); });   // keeps going in a hidden tab too
   }
   rt.dispose(); warmQueue = [];
   setPct(100); loadDone = true;
@@ -1872,8 +1875,8 @@ function tick() {
     }
   } else if (state === "lobbyArrive") {
     if (player.z > LOBBY.minZ + 0.7 && doors.B.target === 1) { closeDoors("B"); state = "lobby"; }
-  } else if (state === "riding" && S.session && S.inWorld) {   // runs on the clock to 0:00, even if the call has dropped
-    const el = (Date.now() - S.startedAt) / 1000;
+  } else if (state === "riding" && liftClock) {   // runs on THIS pitch's clock to 0:00, even if the call has dropped
+    const el = (Date.now() - liftClock) / 1000;
     const f = Math.min(targetFloor, 1 + Math.floor((el / RIDE_S) * (targetFloor - 1)));
     if (f !== curFloor) { curFloor = f; setDisplay("in", f, "▲"); }
     const left = Math.max(0, Math.ceil(RIDE_S - el));
@@ -1886,14 +1889,15 @@ function tick() {
     if (cityGroup) cityGroup.position.y = -Math.min(1, el / RIDE_S) * (targetFloor - 1) * FLOOR_H;
     if (el >= RIDE_S) liftArrived();
   } else if (state === "liftWait") {   // 0:00 but someone is mid-sentence: let them finish, however long it takes
-    const busy = S.aiSpeaking || S.userSpeaking || (now - lastUserAt < 400);
+    const busy = aiAudible() || S.userSpeaking || (now - lastUserAt < 400);
     if (busy) quietSince = 0; else if (!quietSince) quietSince = now;
     if (S.ended) arrive();
     else if (quietSince && now - quietSince > 900) sendLiftBye();
   } else if (state === "liftBye") {   // 0:00: they say their goodbye (live voice), then the call ends and the doors open
-    if (S.aiSpeaking) byeHeard = true;
+    if (aiAudible()) { byeHeard = true; byeQuiet = 0; } else if (!byeQuiet) byeQuiet = now;
     const waited = now - byeAt;
-    if (S.ended || (byeHeard && !S.aiSpeaking && waited > 900) || waited > 6500) arrive();
+    // end the call only after their goodbye has fully played (1.5 s of silence), or if no reply comes at all
+    if (S.ended || (byeHeard && byeQuiet && now - byeQuiet > 1500) || (!byeHeard && waited > 8000)) arrive();
   } else if (state === "arriving") {
     arriveT += dt;
     if (arriveT > 1.2 && doors.A.target === 0) { ding(); openDoors("A"); lobbyGroup.visible = false; floorGroup.visible = true; setFloorSign(npcChar.profile.current_company, targetFloor); }
@@ -2084,7 +2088,12 @@ function turnToFace(yaw, dt) {
 
 /** The prompt that makes the person speak at exactly 0:00 (filtered out of subtitles and the transcript). */
 const LIFT_BYE_MARK = "(The lift has stopped at your floor";
-let byeAt = 0, byeHeard = false, liveBye = false, quietSince = 0;
+let byeAt = 0, byeHeard = false, liveBye = false, quietSince = 0, byeQuiet = 0;
+/** True while the AI's voice is actually coming out of the speakers (the service can say "listening" while audio still plays). */
+function aiAudible() {
+  let vol = 0; try { vol = S.conv?.getOutputVolume?.() || 0; } catch {}
+  return S.aiSpeaking || vol > 0.015;
+}
 function liftArrived() {
   liveBye = false;
   if (S.channel === "voice" && !S.ended && S.conv && typeof S.conv.sendUserMessage === "function") {
@@ -2100,7 +2109,7 @@ function sendLiftBye() {
     try {
       S.conv.sendUserMessage(`${LIFT_BYE_MARK} and the doors are opening. Reply in one or two short sentences, no question. If they just said something, first react to it briefly, then `
         + (good ? "say this is your floor and invite them to come up to the rooftop networking party tonight.)" : "a polite goodbye, like: Thanks, this is my floor. Good luck.)"));
-      liveBye = true; state = "liftBye"; byeAt = performance.now(); byeHeard = false;
+      liveBye = true; state = "liftBye"; byeAt = performance.now(); byeHeard = false; byeQuiet = 0;
       UI.floor.classList.add("hidden"); setDisplay("in", targetFloor, "");
       return;
     } catch {}
