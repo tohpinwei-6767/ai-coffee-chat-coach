@@ -1312,7 +1312,7 @@ function peopleHere(c) {
 // Walk ~3 m away to end it; turn to someone else nearby for 2 s to switch to them. Each chat is saved like before.
 let approach = null, chatStarting = false, awayT = 0, switchT = 0, pendingSwitch = null, typing = false, lastVol = -1;
 // group chat: walk up to a pair or trio and you talk to all of them; the one you faced leads
-let chatGroup = [], groupSpeaker = null;
+let chatGroup = [], groupSpeaker = null, groupSeq = 0;
 
 /** The guest you'd be talking to right now: close by and the one you're facing most directly. */
 function talkCandidate(exclude = null) {
@@ -1357,7 +1357,7 @@ function groupFor(guest) {
   return [guest, ...near];
 }
 async function beginChat(guest, introBy = null, mode = "event") {
-  chatGroup = introBy ? [guest] : groupFor(guest); groupSpeaker = null;
+  chatGroup = introBy ? [guest] : groupFor(guest); groupSpeaker = null; groupSeq++;
   state = "talking"; focus = guest.h; focusChar = guest.c; invite = null; lastUserAt = performance.now();
   awayT = 0; switchT = 0; lastVol = -1; chatStarting = true;
   crowd?.silence();
@@ -1415,7 +1415,7 @@ function onChatEnded(sessionId, reason, error) {
     else if (Math.hypot(focus.root.position.x - p.home.x, focus.root.position.z - p.home.z) > 0.3) p.returning = true;
   }
   if (invite?.sp) invite.sp.seats.forEach((st) => { if (st !== seat) st.taken = false; });
-  chatGroup.forEach((x) => { x.cool = true; x.h.state.speaking = false; }); chatGroup = []; groupSpeaker = null;
+  chatGroup.forEach((x) => { x.cool = true; x.h.state.speaking = false; }); chatGroup = []; groupSpeaker = null; groupSeq++;
   focus = null; focusChar = null; invite = null; intro = null;
   state = seat ? "seated" : "roam"; UI.floor.classList.add("hidden");
   if (personal?.mode === "coffee") {   // personalised coffee chat: straight to the report, then back to the menu
@@ -1464,14 +1464,19 @@ function applyEmotion(text, who = null) {
 function subtitle(role, text, who = null, holdMs = 0) {
   const groupLine = role !== "user" && who == null && chatGroup.length > 1 && /<[A-Za-z][\w ]{0,30}>/.test(text);
   if (role !== "user" && !groupLine) { applyEmotion(text, who); text = String(text).replace(EMO_RE, ""); }   // group lines: per speaker, below
-  if (!UI.subs || SET().subs === false) return;
   if (role !== "user" && who == null && chatGroup.length > 1 && /<[A-Za-z][\w ]{0,30}>/.test(text)) {
+    // The whole group reply arrives as one message while the voice reads it over several seconds, so each speaker's
+    // mouth, face and caption are scheduled at the point in the audio where their lines start (about 340 ms a word).
+    const seq = ++groupSeq; let at = 0;
     for (const seg of splitSpeakers(text)) {
       const m = memberNamed(seg.who) || chatGroup[0];
-      groupSpeaker = m; applyEmotion(seg.text, firstName(m.c)); subtitle(role, seg.text, firstName(m.c), holdMs);
+      setTimeout(() => { if (seq !== groupSeq) return; groupSpeaker = m; applyEmotion(seg.text, firstName(m.c)); subtitle(role, seg.text, firstName(m.c), holdMs); }, at);
+      at += 400 + String(seg.text).replace(EMO_RE, "").split(/\s+/).filter(Boolean).length * 340;
     }
     return;
   }
+  if (role !== "user" && who == null) { groupSeq++; groupSpeaker = null; }   // a plain line: the lead is the one talking
+  if (!UI.subs || SET().subs === false) return;
   const c = area === "roof" ? focusChar : npcChar;
   const clean = String(text).replace(/\[([a-z][a-z ]{0,20})\]/gi, "($1)").trim();
   if (!clean) return;
@@ -2228,6 +2233,7 @@ function togglePhone(force) {
 
 // ---------------- public API ----------------
 window.Lift3D = {
+  onInterrupted() { groupSeq++; },   // drop group lines still scheduled to show after the user cut in
   enter() {
     document.body.classList.add("in-game");
     if (!started) {

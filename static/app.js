@@ -308,6 +308,7 @@ async function startVoice(res) {
     },
     onVadScore: ({ vadScore }) => onVad(vadScore),
     onInterruption: () => {
+      window.Lift3D?.onInterrupted?.();
       // ElevenLabs has already cut the AI's audio. Record it and show it.
       reportInterruption();
       flashInterrupt();
@@ -517,7 +518,7 @@ function playReadPart() {
   };
   a.play().catch(() => a.onended());
 }
-function stopReading() { const a = READ.audio; READ.audio = null; if (a) a.pause(); S.aiSpeaking = false; }
+function stopReading() { const a = READ.audio; READ.audio = null; if (a) a.pause(); S.aiSpeaking = false; window.Lift3D?.onInterrupted?.(); }
 function interruptSpeech() {
   if (!READ.audio) return false;
   const a = READ.audio, frac = (READ.i + (a.duration ? a.currentTime / a.duration : 0)) / READ.parts.length;
