@@ -79,7 +79,7 @@ window.Report = (() => {
     .report .coach .say .lbl { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 6px; }
     .report .graph { margin: 16px 22px 0; background: #221f1b; border-radius: 6px; height: 96px; overflow: hidden; }
     .report .graph svg { width: 100%; height: 100%; display: block; }
-    .report .stats { margin: 18px 22px 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; } .report .stats.one { grid-template-columns: 1fr; } .report .stats.one .stat { display: flex; align-items: baseline; justify-content: center; gap: 10px; text-align: left; } .report .stats.one .stat b { font-size: 40px; }
+    .report .score-row { margin: 20px 22px 0; display: flex; align-items: baseline; gap: 10px; } .report .score-row b { font-size: 48px; line-height: 1; } .report .score-row span { font-size: 15px; color: var(--panel-mute); }
     .report .stat { background: #3a352e; border-radius: 12px; padding: 14px 10px 12px; text-align: center; }
     .report .stat b { display: block; font-size: 34px; line-height: 1; } .report .stat b i { font-style: normal; font-size: 16px; color: var(--panel-mute); }
     .report .stat span { display: block; margin-top: 6px; font-size: 14px; color: var(--panel-mute); line-height: 1.3; }
@@ -93,7 +93,7 @@ window.Report = (() => {
     .report .phases { margin: 16px 22px 0; border-top: 1px solid var(--panel-rule); padding-top: 14px; display: grid; grid-template-columns: 96px 1fr; row-gap: 11px; font-size: 14px; align-items: center; }
     .report .phases .k { color: var(--panel-mute); }
     .report .dot { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
-    .report .phases .v { display: flex; align-items: center; gap: 8px; color: var(--panel-ink); }
+    .report .phases .v { color: var(--panel-ink); line-height: 1.45; } .report .phases .v b { font-weight: 700; }
     .report .panel .foot { padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 10px; }
     .report .bigbtn { display: flex; align-items: center; justify-content: center; height: 54px; background: var(--green); color: #16130f; border-radius: 8px; font-size: 18px; font-weight: 700; border: 0; cursor: pointer; width: 100%; }
     .report .bigbtn.quiet { background: #3a3733; color: var(--panel-ink); font-size: 15px; height: 46px; }
@@ -127,8 +127,11 @@ window.Report = (() => {
     .report .person .p-stats { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--mute); } .report .person .warn { color: #e07a62; }
     .report .facts { display: flex; flex-wrap: wrap; gap: 6px; } .report .fact { font-size: 13px; border-radius: 4px; padding: 4px 9px; border: 1px solid var(--rule); color: var(--mute); } .report .fact.hit { border-color: var(--green); color: var(--ink); } .report .fact.hit::before { content: "\\2713 "; color: var(--green); } .report .fact i { font-style: normal; opacity: .7; margin-right: 4px; }
     .report .wrong { margin-top: 12px; border-left: 3px solid #e07a62; padding: 6px 12px; font-size: 14px; } .report .wrong p { margin: 4px 0; }
-    .report .crit { border-top: 1px solid var(--rule); } .report .crit:last-of-type { border-bottom: 1px solid var(--rule); } .report .crit summary { display: flex; align-items: center; gap: 16px; padding: 14px 4px; cursor: pointer; list-style: none; } .report .crit summary::-webkit-details-marker { display: none; }
-    .report .crit-name { flex: 1; font-weight: 600; font-size: 15px; } .report .crit-bar { width: 140px; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; } .report .crit-bar span { display: block; height: 100%; background: var(--green); } .report .crit-score { width: 30px; text-align: right; font-weight: 700; font-size: 16px; }
+    .report .crit { padding: 16px 0; margin: 0; background: none; border: 0; border-radius: 0; border-top: 1px solid var(--rule); } .report .crit:last-of-type { border-bottom: 1px solid var(--rule); }
+    .report .crit-row { display: flex; align-items: center; gap: 16px; }
+    .report .crit-name { flex: 1; font-weight: 700; font-size: 16px; } .report .crit-bar { width: 140px; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; } .report .crit-bar span { display: block; height: 100%; background: var(--green); } .report .crit-score { width: 30px; text-align: right; font-weight: 700; font-size: 16px; }
+    .report .crit-why { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink); max-width: 720px; }
+    .report .crit-more { margin-top: 8px; } .report .crit-more > summary { list-style: none; cursor: pointer; color: var(--green); font-weight: 600; font-size: 14px; width: fit-content; } .report .crit-more > summary::-webkit-details-marker { display: none; } .report .crit-more .ev-list { margin: 10px 0 12px; }
     .report .crit-na { font-size: 14px; color: var(--mute); background: none; border: 0; padding: 0; border-radius: 0; } .report .crit-body { padding: 0 4px 16px; font-size: 15px; } .report .crit-body p { margin: 0 0 10px; } .report .crit-body .ev-list { margin: 0 0 12px; } .report .crit-body .advice { padding-left: 14px; border-left: 3px solid var(--green); }
     .report .ev-list { display: flex; flex-direction: column; gap: 8px; }
     .report .evidence { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid var(--rule); border-radius: 0; padding: 4px 12px; font-size: 15px; font-style: italic; cursor: pointer; color: var(--ink); } .report .evidence:hover { border-left-color: var(--green); } .report .ev-note { display: block; font-style: normal; color: var(--mute); font-size: 14px; margin-top: 2px; }
@@ -217,10 +220,8 @@ window.Report = (() => {
     return `
       <div class="ptitle display">Conversation Review</div>
       <div class="coach"><div class="who">Coach</div><div class="say">${esc(r.coach_line || r.overall_summary || "")}</div></div>
-      <div class="stats one">
-        <div class="stat mint"><b class="display">${scored && r.overall_score != null ? r.overall_score : "—"}</b><span>${scored ? "score out of 100" : "no score without a key"}</span></div>
-      </div>
-      ${(r.phases || []).length ? `<div class="strip">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; return `<span title="${esc(p.note)}"><span class="dot" style="background:${V.c}">${V.icon}</span>${esc(p.label === "Close" ? "Ending" : p.label)}</span>`; }).join("")}</div>` : ""}
+      <div class="score-row"><b class="display">${scored && r.overall_score != null ? r.overall_score : "—"}</b><span>${scored ? "out of 100" : "no score without a key"}</span></div>
+      ${(r.phases || []).length ? `<div class="phases">${r.phases.map((p) => { const V = VERDICT[p.verdict] || VERDICT.mixed; const word = { good: "Good", mixed: "Mixed", bad: "Weak" }[p.verdict] || "Mixed"; return `<span class="k">${esc(p.label === "Close" ? "Ending" : p.label)}</span><span class="v"><b style="color:${V.c}">${word}.</b> ${esc(p.note)}</span>`; }).join("")}</div>` : ""}
       ${(r.turns || []).length ? `<div class="foot"><button class="bigbtn display" id="stepStart">Review each turn</button></div>` : ""}`;
   }
 
@@ -280,15 +281,17 @@ window.Report = (() => {
   function evidenceHtml(ev) {
     return `<button class="evidence" data-turn="${ev.turn}" title="Show in transcript">“${esc(ev.quote)}”${ev.note ? `<span class="ev-note">${esc(ev.note)}</span>` : ""}</button>`;
   }
-  function criterionHtml(c, open) {
-    const insufficient = c.score == null;
-    return `<details class="crit"${open ? " open" : ""}><summary>
+  function criterionHtml(c) {
+    const na = c.score == null;
+    return `<div class="crit"><div class="crit-row">
         <span class="crit-name">${esc(c.name)}</span>
-        ${insufficient ? `<span class="crit-na">Insufficient evidence</span>` : `<span class="crit-bar"><span style="width:${c.score}%"></span></span><b class="crit-score">${c.score}</b><span class="crit-band">${esc(c.band || "")}</span>`}
-      </summary><div class="crit-body"><p>${esc(c.explanation)}</p>
-        ${c.evidence.length ? `<div class="ev-list">${c.evidence.map(evidenceHtml).join("")}</div>` : ""}
-        ${c.improvement ? `<p class="advice">${esc(c.improvement)}</p>` : ""}</div></details>`;
+        ${na ? `<span class="crit-na">Insufficient evidence</span>` : `<span class="crit-bar"><span style="width:${c.score}%"></span></span><b class="crit-score">${c.score}</b><span class="crit-band">${esc(c.band || "")}</span>`}
+      </div>
+      <p class="crit-why">${esc(c.explanation)}</p>
+      ${c.evidence.length ? `<details class="crit-more"><summary>The quotes</summary><div class="ev-list">${c.evidence.map(evidenceHtml).join("")}</div>${c.improvement ? `<p class="advice">${esc(c.improvement)}</p>` : ""}</details>` : ""}
+    </div>`;
   }
+
   function balanceBar(share) {
     if (share == null) return "";
     const you = Math.round(share * 100);
@@ -409,7 +412,7 @@ window.Report = (() => {
       </div>
       ${r.next_time?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.next_time.map((t) => `<li>${esc(t.tip)}</li>`).join("")}</ol></section>` : r.recommendations?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></section>` : ""}
       ${scored ? `<details class="more"><summary>How you were scored</summary><div class="more-body">
-      <section class="flat"><p class="lede">Five things from the team's rubric, each out of 100, each backed by quotes from what you actually said${r.evidence_dropped ? `; ${r.evidence_dropped} quote${r.evidence_dropped === 1 ? "" : "s"} the engine could not find ${r.evidence_dropped === 1 ? "was" : "were"} thrown out` : ""}.</p>${r.criteria.map((c) => criterionHtml(c, false)).join("")}<div id="elSlot"></div></section>
+      <section class="flat">${r.criteria.map(criterionHtml).join("")}<div id="elSlot"></div></section>
       ${groupHtml(r) ? `<section class="flat"><h2 class="display">Who was in the group</h2>${groupHtml(r)}</section>` : ""}
       </div></details>` : ""}
     `;
