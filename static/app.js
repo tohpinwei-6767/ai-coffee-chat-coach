@@ -482,12 +482,13 @@ function startText(res) {
     if (!text || S.ended) return;
     // typing while they talk = interrupting them; so is sending within 1.5 s of them finishing (talking over the end of their sentence)
     if (!interruptSpeech() && READ.endedAt && Date.now() - READ.endedAt < 1500) { READ.endedAt = 0; reportInterruption(); flashInterrupt(); }
-    $("textInput").value = ""; addCaption("user", text); setOrb("thinking"); setStatus("…");
+    $("textInput").value = ""; addCaption("user", text); setOrb("thinking"); setStatus(`${firstName()} is typing…`); showTyping(true);
     try {
       const r = await api(`/api/session/${S.session.session_id}/text`, { text });
+      showTyping(false);
       addCaption("ai", r.reply); updateDirector(r.state, r.stage_direction); setOrb("listening"); setStatus(S.cue || "");
-      speakReply(r.reply);
-    } catch (err) { setStatus(err.message); setOrb("listening"); }
+      speakReply(r.reply);   // read-aloud plays the reply itself (its opener included); there's no separate filler clip in text mode
+    } catch (err) { showTyping(false); setStatus(err.message); setOrb("listening"); }
   };
 }
 
@@ -651,6 +652,19 @@ function offlineTag(text) {
 }
 function captionHtml(role, text, cut, turn) {
   return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${role === "user" ? esc(text) : offlineTag(text)}</span></div>`;
+}
+/** Text mode: "… is typing" with animated dots while Claude writes the reply (no filler audio). */
+function showTyping(on) {
+  document.getElementById("typingLine")?.remove();
+  if (!on) return;
+  if (!document.getElementById("typingCss")) {
+    document.head.insertAdjacentHTML("beforeend", `<style id="typingCss">
+      .typing-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:currentColor;opacity:.35;animation:tdot 1.2s infinite}
+      .typing-dots span:nth-child(2){animation-delay:.2s}.typing-dots span:nth-child(3){animation-delay:.4s}
+      @keyframes tdot{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}</style>`);
+  }
+  $("captions").insertAdjacentHTML("beforeend", `<div class="line ai" id="typingLine"><span class="meta">${esc(firstName())} is typing</span><span class="txt typing-dots" aria-label="typing"><span></span><span></span><span></span></span></div>`);
+  $("captions").scrollTop = $("captions").scrollHeight;
 }
 function addCaption(role, text) {
   if (role === "ai") text = cleanSpoken(text);   // never show narrated actions (*glances up*, (scrolls phone))

@@ -112,6 +112,8 @@ class Session:
             if self.state.get("stage_direction"):
                 msgs.append({"role": "system", "content": self.state["stage_direction"]})
             reply = character.clean_spoken(llm.chat(self.system_prompt, msgs, effort="low", max_tokens=1500))   # words only
+            last = next((l["text"] for l in reversed(self.transcript) if l["role"] == "ai"), "")
+            reply = character.drop_repeat_opener(reply, last)   # never the same opener twice in a row
         self.add_line("ai", reply)
         return reply
 
