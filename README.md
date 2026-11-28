@@ -108,6 +108,44 @@ If you're using voice, create the ElevenLabs agent once (this writes `ELEVENLABS
 
 ## Run locally
 
+**Optional voice navigation (3D lobby and rooftop):** hold **M** to enable the navigation microphone,
+then allow microphone access. Release **M** to close the microphone and submit the recorded instruction. Walking continues hands-free.
+The compact indicator appears only in the rooftop networking area: green while M is held in a navigable scene, red otherwise; it is not a toggle. Say "forward", "back", "step left", "step right", "turn left",
+"turn right", "turn around", or "stop". Steps move about one metre, turns rotate 45 degrees
+(turn around: 180). WASD and arrows always work and cancel voice movement immediately.
+Voice navigation pauses during conversations, panels, seating, lift travel and when the tab loses focus.
+Hold M only while speaking. Press M again or use WASD to cancel a submitted request or walk. After a conversation or loss of focus,
+release and hold M again to listen; the microphone never restarts on its own. Headphones reduce
+pickup of ambient character speech. This uses ElevenLabs speech-to-text credits and needs
+`ELEVENLABS_API_KEY` with Speech to Text access, but no new agent or LLM key. The held recording is uploaded on release
+for transcription and is not saved by this app. No key/microphone: use the existing keyboard controls.
+When the rooftop lift opens, a small “Hold M for voice navigation” prompt appears until the first M press.
+On release, ElevenLabs streams "Processing your instruction", followed by "Moving toward…" once a
+route is confirmed. Ambient audio ducks during the announcement. M, WASD and conversation starts
+interrupt it; failed or cancelled requests never announce a successful destination. This uses Text to
+Speech access on the same key; optionally set `NAVIGATION_VOICE_ID` (otherwise the coach/account voice).
+If speech playback fails, navigation still works with text feedback in the dropdown.
+Use localhost or HTTPS for browser microphone access.
+Hover over the small indicator for bullet-point instructions, or click its dropdown arrow to keep
+them open. Click again, click outside, or press Escape to close. Opening help does not activate the mic.
+
+**Natural destinations:** with a configured Claude or OpenAI backend, describe a destination you
+can see: "I'd like some food", "walk toward the bar", "join the two people talking in front", or
+"let's approach Sarah". The LLM interprets the request against current scene targets (including
+group sizes and screen positions), and can only choose one of their IDs. It receives scene metadata,
+not screenshots. JavaScript plans a collision-checked route and stops nearby; items aren't consumed
+automatically. Unclear/unavailable targets prompt clarification. Stop, WASD, conversations, panels,
+scene changes, pressing M again and loss of focus cancel routes and outstanding AI requests. Short movement commands
+continue working without a backend LLM key. Destination requests use the configured per-turn model
+(`CLAUDE_FAST_MODEL` / `OPENAI_FAST_MODEL`, falling back to the main model).
+
+Voice-navigation regression checks: with an **offline** server on port 8770 and Playwright installed,
+run `node tools/test_voice_navigation.cjs` (or set `PLAYWRIGHT_MODULE` to its module path).
+The suite uses Chrome, a fake microphone and simulated speech-to-text and LLM responses; it does not test live
+speech recognition or spend API credits. Use `TEST_BASE_URL` to select another offline server.
+Set `TEST_PROCEDURAL=1` to exercise the built-in procedural asset fallback without downloading
+external furniture/textures and avatar models; movement and collision geometry are unchanged.
+
 ```bash
 .venv/bin/python server.py          # Windows: .venv\Scripts\python server.py
 ```
