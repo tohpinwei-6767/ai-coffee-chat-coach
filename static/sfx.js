@@ -9,9 +9,10 @@ window.Sfx = (() => {
   fetch("/sfx/manifest.json").then((r) => (r.ok ? r.json() : null)).then((m) => { sounds = m?.sounds || {}; }).catch(() => {});
 
   const has = (id) => !!sounds[id];
+  const gain = () => window.AudioMix?.sfxGain?.() ?? 1;   // SFX master, ducked while you're in a conversation (audio_mix.js)
   function play(id, volume = 0.6) {
     if (!has(id)) return false;
-    try { const a = new Audio(`/sfx/${sounds[id].file}`); a.volume = volume; a.play().catch(() => {}); return true; } catch { return false; }
+    try { const a = new Audio(`/sfx/${sounds[id].file}`); a.volume = Math.min(1, volume * gain()); a.play().catch(() => {}); return true; } catch { return false; }
   }
   /** Keeps one ambience loop playing (or none with id=null). Safe to call every frame. */
   function ambience(id, volume = 0.3) {
@@ -19,7 +20,7 @@ window.Sfx = (() => {
     if (current && current !== id) { loops[current].pause(); current = null; }
     if (!id) return;
     const a = loops[id] || (loops[id] = Object.assign(new Audio(`/sfx/${sounds[id].file}`), { loop: true, volume: 0 }));
-    a.volume += (volume - a.volume) * 0.05;   // ease towards the target volume
+    a.volume += (Math.min(1, volume * gain()) - a.volume) * 0.05;   // ease towards the target volume
     if (a.paused) a.play().catch(() => {});
     current = id;
   }

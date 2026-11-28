@@ -1,12 +1,14 @@
 /* The rooftop crowd: small groups (a pair standing, three on the sofas) chatting to each other.
  *
  * Lines are pre-written and pre-recorded in each person's own Singaporean ElevenLabs voice (static/voice_lines.js,
- * no browser voices). A line is heard only when you're close (full volume within ~2 m, silent beyond ~4.5 m);
+ * no browser voices). Positional: full level close by, a quiet murmur at 3–8 m, inaudible beyond, and ducked while
+ * you're in a conversation (all levels in static/audio_mix.js MIX). One line at a time per group, with gaps;
  * (no speech bubbles: only the person you are talking to gets subtitles). When you walk up, the group stops
  * and looks at you — the Façade-style moment before you speak.
  */
 import * as THREE from "three";
 import { VoiceLines } from "./voice_lines.js";
+import { AudioMix, MIX } from "./audio_mix.js";
 
 const SHOW_BUBBLES = false;   // subtitles are only for the person you are talking to
 
@@ -37,12 +39,11 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
   const tmp = new THREE.Vector3();
   const people = groups.flat();
   const pairs = groups.map((members) => ({ members, roles: members.slice(0, 2), queue: [], cur: null, wait: 1 + Math.random() * 2, last: -1, paused: false }));
-  const volumeAt = (d) => (d <= hear.full ? 1 : Math.max(0, 1 - (d - hear.full) / (hear.silent - hear.full)));
   people.forEach((p, i) => {
     p.bubble = document.createElement("div"); p.bubble.className = "bubble3d"; p.bubble.style.display = "none"; container.appendChild(p.bubble);
     p.voiceIndex = i;
   });
-  let audible = null; // the line currently being spoken aloud
+  const playing = new Set();   // ambient clips playing right now (at most one per group, MIX.maxAmbient in all)
   let lastT = performance.now();
 
   function pickExchange(pair) {
@@ -70,20 +71,22 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
     sp.h.state.speaking = true;
     sp.h.state.mood = Math.random() < 0.45 ? "happy" : "pleasant";   // chatting at a party: mostly smiles
     sp.bubble.textContent = text;
-    // speak aloud only if you're close enough to hear and nothing else is speaking
-    const d = distTo(sp), vol = volumeAt(d);
-    if (canSpeak() && vol > 0.05 && !audible) {
-      const u = VoiceLines.play(VoiceLines.speakerFor(sp.c), text, { volume: vol });   // no clip: silent, the line still "happens"
+    // spoken aloud only within earshot (MIX.ambient.silent), and only while the room isn't already too busy
+    const d = distTo(sp);
+    if (canSpeak() && d < MIX.ambient.silent && playing.size < MIX.maxAmbient) {
+      const u = VoiceLines.play(VoiceLines.speakerFor(sp.c), text, { volume: AudioMix.ambientGain(d) });   // no clip: silent, the line still "happens"
       if (u) {
         const cur = pair.cur;
-        u.onended = u.onerror = () => { if (pair.cur === cur) pair.cur.until = 0; if (audible === u) audible = null; };
-        audible = u; cur.spoken = true; cur.utter = u; cur.until = performance.now() + 15000; // ends on speech end
+        u.onended = u.onerror = () => { if (pair.cur === cur) pair.cur.until = 0; playing.delete(u); };
+        playing.add(u); cur.spoken = true; cur.utter = u; cur.until = performance.now() + 15000; // ends on speech end
       }
     }
   }
 
   function endLine(pair) {
     if (!pair.cur) return;
+    const u = pair.cur.utter;
+    if (u) { u.onended = u.onerror = null; u.pause(); playing.delete(u); }   // a group never talks over itself
     pair.cur.sp.h.state.speaking = false;
     pair.cur = null;
   }
@@ -95,22 +98,25 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
       const near = Math.min(...pair.members.map(distTo)) < APPROACH_RANGE;
       const involved = pair.members.includes(talkingTo);
       pair.paused = near || involved;
-      // walked out of earshot mid-line: the audio stops, the subtitle carries on
-      if (pair.cur?.utter && audible === pair.cur.utter && distTo(pair.cur.sp) > hear.silent + 0.5) {
-        pair.cur.utter.onended = pair.cur.utter.onerror = null; pair.cur.utter.pause(); audible = null; pair.cur.utter = null;
-        pair.cur.until = now + 300 * pair.cur.text.split(/\s+/).length;
+      // positional: the clip follows your distance (and the duck) every frame; out of earshot, it stops
+      if (pair.cur?.utter) {
+        const d = distTo(pair.cur.sp);
+        if (d > MIX.ambient.silent + 0.5) {
+          const u = pair.cur.utter; u.onended = u.onerror = null; u.pause(); playing.delete(u); pair.cur.utter = null;
+          pair.cur.until = now + 300 * pair.cur.text.split(/\s+/).length;
+        } else pair.cur.utter.volume = AudioMix.ambientGain(d);
       }
       if (pair.cur && (now > pair.cur.until)) endLine(pair);
       if (pair.paused) {
         // finish the current line quickly, then both look at you
-        if (pair.cur && pair.cur.spoken && involved) { pair.cur.utter?.pause(); if (audible === pair.cur.utter) audible = null; endLine(pair); }
+        if (pair.cur && pair.cur.spoken && involved) endLine(pair);
         if (!pair.cur) for (const p of pair.members) p.h.state.lookAt = new THREE.Vector3(pl.x, pl.eye, pl.z);
       } else if (!pair.cur) {
         pair.wait -= dt;
         if (pair.wait <= 0) {
           if (!pair.queue.length) { pickExchange(pair); }
-          if (pair.queue.length) startLine(pair); else pair.wait = 3;
-          if (!pair.queue.length) pair.wait = 3 + Math.random() * 4; else pair.wait = 0.35;
+          if (pair.queue.length) startLine(pair);
+          pair.wait = pair.queue.length ? AudioMix.gap(MIX.lineGapMs) : AudioMix.gap(MIX.exchangeGapMs);   // gaps between lines
         }
       }
       if (!pair.paused || pair.cur) {
@@ -137,13 +143,14 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
   }
 
   function silence() {
-    if (audible) audible.pause();
-    audible = null;
     for (const pair of pairs) endLine(pair);
+    for (const u of playing) u.pause();
+    playing.clear();
   }
 
   function moveBubblesTo(el) { people.forEach((p) => el.appendChild(p.bubble)); container = el; }
 
-  const debug = () => pairs.map((p) => ({ line: p.cur?.text || null, paused: p.paused, wait: +p.wait.toFixed(1) }));
+  const debug = () => pairs.map((p) => ({ line: p.cur?.text || null, paused: p.paused, wait: +p.wait.toFixed(1),
+    audio: p.cur?.utter ? +p.cur.utter.volume.toFixed(3) : null, playing: playing.size }));
   return { update, silence, moveBubblesTo, pairs, debug };
 }
