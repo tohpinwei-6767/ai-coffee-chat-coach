@@ -1869,7 +1869,7 @@ function tick() {
     }
   } else if (state === "lobbyArrive") {
     if (player.z > LOBBY.minZ + 0.7 && doors.B.target === 1) { closeDoors("B"); state = "lobby"; }
-  } else if (state === "riding" && inChat()) {
+  } else if (state === "riding" && S.session && S.inWorld) {   // runs on the clock to 0:00, even if the call has dropped
     const el = (Date.now() - S.startedAt) / 1000;
     const f = Math.min(targetFloor, 1 + Math.floor((el / RIDE_S) * (targetFloor - 1)));
     if (f !== curFloor) { curFloor = f; setDisplay("in", f, "▲"); }
@@ -1881,7 +1881,11 @@ function tick() {
     }
     UI.floor.classList.remove("hidden");
     if (cityGroup) cityGroup.position.y = -Math.min(1, el / RIDE_S) * (targetFloor - 1) * FLOOR_H;
-    if (el >= RIDE_S) arrive();
+    if (el >= RIDE_S) liftArrived();
+  } else if (state === "liftBye") {   // 0:00: they say their goodbye (live voice), then the call ends and the doors open
+    if (S.aiSpeaking) byeHeard = true;
+    const waited = now - byeAt;
+    if (S.ended || (byeHeard && !S.aiSpeaking && waited > 900) || waited > 6500) arrive();
   } else if (state === "arriving") {
     arriveT += dt;
     if (arriveT > 1.2 && doors.A.target === 0) { ding(); openDoors("A"); lobbyGroup.visible = false; floorGroup.visible = true; setFloorSign(npcChar.profile.current_company, targetFloor); }
@@ -2070,9 +2074,27 @@ function turnToFace(yaw, dt) {
   player.pitch += (-0.02 - player.pitch) * Math.min(1, dt * 4);
 }
 
+/** The prompt that makes the person speak at exactly 0:00 (filtered out of subtitles and the transcript). */
+const LIFT_BYE_MARK = "(The lift has stopped at your floor";
+let byeAt = 0, byeHeard = false, liveBye = false;
+function liftArrived() {
+  liveBye = false;
+  if (S.channel === "voice" && !S.ended && S.conv && typeof S.conv.sendUserMessage === "function") {
+    const good = (S.interest ?? 5) >= 7;
+    try {
+      S.conv.sendUserMessage(`${LIFT_BYE_MARK} and the doors are opening. Reply with ONE short sentence only, no question: `
+        + (good ? "say this is your floor and invite them to come up to the rooftop networking party tonight.)" : "a polite goodbye, like: Thanks, this is my floor. Good luck.)"));
+      liveBye = true; state = "liftBye"; byeAt = performance.now(); byeHeard = false;
+      UI.floor.classList.add("hidden"); setDisplay("in", targetFloor, "");
+      return;
+    } catch {}
+  }
+  arrive();
+}
 function arrive() {
   if (personal?.mode === "lift") personal = null;   // the personalised pitch ends like any pitch (rooftop invite or their office)
-  state = "arriving"; arriveT = 0; outcome = null; npc.said = false; npc.routeI = 0;
+  state = "arriving"; arriveT = 0; outcome = null; npc.routeI = 0;
+  npc.said = liveBye; npc.saidAt = liveBye ? -1 : 0;   // they already said their line live: no recorded line on top
   setDisplay("in", targetFloor, "");
   hint(""); UI.floor.classList.add("hidden");
   lastPitchId = S.session?.session_id || null;

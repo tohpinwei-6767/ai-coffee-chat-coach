@@ -180,7 +180,7 @@ def on_interruption(state: dict, personality: str, mode: str, t_ms: int | None, 
 # (seconds left for "time is up", seconds left for "nearly out of time"). The 3D lift ride is 40 s of a 42 s session
 # (lift3d.js RIDE_S, arrive() ends the chat at 40 s): "soon" at 24 s, so a 30 s pitch isn't cut off after one line, and
 # "up" at 30 s, 10 s before the doors open, so the goodbye is actually heard.
-CUE_AT = {"lift": (12, 18), "elevator": (10, 25), "default": (10, 90)}
+CUE_AT = {"lift": (-999, 12), "elevator": (10, 25), "default": (10, 90)}   # lift: the goodbye is cued by the game at exactly 0:00
 
 
 def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> tuple[str | None, bool, bool, str | None]:
@@ -201,6 +201,8 @@ def _time_direction(mode: str, elapsed_s: float, state: dict | None = None) -> t
     up_at, soon_at = CUE_AT.get(mode, CUE_AT["default"])   # keep in step with static/app.js tick()
     if remaining <= up_at:   # early: in voice the app hangs up at 0 (static/app.js tick)
         return ("Time is up. Wrap up now in one or two sentences and say goodbye warmly or politely, depending on how it went.", True, False, "up")
+    if remaining <= soon_at and mode == "lift":
+        return ("Your floor is a few seconds away. Keep your next reply very short. Do NOT say goodbye or that this is your stop yet: you'll be told when the doors open.", True, False, "soon")
     if remaining <= soon_at:
         return ("You're nearly out of time. Start bringing the conversation to a natural close within your next reply or two.", True, False, "soon")
     return (None, False, False, None)

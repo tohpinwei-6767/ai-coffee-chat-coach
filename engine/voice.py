@@ -131,11 +131,12 @@ SHARED_TURN_SETTINGS = {
 #   soft_timeout:   a short filler said while the reply is still being generated (timeout_seconds -1 = off)
 TURN_PROFILES: dict[str, dict] = {
     # friendly/formal were "patient"; test 3 showed patient + a noisy room kept the user's turn open for 20–36 s.
-    "friendly":  {"turn_eagerness": "normal",  "turn_timeout": 12, "soft_timeout": (3.0, "Mm, yeah…")},
-    "busy":      {"turn_eagerness": "eager",   "turn_timeout": 5,  "soft_timeout": (2.0, "Mm.")},
-    "curious":   {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": (2.5, "Ooh, hm…")},
-    "formal":    {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": None},
-    "difficult": {"turn_eagerness": "eager",   "turn_timeout": 6,  "soft_timeout": (2.5, "Hm.")},
+    # soft_timeout fillers start after under a second, so there's never dead air while the reply is being written
+    "friendly":  {"turn_eagerness": "normal",  "turn_timeout": 12, "soft_timeout": (0.9, "Mm, yeah…")},
+    "busy":      {"turn_eagerness": "eager",   "turn_timeout": 5,  "soft_timeout": (0.8, "Mm.")},
+    "curious":   {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": (0.9, "Ooh, hm…")},
+    "formal":    {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": (1.0, "Mm.")},
+    "difficult": {"turn_eagerness": "eager",   "turn_timeout": 6,  "soft_timeout": (0.9, "Hm.")},
 }
 SHARED_TURN = {"turn_eagerness": "normal", "turn_timeout": 10, "soft_timeout": None}
 

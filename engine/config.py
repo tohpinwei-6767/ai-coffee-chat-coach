@@ -62,7 +62,7 @@ PERSONALITY_KEYS = ("friendly", "busy", "curious", "formal", "difficult")
 # One agent per personality, each with its own turn-taking (setup_agents.py). Any missing one falls back to the shared agent.
 ELEVENLABS_AGENT_IDS = {p: _env(f"ELEVENLABS_AGENT_ID_{p.upper()}") for p in PERSONALITY_KEYS}
 # Model ElevenLabs uses to speak as the character (set when the agent is created).
-VOICE_LLM = _env("VOICE_LLM", "claude-opus-4-7")   # cheaper fallback: claude-sonnet-5
+VOICE_LLM = _env("VOICE_LLM", "claude-haiku-5-5")   # fastest Claude for live voice (first words in well under a second); richer but slower: claude-sonnet-5-5, claude-opus-4-7
 # Reasoning effort of the voice LLM. "none" = no thinking before speaking (test 3: thinking made replies ~1–1.6 s slower).
 VOICE_REASONING = _env("VOICE_REASONING", "none")
 COACH_VOICE_ID = _env("COACH_VOICE_ID")                             # optional voice for the spoken report card
