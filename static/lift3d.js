@@ -1892,12 +1892,12 @@ function tick() {
     const busy = aiAudible() || S.userSpeaking || (now - lastUserAt < 400);
     if (busy) quietSince = 0; else if (!quietSince) quietSince = now;
     if (S.ended) arrive();
-    else if (quietSince && now - quietSince > 900) sendLiftBye();
+    else if ((quietSince && now - quietSince > 900) || now - byeAt > 10000) sendLiftBye();   // a stuck "speaking" flag cannot hold the lift
   } else if (state === "liftBye") {   // 0:00: they say their goodbye (live voice), then the call ends and the doors open
     if (aiAudible()) { byeHeard = true; byeQuiet = 0; } else if (!byeQuiet) byeQuiet = now;
     const waited = now - byeAt;
     // end the call only after their goodbye has fully played (1.5 s of silence), or if no reply comes at all
-    if (S.ended || (byeHeard && byeQuiet && now - byeQuiet > 1500) || (!byeHeard && waited > 8000)) arrive();
+    if (S.ended || (byeHeard && byeQuiet && now - byeQuiet > 1500) || (!byeHeard && waited > 8000) || waited > 20000) arrive();   // 20 s is the most a goodbye gets
   } else if (state === "arriving") {
     arriveT += dt;
     if (arriveT > 1.2 && doors.A.target === 0) { ding(); openDoors("A"); lobbyGroup.visible = false; floorGroup.visible = true; setFloorSign(npcChar.profile.current_company, targetFloor); }
@@ -2011,7 +2011,7 @@ function tick() {
   }
 
   // ---- the person you're talking to: Façade-style body language (no facial emotion yet) ----
-  const convo = (area === "lobby" && npc && ["boarding", "ready", "riding", "done"].includes(state)) || (area === "roof" && focus && (state === "roofReady" || state === "talking"));
+  const convo = (area === "lobby" && npc && ["boarding", "ready", "riding", "liftWait", "liftBye", "done"].includes(state)) || (area === "roof" && focus && (state === "roofReady" || state === "talking"));
   if (area === "lobby" && npc && state !== "arriving" && !convo) { npc.state.phoneOut = true; npc.state.lookAt = null; npc.state.speaking = false; npc.update(dt, t); }
   if (area === "lobby" && npc && state === "arriving") npc.update(dt, t);
   if (convo) {
@@ -2097,7 +2097,7 @@ function aiAudible() {
 function liftArrived() {
   liveBye = false;
   if (S.channel === "voice" && !S.ended && S.conv && typeof S.conv.sendUserMessage === "function") {
-    state = "liftWait"; quietSince = 0;   // never cut anyone off: wait for a quiet moment, then the closing line
+    state = "liftWait"; quietSince = 0; byeAt = performance.now();   // wait for a quiet moment, then the closing line; never more than 10 s
     return;
   }
   arrive();
