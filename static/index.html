@@ -12,6 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.36.1/dist/lib.iife.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/voice_nav.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/world.js" defer></script>
   <script src="/report.js" defer></script>
@@ -178,6 +179,24 @@
       <div id="lift3dView" class="game"></div>
       <div class="crosshair"></div>
       <div id="l3Hint" class="l3-hint">Click to look around</div>
+      <div class="voice-nav" id="voiceNavControls" hidden>
+        <button type="button" id="voiceNavHelpToggle" class="voice-nav-toggle" aria-expanded="false" aria-controls="voiceNavHelp" aria-label="Voice navigation instructions">
+          <span id="voiceNavIndicator" data-active="false" role="status" aria-live="polite">Voice Navigation: off</span><span aria-hidden="true">▾</span>
+        </button>
+        <div id="voiceNavPrompt" class="voice-nav-prompt" role="status" hidden>Hold <kbd>M</kbd> for voice navigation</div>
+        <div id="voiceNavHelp" class="voice-nav-help" hidden>
+          <ul>
+            <li>Hold <kbd>M</kbd> to speak, then release it to submit.</li>
+            <li>The mic closes on release. Walking continues automatically.</li>
+            <li>Describe a place in view: “I'd like some food” or “join the two people in front”.</li>
+            <li>Press <kbd>M</kbd> again or use <kbd>WASD</kbd> to cancel. Keyboard movement always works.</li>
+            <li>Voice navigation pauses during conversations and guided movement.</li>
+            <li>Headphones recommended. Uses ElevenLabs transcription and your configured LLM.</li>
+          </ul>
+          <p id="voiceNavFeedback" class="voice-nav-feedback"></p>
+        </div>
+      </div>
+      <span id="voiceNavStatus" class="voice-nav-accessible" role="status" aria-live="polite">Hold M to speak. WASD always available.</span>
       <div class="hud">
         <span><b>Look</b> Drag, or swipe with two fingers</span>
         <span><b>Walk</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Double tap <kbd>W</kbd> to run</span>
