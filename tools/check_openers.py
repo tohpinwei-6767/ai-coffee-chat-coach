@@ -61,6 +61,9 @@ def free_checks():
             s = character.build_system_prompt(profile.SAMPLE_PROFILE, p, "event", ch)
             check("START most replies with a short spoken reaction" in s and character.OPENER_STYLE[p][:20] in s,
                   f"{p}/{ch}: prompt has the contextual opener rule in its own style")
+        sv = character.build_system_prompt(profile.SAMPLE_PROFILE, p, "event", "voice")
+        allowed = "laughs" in character.PERSONALITIES[p]["voice_tags"]
+        check(("laugh ([laughs])" in sv) == allowed and "[sympathetic]" in sv, f"{p}/voice: laugh only via its own allowed tags ({'[laughs]' if allowed else 'words only'})")
         t = voice._turn_config(p)["soft_timeout_config"]
         fl = [t["message"], *t["additional_soft_timeout_messages"]]
         check(t["timeout_seconds"] == 1.5 and t["use_llm_generated_message"] and 5 <= len(fl) <= 6, f"{p}: soft timeout 1.5 s, contextual, {len(fl)} fallback fillers")

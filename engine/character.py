@@ -489,13 +489,16 @@ OPENER_STYLE = {
 
 
 def opener_rule(personality: str, channel: str = "text") -> str:
-    laugh = "[laughs]" if channel == "voice" else "\"Haha\""
+    can_laugh = "laughs" in (PERSONALITIES.get(personality, {}).get("voice_tags") or [])
+    laugh = ("laugh ([laughs])" if channel == "voice" and can_laugh else
+             "react in words (\"Oh, that's brutal.\"), never a laugh tag or [laugh]" if channel == "voice" else "laugh (\"Haha\")")
     return f"""- START most replies with a short spoken reaction (1–4 words) to what they JUST said, then your actual answer. The opener
   is NOT extra: opener + answer together stay within your LENGTH (count the sentences; cut, don't add). Your style: {OPENER_STYLE.get(personality, OPENER_STYLE["friendly"])}.
   It must fit the moment, in your own style: after a question, a thinking reaction ("good question" only if it really
   is one); after a real point or insight, acknowledge it ("that's a good point" never for small talk); after bad or sad
-  news, something sympathetic and never a laugh; laugh ({laugh}) only at something actually funny; after something
-  surprising, surprise. Never react with praise to something ordinary.
+  news, something sympathetic in words and never a laugh; {laugh} only at something actually funny; after something
+  surprising, surprise. Never react with praise to something ordinary. The opener is plain spoken words: no brackets
+  (no [sympathetic], [thinking] or similar), apart from an audio tag you're allowed to use.
   Never start two replies in a row with the same opener, and skip it sometimes (in quick back-and-forth, or when a plain
   "Yeah." is the whole answer). In a group reply, the opener goes inside the first speaker's tag."""
 
