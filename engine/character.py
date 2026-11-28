@@ -26,7 +26,7 @@ PERSONALITIES: dict[str, dict] = {
         "baseline_interest": 4,
         "behaviour": (
             "You are polite but busy and reserved. Your replies are short (often one or two sentences). You do "
-            "not volunteer much unless asked a good, specific question. You glance at the time. Interest has to "
+            "not volunteer much unless asked a good, specific question. You're conscious of the time. Interest has to "
             "be earned — a sharp question or a genuine connection makes you open up a little; generic small "
             "talk or a long monologue makes you look for a polite exit."
         ),
@@ -95,6 +95,24 @@ def _world_first_names() -> set[str]:
     return _FIRST_NAMES
 
 
+# Narrated actions that must never be spoken or shown: *glances up*, _sighs_, (scrolls phone), [checks watch].
+_NARRATION_RE = re.compile(r"\*[^*\n]{1,80}\*|(?<!\w)_[^_\n]{1,80}_(?!\w)|\([^()\n]{1,80}\)")
+_BRACKET_RE = re.compile(r"\[([^\[\]\n]{1,40})\]")
+
+
+def clean_spoken(text: str) -> str:
+    """Words only: drops *actions*, _actions_, (actions) and any [tag] that isn't an allowed expressive audio tag
+    ([laughs], [sighs], ...). Group-chat <Name> tags and the [offline demo] label are kept. Safe to run twice."""
+    text = text or ""
+    text = _NARRATION_RE.sub(" ", text)
+    text = _BRACKET_RE.sub(lambda m: m.group(0) if m.group(1).strip().lower() in EXPRESSIVE_TAGS or m.group(1).lower() == "offline demo"
+                           else " ", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r"(<[A-Z][\w ]{0,30}>)[ \t]+", r"\1", text)   # "<Sarah> Busy" -> "<Sarah>Busy"
+    text = re.sub(r"\s+([,.!?…])", r"\1", text)
+    return re.sub(r"(^|\n)[ \t]*[,.;:]\s*", r"\1", text).strip()
+
+
 def strip_tags(text: str) -> str:
     """The words without audio tags or group-chat speaker tags (used for word counts, quotes and the Assessment Engine)."""
     text = text or ""
@@ -127,14 +145,14 @@ MODES: dict[str, dict] = {
         "minutes": 0.7,   # the 3D lift ride is 40 s (lift3d.js); 42 s here so the wrap-up cues land just before the doors open
         "scene": (
             "SCENE: You are riding the lift in your office tower, heading up to your office on one of the top floors after a "
-            "meeting. You are looking at your phone. A stranger stepped in just before the doors closed. You did not plan to "
+            "meeting. Your mind is on your messages, not on chatting. A stranger stepped in just before the doors closed. You did not plan to "
             "talk to anyone. The ride takes about forty seconds, then you step out at your floor."
         ),
         "rules": (
-            "- Do NOT start the conversation. Wait for the other person to speak first. If they say nothing, you stay on your phone.\n"
+            "- Do NOT start the conversation. Wait for the other person to speak first. If they say nothing, say nothing.\n"
             "- Keep every reply SHORT: 1–2 sentences, rarely 3. You're in a lift with a stranger.\n"
             "- You will not tell long stories. You will ask at most one quick question at a time.\n"
-            "- If they haven't made clear who they are and what they want fairly soon, show mild impatience (glance at the floor numbers).\n"
+            "- If they haven't made clear who they are and what they want fairly soon, let mild impatience show in your words (\"So… what do you do?\").\n"
             "- When the lift is about to reach your floor, wrap up naturally: if they impressed you, offer a way to stay in touch; "
             "if not, politely say this is your floor."
         ),
@@ -407,6 +425,9 @@ PERSONALITY — {p['label']}:
 Your engagement can rise or fall during the conversation, but changes must be gradual and earned. You do not become an enthusiastic fan without a clear reason.
 
 HOW TO TALK (this is spoken audio):
+- Only output words you'd say out loud. Never describe your actions, body language or what you're doing (no "*glances at
+  phone*", "(scrolls)", "looks up"); the game animates that. Stage directions you receive describe how you FEEL: let it
+  show only in what you say and how briefly you say it.
 - {REPLY_LENGTH.get(personality, REPLY_LENGTH["friendly"])}
 - Speak like a person, not a document: contractions, short sentences, occasional "hm", "right", "yeah". No lists, no bullet points, no headings, no emojis.
 - Keep sentences short and punchy. Avoid long sentences strung together with commas: spoken aloud they drag. Two short sentences beat one long one.

@@ -7,6 +7,7 @@ streaming text-to-speech are all handled by ElevenLabs).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -523,3 +524,64 @@ def backfill_transcript(s) -> dict:
         s.save()
         log.info("session %s: added %d user line(s) from the ElevenLabs transcript", s.id, added)
     return {"added": added, "done": conv.get("status") in ("done", "failed")}
+
+
+# ---------------- text mode: read the character's reply aloud in their own voice ----------------
+TTS_CACHE = config.DATA_DIR / "cache" / "tts"   # git-ignored ("cache/")
+TTS_MAX_CHARS = 700
+_GROUP_PART_RE = re.compile(r"<([A-Z][\w ]{0,30})>(.*?)</\1>", re.S)
+
+
+def _voice_by_first_name() -> dict:
+    out = {}
+    for cid, v in (load_character_voices().get("voices") or {}).items():
+        if isinstance(v, dict) and v.get("voice_id"):
+            out[(v.get("name") or cid).split()[0].lower()] = (cid, v)
+    return out
+
+
+def tts_parts(s, text: str) -> list[dict]:
+    """Text mode read-aloud: the reply as one or more clips in the speaker's own ElevenLabs voice (a group reply is one
+    clip per person). Only for text the character actually said in this session (no free-form TTS from the browser).
+    Cached on disk, so a repeat costs nothing. Returns [] (silent, subtitles only) when there's no voice for them."""
+    from . import character   # local import: character imports nothing from here at module level
+    text = (text or "").replace("[offline demo]", "").strip()
+    if not text or not config.ELEVENLABS_API_KEY or len(text) > TTS_MAX_CHARS:
+        return []
+    said = {character.clean_spoken(l["text"]).replace("[offline demo]", "").strip() for l in s.transcript if l["role"] == "ai"}
+    if character.clean_spoken(text) not in said:
+        return []
+    t = {**TTS_SETTINGS, **PERSONALITY_TTS.get(s.personality, {})}
+    groups = _GROUP_PART_RE.findall(text)
+    if groups:
+        names = _voice_by_first_name()
+        parts = [(names.get(n.split()[0].lower(), (None, None))[1], body) for n, body in groups]
+    else:
+        tv = getattr(s, "tts_voice", None) or {}
+        parts = [({"voice_id": tv.get("voice_id"), "speed": tv.get("speed")}, text)] if tv.get("voice_id") else []
+    out = []
+    for v, body in parts:
+        body = character.clean_spoken(body).strip()
+        if not v or not v.get("voice_id") or not body:
+            continue
+        settings = {"stability": t.get("stability", 0.35), "similarity_boost": t.get("similarity_boost", 0.75), "speed": _speed(v.get("speed")) or 1.0}
+        key = hashlib.sha1(json.dumps([v["voice_id"], t["model_id"], settings, body]).encode()).hexdigest()[:20]
+        path = TTS_CACHE / f"{key}.mp3"
+        if not path.exists():
+            try:
+                audio = _tts_bytes(v["voice_id"], body, t["model_id"], settings)
+            except Exception as e:   # no robotic fallback: that part is just silent
+                log.warning("text-mode TTS failed: %s", e)
+                continue
+            TTS_CACHE.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(audio)
+        out.append({"url": f"/api/tts/{key}.mp3"})
+    return out
+
+
+def _tts_bytes(voice_id: str, text: str, model_id: str, settings: dict) -> bytes:
+    req = urllib.request.Request(f"{API}/v1/text-to-speech/{urllib.parse.quote(voice_id)}?output_format=mp3_44100_64",
+                                 json.dumps({"text": text, "model_id": model_id, "voice_settings": settings}).encode(),
+                                 {"xi-api-key": config.ELEVENLABS_API_KEY, "content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read()

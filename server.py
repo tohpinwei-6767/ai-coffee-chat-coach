@@ -136,6 +136,13 @@ def route(method: str, path: str, body: dict) -> dict:
             "session_id": s.id, "mode": s.mode, "personality": s.personality, "gender": voice.profile_gender(prof),
             "minutes": character.MODES[s.mode]["minutes"], "first_message": s.first_message,
         }
+        # voice + pace: the character's own voice (data/character_voices.json), else the one picked, else the agent
+        # default (engine/voice.py call_voice). Text mode uses it too, to read replies aloud in that voice.
+        cid = body.get("character_id") if isinstance(body.get("character_id"), str) else None
+        cv = voice.call_voice(cid, s.personality, body.get("voice_id") if isinstance(body.get("voice_id"), str) else None, prof,
+                              gender=str(body.get("gender") or "").lower() or None)
+        s.tts_voice = cv
+        out["voice_source"] = cv["source"]
         if channel == "voice":
             agent_id = config.agent_for(s.personality)
             out["voice"] = voice.conversation_token(agent_id)
@@ -145,15 +152,9 @@ def route(method: str, path: str, body: dict) -> dict:
             # allowed on the ElevenLabs free plan). An empty line is meant to make the agent wait for the user
             # (lift/event modes). NOT LIVE-TESTED for the empty case.
             overrides = {"agent": {"prompt": {"prompt": s.system_prompt}, "language": "en"}}
-            # voice + pace: the character's designed voice (data/character_voices.json), else the one picked, else
-            # the agent default (engine/voice.py call_voice)
-            cid = body.get("character_id") if isinstance(body.get("character_id"), str) else None
-            cv = voice.call_voice(cid, s.personality, body.get("voice_id") if isinstance(body.get("voice_id"), str) else None, prof,
-                              gender=str(body.get("gender") or "").lower() or None)
             tts = {k: v for k, v in (("voiceId", cv["voice_id"]), ("speed", cv["speed"])) if v}
             if tts:
                 overrides["tts"] = tts
-            out["voice_source"] = cv["source"]
             if cv["source"].startswith("agent default (gender"):
                 out["voice_note"] = "voice: default (couldn't tell this person's gender; pick a voice to change it)"
             out["overrides"], dropped = voice.safe_overrides(agent_id, overrides)
@@ -226,6 +227,8 @@ def route(method: str, path: str, body: dict) -> dict:
                 s.add_event("stage_direction_sent", text=note)
                 out["stage_direction"] = f"[Stage direction] {note}"
             return out
+        if method == "POST" and action == "tts":   # text mode: the reply read aloud in the character's own voice
+            return {"parts": voice.tts_parts(s, str(body.get("text") or ""))}
         if method == "POST" and action == "nudge":   # text mode: let the character say goodbye on their own
             return {"reply": s.nudge()}
         if method == "POST" and action == "text":
@@ -275,6 +278,10 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if not path.startswith("/api/"):
             return self._static(path)
+        m = re.fullmatch(r"/api/tts/([0-9a-f]{20})\.mp3", path)   # cached text-mode read-aloud clips (engine/voice.py tts_parts)
+        if method == "GET" and m:
+            f = voice.TTS_CACHE / f"{m.group(1)}.mp3"
+            return self._send(200, f.read_bytes(), "audio/mpeg") if f.is_file() else self._send(404, b"Not found", "text/plain")
         try:
             body = {}
             if method == "POST":

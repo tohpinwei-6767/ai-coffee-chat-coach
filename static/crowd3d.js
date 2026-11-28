@@ -1,11 +1,12 @@
 /* The rooftop crowd: small groups (a pair standing, three on the sofas) chatting to each other.
  *
- * Lines are pre-written (free, instant, offline). A line is spoken aloud with the browser's
- * built-in voices only when you're close (full volume within ~2 m, silent beyond ~4.5 m);
+ * Lines are pre-written and pre-recorded in each person's own Singaporean ElevenLabs voice (static/voice_lines.js,
+ * no browser voices). A line is heard only when you're close (full volume within ~2 m, silent beyond ~4.5 m);
  * (no speech bubbles: only the person you are talking to gets subtitles). When you walk up, the group stops
  * and looks at you — the Façade-style moment before you speak.
  */
 import * as THREE from "three";
+import { VoiceLines } from "./voice_lines.js";
 
 const SHOW_BUBBLES = false;   // subtitles are only for the person you are talking to
 
@@ -26,13 +27,6 @@ const REPLIES = ["Ha, I can imagine.", "Oh, nice!", "That's a lot.", "Fair enoug
 
 const BUBBLE_RANGE = 12, APPROACH_RANGE = 1.4;   // they only stop chatting once you step right up to them
 
-function voiceFor(gender, index) {
-  const vs = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
-  const female = vs.filter((v) => /Samantha|Karen|Serena|Moira|Tessa|Victoria|Fiona|Female/i.test(v.name));
-  const male = vs.filter((v) => /Daniel|Alex|Aaron|Rishi|Fred|Arthur|Oliver|Male/i.test(v.name));
-  const pool = (gender === "male" ? male : female);
-  return pool.length ? pool[index % pool.length] : vs[index % Math.max(1, vs.length)] || null;
-}
 
 /**
  * groups: [[{ c (character), h (human from makeHuman) }, ...], ...] — 2 or 3 people each.
@@ -78,15 +72,13 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
     sp.bubble.textContent = text;
     // speak aloud only if you're close enough to hear and nothing else is speaking
     const d = distTo(sp), vol = volumeAt(d);
-    if (canSpeak() && window.speechSynthesis && vol > 0.05 && !speechSynthesis.speaking) {
-      const u = new SpeechSynthesisUtterance(text);
-      u.voice = voiceFor(sp.c.look?.body || sp.c.voice_hint?.gender, sp.voiceIndex);
-      u.volume = vol;
-      u.rate = 1.02; u.pitch = 0.95 + (sp.voiceIndex % 3) * 0.05;
-      const cur = pair.cur;
-      u.onend = u.onerror = () => { if (pair.cur === cur) pair.cur.until = 0; if (audible === u) audible = null; };
-      audible = u; cur.spoken = true; cur.utter = u; cur.until = performance.now() + 15000; // ends on speech end
-      speechSynthesis.speak(u);
+    if (canSpeak() && vol > 0.05 && !audible) {
+      const u = VoiceLines.play(VoiceLines.speakerFor(sp.c), text, { volume: vol });   // no clip: silent, the line still "happens"
+      if (u) {
+        const cur = pair.cur;
+        u.onended = u.onerror = () => { if (pair.cur === cur) pair.cur.until = 0; if (audible === u) audible = null; };
+        audible = u; cur.spoken = true; cur.utter = u; cur.until = performance.now() + 15000; // ends on speech end
+      }
     }
   }
 
@@ -105,13 +97,13 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
       pair.paused = near || involved;
       // walked out of earshot mid-line: the audio stops, the subtitle carries on
       if (pair.cur?.utter && audible === pair.cur.utter && distTo(pair.cur.sp) > hear.silent + 0.5) {
-        pair.cur.utter.onend = pair.cur.utter.onerror = null; speechSynthesis.cancel(); audible = null; pair.cur.utter = null;
+        pair.cur.utter.onended = pair.cur.utter.onerror = null; pair.cur.utter.pause(); audible = null; pair.cur.utter = null;
         pair.cur.until = now + 300 * pair.cur.text.split(/\s+/).length;
       }
       if (pair.cur && (now > pair.cur.until)) endLine(pair);
       if (pair.paused) {
         // finish the current line quickly, then both look at you
-        if (pair.cur && pair.cur.spoken && involved) { speechSynthesis.cancel(); endLine(pair); }
+        if (pair.cur && pair.cur.spoken && involved) { pair.cur.utter?.pause(); if (audible === pair.cur.utter) audible = null; endLine(pair); }
         if (!pair.cur) for (const p of pair.members) p.h.state.lookAt = new THREE.Vector3(pl.x, pl.eye, pl.z);
       } else if (!pair.cur) {
         pair.wait -= dt;
@@ -145,7 +137,7 @@ export function makeCrowd({ groups, container, camera, getPlayer, canSpeak, hear
   }
 
   function silence() {
-    if (audible && window.speechSynthesis) speechSynthesis.cancel();
+    if (audible) audible.pause();
     audible = null;
     for (const pair of pairs) endLine(pair);
   }

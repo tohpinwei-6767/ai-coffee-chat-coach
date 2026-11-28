@@ -28,6 +28,12 @@ const isGroupLine = (s) => /^\s*<[A-Z][\w ]{0,30}>/.test(s) || new RegExp(SPEAKE
   || [...s.matchAll(/<\/?([A-Z][\w ]{0,30})>/g)].some((m) => (S.characters || []).some((c) => (c.profile?.preferred_name || c.profile?.full_name?.split(" ")[0]) === m[1]));   // cut mid-line: "Oh yes. <Priya>Well I"
 const speakerText = (s) => { s = String(s ?? ""); return !isGroupLine(s) ? s
   : s.replace(SPEAKER_PAIR, " $1: $2 ").replace(/<\/?[A-Z][\w ]{0,30}>/g, " ").replace(/\s{2,}/g, " ").trim(); };
+// Words only: drop *actions*, _actions_, (actions) and [tags] that aren't allowed audio tags. Mirrors engine/character.py clean_spoken.
+const SPOKEN_TAGS = ["laughs", "sighs", "whispers", "slow", "excited", "offline demo"];
+const cleanSpoken = (s) => String(s ?? "")
+  .replace(/\*[^*\n]{1,80}\*|(?<!\w)_[^_\n]{1,80}_(?!\w)|\([^()\n]{1,80}\)/g, " ")
+  .replace(/\[([^\[\]\n]{1,40})\]/g, (m, t) => (SPOKEN_TAGS.includes(t.trim().toLowerCase()) ? m : " "))
+  .replace(/[ \t]{2,}/g, " ").replace(/(<[A-Z][\w ]{0,30}>)[ \t]+/g, "$1").replace(/\s+([,.!?…])/g, "$1").replace(/(^|\n)[ \t]*[,.;:]\s*/g, "$1").trim();
 const stripTags = (s) => speakerText(s).replace(TAG_RE, "").replace(/\s{2,}/g, " ").trim();
 const tagHtml = (s) => esc(speakerText(s)).replace(TAG_RE, (_m, tag) => `<i class="etag" title="ElevenLabs expressive tag">[${tag.toLowerCase()}]</i> `);
 const initials = (name) => (name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -248,6 +254,7 @@ async function startConversation({ profile, personality, mode, channel, voice_id
     aiSpeaking: false, userSpeaking: false, muted: false, cue: "",
     inWorld,   // 3D walk-up chat: stay in the 3D world (subtitles only), no conversation screen
   });
+  S.voiceSource = res.voice_source || "";   // whose voice this call uses (static/voice_lines.js speakerFor)
   if (origin === "setup" && res.gender) S.npcGender = res.gender;   // read-aloud / avatar voice matches the person
   enterLive(profile);
   if (channel === "voice") {
@@ -458,30 +465,39 @@ function startText(res) {
   };
 }
 
-// ---------------- read replies aloud in text mode (free, built-in browser voices) ----------------
-const READ = { utter: null, text: "", chars: 0, group: false };
-function browserVoice(gender) {
-  const vs = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en[-_]/i.test(v.lang));
-  const female = ["Samantha", "Karen", "Serena", "Moira", "Tessa", "Victoria", "Female"];
-  const male = ["Daniel", "Alex", "Aaron", "Rishi", "Fred", "Arthur", "Male"];
-  const names = gender === "male" ? male : female;
-  return vs.find((v) => names.some((n) => v.name.includes(n))) || vs[0] || null;
+// ---------------- read replies aloud in text mode: the character's own ElevenLabs voice ----------------
+// The server turns the reply into clips in the speaker's voice (engine/voice.py tts_parts; cached, ~0.2 credits per
+// character the first time). No voice = subtitles only. Never the browser's robotic voices.
+const READ = { audio: null, parts: [], i: 0, text: "", group: false, endedAt: 0 };
+document.getElementById("readAloud")?.closest("label")?.setAttribute("title", "Reads replies in the character's own Singaporean ElevenLabs voice (about 0.2 credits per character)");
+async function speakReply(text) {
+  if (!$("readAloud")?.checked || S.ended || S.demo || !S.session) return;
+  const id = S.session.session_id;
+  let parts = [];
+  try { parts = (await api(`/api/session/${id}/tts`, { text })).parts || []; } catch { return; }
+  if (!parts.length || S.ended || S.session?.session_id !== id) return;
+  stopReading();
+  Object.assign(READ, { parts, i: 0, text: stripTags(text.replace(/^\[offline demo\]\s*/i, "")), group: isGroupLine(text) });
+  S.aiSpeaking = true; setOrb("speaking");
+  playReadPart();
 }
-function speakReply(text) {
-  if (!window.speechSynthesis || !$("readAloud")?.checked || S.ended) return;
-  const clean = stripTags(text.replace(/^\[offline demo\]\s*/i, ""));
-  const u = new SpeechSynthesisUtterance(clean);
-  u.voice = browserVoice(S.npcGender); u.rate = 1.03; u.volume = window.Settings?.voice ?? 1;
-  READ.utter = u; READ.text = clean; READ.chars = 0; READ.group = isGroupLine(text);
-  u.onstart = () => { S.aiSpeaking = true; setOrb("speaking"); };
-  u.onboundary = (e) => { READ.chars = e.charIndex; };
-  u.onend = u.onerror = () => { if (READ.utter === u) { S.aiSpeaking = false; READ.utter = null; READ.endedAt = Date.now(); if (!S.ended) setOrb("listening"); } };
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+function playReadPart() {
+  const a = new Audio(READ.parts[READ.i].url);
+  a.volume = window.Settings?.voice ?? 1;
+  READ.audio = a;
+  a.onended = a.onerror = () => {
+    if (READ.audio !== a) return;
+    if (++READ.i < READ.parts.length) return playReadPart();
+    READ.audio = null; S.aiSpeaking = false; READ.endedAt = Date.now(); if (!S.ended) setOrb("listening");
+  };
+  a.play().catch(() => a.onended());
 }
+function stopReading() { const a = READ.audio; READ.audio = null; if (a) a.pause(); S.aiSpeaking = false; }
 function interruptSpeech() {
-  if (!READ.utter || !window.speechSynthesis?.speaking) return false;
-  const said = READ.text.slice(0, READ.chars).replace(/\s+\S*$/, "") + "…";
-  READ.utter = null; speechSynthesis.cancel(); S.aiSpeaking = false;
+  if (!READ.audio) return false;
+  const a = READ.audio, frac = (READ.i + (a.duration ? a.currentTime / a.duration : 0)) / READ.parts.length;
+  const said = READ.text.slice(0, Math.floor(READ.text.length * frac)).replace(/\s+\S*$/, "") + "…";
+  stopReading();
   reportInterruption(); flashInterrupt();
   // group line: READ.text has lost the speaker tags, so only mark the saved line as cut (the report needs who said what)
   api(`/api/session/${S.session.session_id}/correct`, { text: said, keep_text: READ.group }).catch(() => {});
@@ -536,7 +552,7 @@ async function theyLeave(reason = null) {
   setStatus("They're heading off…");
   const t0 = Date.now();
   await new Promise((r) => setTimeout(r, 800));
-  while ((S.aiSpeaking || window.speechSynthesis?.speaking) && Date.now() - t0 < 9000) await new Promise((r) => setTimeout(r, 300));
+  while (S.aiSpeaking && Date.now() - t0 < 9000) await new Promise((r) => setTimeout(r, 300));
   if (inLift) {
     // 3D lift: after the goodbye, the lift stops at the next floor and they step out (lift3d.js, Lift3D.onLeave returns a
     // Promise that resolves once they're out), then the report opens. Without that hook the report just opens.
@@ -564,7 +580,7 @@ $("muteBtn").onclick = () => {
 async function finish(reason, { quiet = false } = {}) {
   if (S.ended) return;
   S.ended = true; clearInterval(S.timerId);
-  READ.utter = null; window.speechSynthesis?.cancel(); S.aiSpeaking = false;
+  stopReading();
   setStatus("Saving the conversation…"); setOrb("thinking");
   try { await S.conv?.endSession(); } catch {}
   S.conv = null;
@@ -611,6 +627,7 @@ function captionHtml(role, text, cut, turn) {
   return `<div class="line ${role === "user" ? "user" : "ai"}${cut ? " cut" : ""}"${turn ? ` id="line-${turn}"` : ""}><span class="meta">${role === "user" ? "You" : esc(firstName())}${turn ? ` · turn ${turn}` : ""}</span><span class="txt">${role === "user" ? esc(text) : offlineTag(text)}</span></div>`;
 }
 function addCaption(role, text) {
+  if (role === "ai") text = cleanSpoken(text);   // never show narrated actions (*glances up*, (scrolls phone))
   if (S.view === "3d") window.Lift3D?.onCaption(role, text);
   $("captions").insertAdjacentHTML("beforeend", captionHtml(role, text));
   $("captions").scrollTop = $("captions").scrollHeight;
