@@ -131,22 +131,54 @@ SHARED_TURN_SETTINGS = {
 #   soft_timeout:   a short filler said while the reply is still being generated (timeout_seconds -1 = off)
 TURN_PROFILES: dict[str, dict] = {
     # friendly/formal were "patient"; test 3 showed patient + a noisy room kept the user's turn open for 20–36 s.
-    # soft_timeout fillers start after under a second, so there's never dead air while the reply is being written
-    "friendly":  {"turn_eagerness": "normal",  "turn_timeout": 12, "soft_timeout": (0.9, "Mm, yeah…")},
-    "busy":      {"turn_eagerness": "eager",   "turn_timeout": 5,  "soft_timeout": (0.8, "Mm.")},
-    "curious":   {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": (0.9, "Ooh, hm…")},
-    "formal":    {"turn_eagerness": "normal",  "turn_timeout": 10, "soft_timeout": (1.0, "Mm.")},
-    "difficult": {"turn_eagerness": "eager",   "turn_timeout": 6,  "soft_timeout": (0.9, "Hm.")},
+    "friendly":  {"turn_eagerness": "normal",  "turn_timeout": 12},
+    "busy":      {"turn_eagerness": "eager",   "turn_timeout": 5},
+    "curious":   {"turn_eagerness": "normal",  "turn_timeout": 10},
+    "formal":    {"turn_eagerness": "normal",  "turn_timeout": 10},
+    "difficult": {"turn_eagerness": "eager",   "turn_timeout": 6},
 }
-SHARED_TURN = {"turn_eagerness": "normal", "turn_timeout": 10, "soft_timeout": None}
+SHARED_TURN = {"turn_eagerness": "normal", "turn_timeout": 10}
+
+# Soft timeout: if the reply hasn't started after SOFT_TIMEOUT_S, the agent says a short filler so there's no dead air.
+# ElevenLabs writes it with a lightweight LLM from the last few messages (contextual), using the prompt below; if that
+# fails it falls back to the first static filler. The static ones are neutral (fit any moment: never "good point" or a
+# laugh, which can't be judged blind). The main fix is the reply's own opener (engine/character.py opener_rule).
+SOFT_TIMEOUT_S = 1.5
+FILLERS = {
+    "friendly":  ["Hmm…", "Let me think ah…", "Mm, okay…", "Ah, hmm…", "Okay, so…", "Mm, wait ah…"],
+    "curious":   ["Ooh, hmm…", "Let me think ah…", "Mm, okay…", "Hmm, wait…", "Okay, so…", "Ah, hmm…"],
+    "busy":      ["Mm.", "Right…", "Hm.", "Okay…", "Mm, so…"],
+    "difficult": ["Hm.", "Mm.", "Right…", "Okay…", "Hm, well…"],
+    "formal":    ["Hmm…", "Let me think…", "Right, so…", "Mm, well…", "I see…"],
+}
+FILLER_STYLE = {
+    "friendly": "warm, casual Singaporean English (a particle like ah or lah is fine)",
+    "curious": "eager, casual Singaporean English (a particle like ah is fine)",
+    "busy": "clipped and brief, one or two words",
+    "difficult": "dry and brief, one or two words",
+    "formal": "polished and measured, no slang",
+}
+
+
+def filler_prompt(personality: str | None) -> str:
+    style = FILLER_STYLE.get(personality or "", FILLER_STYLE["friendly"])
+    return ("You are about to answer, but need a second to think. Say ONLY a tiny spoken filler of 1 to 4 words that fits "
+            f"what the other person just said, in this style: {style}. After a question: a thinking sound (\"Hmm, let me "
+            "think…\"). After sad or bad news: something sympathetic (\"Oh no…\"), never a laugh. Otherwise neutral "
+            "(\"Mm, okay…\"). Never praise (no \"good point\", \"great question\"), never laugh, never answer the "
+            "question, never describe actions. Output the filler words only.")
 
 
 def _turn_config(personality: str | None) -> dict:
     prof = TURN_PROFILES.get(personality or "", SHARED_TURN)
     turn = {**SHARED_TURN_SETTINGS, "turn_timeout": float(prof["turn_timeout"]), "turn_eagerness": prof["turn_eagerness"]}
-    if prof["soft_timeout"]:
-        secs, msg = prof["soft_timeout"]
-        turn["soft_timeout_config"] = {"timeout_seconds": secs, "message": msg, "use_llm_generated_message": False}
+    fillers = FILLERS.get(personality or "", FILLERS["friendly"])
+    turn["soft_timeout_config"] = {
+        "timeout_seconds": SOFT_TIMEOUT_S, "message": fillers[0], "additional_soft_timeout_messages": fillers[1:],
+        "use_llm_generated_message": True, "llm_generated_message_prompt_override": filler_prompt(personality),
+        "randomize_fillers": True, "max_soft_timeouts_per_generation": 1, "pause_after_filler": False,
+        "disable_until_first_user_message": True,   # no filler before they've said anything
+    }
     return turn
 
 

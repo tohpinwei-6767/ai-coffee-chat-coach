@@ -96,7 +96,7 @@ def delete_call_clone() -> bool:
 
 
 def ready() -> bool:
-    return bool(config.ELEVENLABS_API_KEY and voice_id())
+    return inworld_ready() or bool(config.ELEVENLABS_API_KEY and voice_id())
 
 
 def line_for(report: dict, turn: int) -> str:
@@ -115,6 +115,50 @@ def spoken_text(line: str) -> str:
     return f"{ACCENT_TAG} {text}".strip()
 
 
+# Second vendor: Inworld TTS with an Inworld clone (tools/clone_voice_inworld.py). OWN_VOICE_PROVIDER=inworld switches to it.
+PROVIDER = config._env("OWN_VOICE_PROVIDER", "elevenlabs").lower()
+INWORLD_MODEL = config._env("INWORLD_TTS_MODEL", "inworld-tts-2")
+
+
+def inworld_ready() -> bool:
+    """Inworld speaks the lines when the provider says so and no clone was just made from the call: a call clone is the
+    voice of whoever actually spoke, opted in, and must win over a preset presenter voice."""
+    if _call_clone().get("voice_id") and config.ELEVENLABS_API_KEY:
+        return False
+    return PROVIDER == "inworld" and bool(config._env("INWORLD_API_KEY") and config._env("INWORLD_VOICE_ID"))
+
+
+def status_line() -> str:
+    """One line for the server banner: which voice "Hear it in your voice" will play."""
+    if _call_clone().get("voice_id") and config.ELEVENLABS_API_KEY:
+        return "your voice: ElevenLabs clone from the last call"
+    if inworld_ready():
+        return "your voice: Inworld clone ready"
+    if config.ELEVENLABS_API_KEY and config._env("MY_VOICE_ID"):
+        return "your voice: ElevenLabs clone ready"
+    return "your voice: no clone, so Hear it in your voice stays hidden (tools/clone_voice.py or clone_voice_inworld.py)"
+
+
+def synthesize_inworld(text: str) -> bytes:
+    """Inworld TTS -> MP3 bytes. Accent comes from the clone's locale, so no accent tag is sent."""
+    body = {"text": text, "voiceId": config._env("INWORLD_VOICE_ID"), "modelId": INWORLD_MODEL,
+            "audioConfig": {"audioEncoding": "MP3", "sampleRateHertz": 44100}}
+    req = urllib.request.Request("https://api.inworld.ai/tts/v1/voice", data=json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": f"Basic {config._env('INWORLD_API_KEY')}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return base64.b64decode(json.load(r)["audioContent"])
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")[:300]
+        if e.code in (401, 403):
+            raise voice.VoiceError("Inworld rejected the key for Text to Speech.") from e
+        if e.code == 404:
+            raise voice.VoiceError("Inworld does not know this voice id: check INWORLD_VOICE_ID in .env.") from e
+        raise voice.VoiceError(f"Inworld TTS error {e.code}: {detail}") from e
+    except (urllib.error.URLError, KeyError, ValueError) as e:
+        raise voice.VoiceError(f"Could not get audio from Inworld: {e}") from e
+
+
 def synthesize(text: str, vid: str) -> bytes:
     """ElevenLabs TTS with the clone-friendly settings -> MP3 bytes."""
     q = urllib.parse.urlencode({"output_format": "mp3_44100_128"})
@@ -130,6 +174,8 @@ def synthesize(text: str, vid: str) -> bytes:
             raise voice.VoiceError("ElevenLabs rejected the key for Text to Speech (check its permissions).") from e
         if e.code in (402, 429) or "quota" in detail.lower():
             raise voice.VoiceError("ElevenLabs credits used up for Text to Speech.") from e
+        if e.code == 404:
+            raise voice.VoiceError("ElevenLabs does not know this voice id: check MY_VOICE_ID in .env, or the clone was deleted.") from e
         raise voice.VoiceError(f"ElevenLabs TTS error {e.code}: {detail}") from e
     except urllib.error.URLError as e:
         raise voice.VoiceError(f"Could not reach ElevenLabs: {e.reason}") from e
@@ -144,14 +190,15 @@ def say(session_id: str, turn: int) -> dict:
     line = line_for(report, int(turn))
     if not line:
         raise voice.VoiceError("That turn has no suggested line to speak.")
-    text = spoken_text(line)
+    text = _PLACEHOLDER.sub(" …", line).strip() if inworld_ready() else spoken_text(line)
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha1((text + json.dumps(TTS, sort_keys=True)).encode()).hexdigest()[:10]   # new text or settings, new audio
-    cached = AUDIO_DIR / f"{session_id}-{int(turn)}-{voice_id()[-6:]}-{digest}.mp3"
+    vendor = "inworld" if inworld_ready() else voice_id()[-6:]
+    digest = hashlib.sha1((text + vendor + json.dumps(TTS, sort_keys=True)).encode()).hexdigest()[:10]   # new text, vendor or settings, new audio
+    cached = AUDIO_DIR / f"{session_id}-{int(turn)}-{vendor}-{digest}.mp3"
     if cached.exists():
         audio = cached.read_bytes()
     else:
-        audio = synthesize(text, voice_id())
+        audio = synthesize_inworld(text) if inworld_ready() else synthesize(text, voice_id())
         cached.write_bytes(audio)
     return {"turn": int(turn), "text": line, "audio_b64": base64.b64encode(audio).decode(),
-            "label": "Your own voice, cloned with your consent for this demo."}
+            "label": "Your own voice, cloned with your consent for this demo.", "vendor": "Inworld" if inworld_ready() else "ElevenLabs"}

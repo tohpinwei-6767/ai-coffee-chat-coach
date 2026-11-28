@@ -36,6 +36,10 @@ Needs an ElevenLabs plan with Instant Voice Cloning (Starter or above) and a key
 3. Restart the server. Open a report: "Try this instead" in the step panel and "Try these instead" in the breakdown get a "Hear it in your voice" button. Each line costs about 200 credits the first time, then it is cached.
 4. **After the event**: `.venv/bin/python tools/clone_voice.py delete`. Only the presenter's own voice, with their consent; never clone anyone else.
 
+**On the demo laptop (or any teammate's).** The clones live in the shared ElevenLabs and Inworld accounts, so a laptop needs only the ids, not new recordings. In its `.env`: the same ElevenLabs and Inworld keys, plus `MY_VOICE_ID=…`, `INWORLD_VOICE_ID=…` and `OWN_VOICE_PROVIDER=inworld` copied from Germaine's. Restart the server and read the banner: it says which voice "Hear it in your voice" will play, or that no clone is set. Leave the "Clone my voice from this call" tick box off unless the person speaking wants their own voice; a call clone always wins over the preset one. **Nobody runs `delete` on either tool until after the event**: the accounts are shared, so a delete removes the voice for everyone.
+
+**Inworld as the second vendor.** With `INWORLD_API_KEY` in `.env`: `.venv/bin/python tools/clone_voice_inworld.py add <take1> <take2>` (first 30 s of each), then `OWN_VOICE_PROVIDER=inworld` and restart. The same button plays the Inworld clone. After the event: `.venv/bin/python tools/clone_voice_inworld.py delete`.
+
 ## If something fails on the day
 
 - "Address already in use": `PORT=8766 .venv/bin/python server.py` and open http://localhost:8766.
