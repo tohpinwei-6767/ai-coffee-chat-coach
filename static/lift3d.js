@@ -21,6 +21,7 @@ import { swapIn, place, modelsSettled, modelsProgress } from "./models3d.js";
 import { buildRooftop, RX, ROOF } from "./rooftop3d.js";
 import { makeCrowd } from "./crowd3d.js";
 import { VoiceLines } from "./voice_lines.js";   // pre-recorded Singaporean voices for every scripted line (Marcus)
+import { AudioMix, MIX } from "./audio_mix.js";   // the sound mix: positional ambient speech + ducking (Marcus)
 
 const LOBBY = { minX: -9, maxX: 9, minZ: -7, maxZ: 7, h: 4.2 };
 const LIFT_A = -1.9, LIFT_B = 1.9;          // lift centre x positions (A = pitch, B = networking)
@@ -39,7 +40,7 @@ const DUSK = { bg: "#14204a", fog: "#2b305e" };  // one evening sky for the whol
 const HEAR = { full: 2.5, silent: 5 };
 // walk-up talking: within ~1.5 m (2.2 m seated) and facing them for a moment starts a chat; walking ~3 m away ends it;
 // turning to someone else nearby for 2 s switches to them.
-const TALK = { reach: 1.6, reachSeated: 2.2, face: 0.72, dwell: 0.7, end: 3.2, endAfter: 1.2, switchAfter: 2 };          // voices: full volume within ~2.5 m, fading out, silent beyond 5 m
+const TALK = { reach: 1.6, reachSeated: 2.9, faceSeated: 0.45, face: 0.72, dwell: 0.7, end: 3.2, endAfter: 1.2, switchAfter: 2 };          // voices: full volume within ~2.5 m, fading out, silent beyond 5 m
 const CZ_B = -7 - 0.3 - CAR.d / 2;               // centre z of the lobby's right-hand lift car
 
 let renderer, scene, camera, clock, started = false;
@@ -776,14 +777,15 @@ function goTo(h, x, z, dt, speed) {
 // ---- a short spoken line with a speech bubble (used for the lift ending and the bartender) ----
 // Spoken by that person's pre-recorded Singaporean ElevenLabs voice (static/voice_lines.js). No clip = subtitle only,
 // never the browser's robotic voice. `gender` is no longer used for the voice (kept so callers don't change).
-let sayAudio = null;
+let sayAudio = null, musicDucked = false;
 function say(human, text, gender = "female", ms = 4500) {
   sayInfo = { human, until: performance.now() + ms };
   subtitle("ai", text, nameOf(human), ms);
   try {
     if (sayAudio) { sayAudio.pause(); sayAudio = null; }
     const d = Math.hypot(human.root.getWorldPosition(new THREE.Vector3()).x - player.x, human.root.getWorldPosition(new THREE.Vector3()).z - player.z);
-    const volume = volumeAt(d) * SET().voice; if (volume <= 0.02) return;
+    const partner = human === focus || human === npc || chatGroup.some((p) => p.h === human);   // your partner is never ducked
+    const volume = volumeAt(d) * SET().voice * (partner ? 1 : AudioMix.staffGain()); if (volume <= 0.02) return;
     const a = VoiceLines.play(speakerOf(human), text, { volume });
     if (!a) return;
     sayAudio = a; human.state.speaking = true;
@@ -972,12 +974,28 @@ function updateCups(dt) {
     if (p.y <= c.ty) { p.y = c.ty; c.done = true; if (c.floor) shatter(c); }
   }
 }
-function aimedStool() { if (area !== "roof" || state !== "roam") return null; const free = roof.seats.filter((x) => !x.taken); const hit = aimAt(free.map((x) => x.hit), 2.2); return free.find((x) => x.hit === hit) || null; }
-function sitOn(stool) {
-  seat = stool; state = "seated";
-  Object.assign(player, { x: stool.x, z: stool.z, yaw: stool.yaw, pitch: -0.05, eye: stool.eye || 1.48 });
-  actTip(held ? "E · " + (held.type === "plate" ? "Eat" : "Drink") + " · walk to stand up" : stool.kind === "stool" ? "E · Get a drink · walk to stand up" : "E · Stand up · or just walk away");
+// You can sit while roaming or mid-conversation (the chat carries on). The seat someone saved for you ("take the seat
+// next to me") works from anywhere close by, aimed or not, and glows until you sit.
+function aimedStool() {
+  if (area !== "roof" || seat || !(state === "roam" || (state === "talking" && inChat()))) return null;
+  if (savedSeat && !savedSeat.seat.taken && Math.hypot(savedSeat.seat.x - player.x, savedSeat.seat.z - player.z) < 1.8) return savedSeat.seat;
+  const free = roof.seats.filter((x) => !x.taken); const hit = aimAt(free.map((x) => x.hit), 2.2); return free.find((x) => x.hit === hit) || null;
 }
+function sitOn(stool) {
+  seat = stool; if (state !== "talking") state = "seated";
+  Object.assign(player, { x: stool.x, z: stool.z, yaw: stool.yaw, pitch: -0.05, eye: stool.eye || 1.48 });
+  clearSavedSeat();
+  actTip(held ? "E · " + (held.type === "plate" ? "Eat" : "Drink") + " · walk to stand up" : stool.kind === "stool" ? "E · Get a drink · walk to stand up" : "E · Stand up");
+}
+let savedSeat = null;   // { seat, ring }
+function saveSeatFor(st) {
+  clearSavedSeat();
+  if (!st || st.taken) return;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 32), new THREE.MeshBasicMaterial({ color: "#fcd34d", transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(st.x, 0.5, st.z); scene.add(ring);
+  savedSeat = { seat: st, ring };
+}
+function clearSavedSeat() { if (savedSeat) { scene.remove(savedSeat.ring); savedSeat.ring.geometry.dispose(); savedSeat = null; } }
 function standUp() {
   if (!seat) return;
   // step out to the seat's stand-up spot; if that's blocked (a fire pit, a table), the nearest free spot around the seat
@@ -985,7 +1003,7 @@ function standUp() {
   for (let r = 0.7; r <= 1.6; r += 0.3) for (let a = 0; a < 16; a++) tryAt.push([seat.x + Math.cos(a * Math.PI / 8) * r, seat.z + Math.sin(a * Math.PI / 8) * r]);
   const free = tryAt.find(([x, z]) => !collides(x, z)) || tryAt[0];
   Object.assign(player, { x: free[0], z: free[1], eye: EYE });
-  seat = null; state = "roam";
+  seat = null; if (state !== "talking") state = "roam";   // standing up mid-conversation keeps the conversation
 }
 
 // ---------------- movement + collisions ----------------
@@ -1023,8 +1041,8 @@ function collides(x, z) {
 
 function movePlayer(dt) {
   if (!WALKABLE.includes(state) || invite?.stage === "walk" || typing || guide?.lead) return;
-  if (state === "seated" || (state === "talking" && seat)) {   // walking keys get you up off the stool (and you keep talking)
-    if (["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k))) { const was = state; standUp(); if (was === "talking") state = "talking"; }
+  if (state === "seated" || (state === "talking" && seat)) {   // seated you can look around but not walk: E stands you up
+    if (seat.kind === "stool" && ["KeyW", "KeyS", "KeyA", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k))) standUp();   // a bar stool: E gets a drink, so walking gets you up
     return;
   }
   let f = 0, s = 0;
@@ -1066,6 +1084,11 @@ function askReceptionist() {
 }
 
 function interact() {
+  if (area === "roof" && state === "talking" && inChat() && !typing) {   // mid-conversation: sit down / stand up, the chat carries on
+    if (seat) return seat.kind === "stool" ? null : standUp();
+    const st = aimedStool(); if (st) return sitOn(st);
+    return;
+  }
   if (state === "lobby" && !hovered && nearReception()) return askReceptionist();
   if (state === "lobby" && hovered === "A") return callLift("A");
   if (state === "lobby" && hovered === "B") return callLift("B");
@@ -1301,7 +1324,7 @@ function talkCandidate(exclude = null) {
     const dx = p.h.root.position.x - player.x, dz = p.h.root.position.z - player.z, d = Math.hypot(dx, dz);
     if (d > reach || d < 0.01) continue;
     const facing = (fwd.x * dx + fwd.z * dz) / d;
-    if (facing < TALK.face) continue;
+    if (facing < (seat ? TALK.faceSeated : TALK.face)) continue;   // seated you can't turn your body, only your head
     const score = d * (2 - facing);
     if (score < bestS) { best = p; bestS = score; }
   }
@@ -1696,6 +1719,7 @@ function showMenu() {
   UI.toast.classList.add("hidden"); hint("");
   if (area !== "roof") setArea("roof");
   if (!roofPeople.length || roofPeople.some((p) => p.group === "host")) setupRoofPeople(false);
+  clearSavedSeat();
   focus = null; focusChar = null; seat = null; held = null; state = "menu"; menuT = 0;
   if (document.pointerLockElement) document.exitPointerLock();
   document.body.classList.add("menu-open");
@@ -1785,10 +1809,12 @@ function tick() {
   requestAnimationFrame(tick);
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   if (!visible()) { if (phone.open) togglePhone(false); crowd?.silence(); music.setVolume(0); window.Sfx?.ambience(null); return; }
-  window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", inChat() ? 0.12 : 0.3);   // ElevenLabs SFX if generated, else silent
+  AudioMix.update(inChat());   // in a conversation: ambient speech, SFX and music duck (static/audio_mix.js MIX)
+  window.Sfx?.ambience(area === "roof" ? "rooftop_crowd" : "lobby_ambience", 0.3);   // ElevenLabs SFX if generated, else silent (sfx.js applies the duck)
   // café music: normal in the lobby, very soft at the rooftop party, softer still while you're talking to someone
   music.setTrack?.(state === "menu" ? "menu" : area === "lobby" ? "lobby" : "synth");
-  music.setVolume(!musicOn ? 0 : SET().music * (state === "menu" ? 0.9 : area === "lobby" ? (inChat() ? 0.35 : 1) : (inChat() || state === "roofReady" ? 0.07 : 0.16)), 1.5);
+  music.setVolume(!musicOn ? 0 : SET().music * MIX.music * AudioMix.duckTarget() * (state === "menu" ? 0.9 : area === "lobby" ? 1 : state === "roofReady" ? 0.07 : 0.16),
+    AudioMix.isTalking() !== musicDucked ? (musicDucked = AudioMix.isTalking(), MIX.fadeMs / 1000) : 1.5);
   movePlayer(dt);
   updateDecor(t); updateFog(dt); updateDrink(dt); updateCups(dt);
   const now = performance.now();
@@ -1918,11 +1944,11 @@ function tick() {
       const machine = !busy && state === "roam" && nearMachine();
       if (machineMsgUntil && performance.now() > machineMsgUntil) setMachineScreen(null);
       hint(hovered ? "E  ·  Back to the lobby" : machine && glass ? `E  ·  Recycle the ${thing}` : glass ? (held.drank ? `E  ·  Put the ${thing} down` : thing === "plate" ? "E  ·  Eat" : "E  ·  Drink")
-        : tray ? "E  ·  Take a drink from the tray" : bar ? "E  ·  Get a drink" : stool ? (stool.kind === "stool" ? "E  ·  Sit at the bar" : "E  ·  Sit down") : carvery ? `E  ·  Get some ${carvery.kind}`
+        : tray ? "E  ·  Take a drink from the tray" : bar ? "E  ·  Get a drink" : stool ? (stool.kind === "stool" ? "E  ·  Sit at the bar" : "E  ·  Sit") : carvery ? `E  ·  Get some ${carvery.kind}`
         : machine ? "♻  Bottle return machine" : state === "seated" ? "E  ·  Stand up" : tips("Walk up to someone and just talk · swipe or drag to look"));
       updateApproach(dt);
     } else if (state === "talking" && inChat()) {
-      hint("");
+      hint(area !== "roof" ? "" : seat ? (seat.kind === "stool" ? "" : "E  ·  Stand up") : aimedStool() ? "E  ·  Sit" : "");
       if (personal?.mode === "coffee") {
         updateCoffeeTimer();
         if (focus && roof.coffeeCups && now > nextSipAt && !S.aiSpeaking && !S.userSpeaking && performance.now() - lastUserAt > 2500) {
@@ -1946,7 +1972,8 @@ function tick() {
         if (goTo(p.h, p.home.x, p.home.z, dt, 1.05)) {
           p.leading = false; p.h.root.position.set(p.home.x, p.home.y || 0, p.home.z); p.h.root.rotation.y = p.home.yaw; p.h.state.sitting = !!p.home.sitting; p.h.state.walking = false;
           say(p.h, "Here, take the seat next to me.", p.c.look?.body || p.c.voice_hint?.gender, 3500);
-          actTip(`Sit down next to ${firstName(p.c)} (aim at the seat, press E), then just keep talking`, 6000);
+          saveSeatFor(roof.spots.fire.seats.find((st) => !st.taken));   // the glowing seat beside them
+          actTip(`Walk to the glowing seat next to ${firstName(p.c)} and press E to sit, then just keep talking`, 6000);
         }
       }
       if (p.walkOff && p.h !== focus) {
@@ -2315,6 +2342,8 @@ window.Lift3D = {
   _litter: () => ({ cups: putCups.map((c) => ({ done: c.done, floor: c.floor, y: +c.cup.position.y.toFixed(3), ty: c.ty })), n: litter.length, cleaner: cleaner?.mode, items: litter.map((l) => ({ floor: l.floor, taken: !!l.taken })) }),
   _people: () => roofPeople.map((p) => ({ id: p.c.id, x: +p.h.root.position.x.toFixed(2), z: +p.h.root.position.z.toFixed(2), group: p.group, knows: (p.c.connections || []).map((k) => k.id) })),
   _held: () => held && { ...held },
+  _seat: () => ({ seat: seat && { x: +seat.x.toFixed(2), z: +seat.z.toFixed(2), kind: seat.kind }, saved: savedSeat && { x: +savedSeat.seat.x.toFixed(2), z: +savedSeat.seat.z.toFixed(2) }, eye: player.eye, state }),
+  _saveFireSeat: () => saveSeatFor(roof.spots.fire.seats.find((st) => !st.taken)),
   _sip: () => focus?.sip?.(roof.coffeeCups?.npc),
   _debug: () => ({ state, area, running, hovered, look: { ...look }, player: { ...player }, doorA: doors.A?.open, doorB: doors.B?.open, npc: npcChar?.id, floor: curFloor, target: targetFloor,
     roof: roofPeople.map((p) => p.c.id), focus: focusChar?.id, sitting: focus?.state.sitting,
