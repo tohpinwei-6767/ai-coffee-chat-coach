@@ -454,6 +454,7 @@ async function onMessage(m) {
   const role = (m.role || m.source) === "user" ? "user" : "ai";
   const text = (m.message || "").trim();
   if (!text) return;
+  if (role === "user" && text.startsWith("(The lift has stopped at your floor")) return;   // the game's 0:00 cue, not the player
   addCaption(role, text);
   if (role === "user") {
     endUserSpeech();
@@ -541,14 +542,16 @@ async function tick() {
   const remaining = total - secs;
   // Hard stop: a voice call ends when the mode's time is up (credits). If they're mid-sentence, up to 8 s to finish it.
   // (Every agent also has a 16-min cap on the ElevenLabs side, engine/voice.py MAX_DURATION_S.)
-  if (S.channel === "voice" && !S.ended && S.conv && remaining <= 0 && (!S.aiSpeaking || remaining <= -8)) { finish("time_limit"); return; }
+  // (the 3D lift ends its own call at 0:00 after the goodbye: lift3d.js liftArrived)
+  if (S.channel === "voice" && !S.ended && S.conv && remaining <= 0 && (!S.aiSpeaking || remaining <= -8) && !(S.inWorld && S.mode === "lift")) { finish("time_limit"); return; }
   if (S.mode === "event") {
     if (!S.ended && Date.now() - (S.lastPoll || 0) > 5000) { S.lastPoll = Date.now(); pollEventTime(); }
     return;
   }
   if (S.channel !== "voice" || S.ended || !S.conv) return;
   // same seconds as engine/manager.py CUE_AT: the 40 s lift ride cues late so the pitch isn't cut off after one line
-  const [upAt, soonAt] = S.mode === "lift" ? [12, 18] : S.mode === "elevator" ? [10, 25] : [10, 90];
+  // lift: no early goodbye; a "keep it short" cue at 12 s, and the goodbye itself at exactly 0:00 (lift3d.js liftArrived)
+  const [upAt, soonAt] = S.mode === "lift" ? [-999, 12] : S.mode === "elevator" ? [10, 25] : [10, 90];
   const key = remaining <= upAt ? "up" : remaining <= soonAt ? "soon" : null;   // "up" early so the goodbye fits
   if (key && !S.closingSent[key]) {
     S.closingSent[key] = true;
