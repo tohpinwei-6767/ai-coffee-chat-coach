@@ -411,7 +411,7 @@ def _schema(rubric: dict) -> dict:
                     "required": ["turn", "quote", "what_profile_says"], "additionalProperties": False,
                 },
             },
-            "coach_line": {"type": "string", "description": "One plain sentence, max 18 words, what a coach would say first. Second person."},
+            "coach_line": {"type": "string", "description": "Two plain sentences, max 36 words: what decided the score, then the one change that mattered most. Second person."},
             "turns": {
                 "type": "array",
                 "description": "One entry per STUDENT turn, in order, like a chess game review.",
@@ -459,7 +459,7 @@ Rules:
 - wrong_assumptions: compare what the student claimed or implied about the person with the PROFILE. Only list real contradictions, quoted verbatim. Questions are not assumptions.
 - turns: label EVERY student turn, in order, like a chess game review. brilliant = a line only this person could draw, and it moved them. great = changed where the conversation went. good = kept it moving. miss = an opening you walked past (something they said that you did not pick up, or a question their profile already answers). mistake = cost you their interest or wasted a turn. blunder = made them look for the exit. Most turns in a decent conversation are "good". A turn that states a wrong fact about the person (anything in wrong_assumptions) is at least a mistake, even if their interest rose. The note is one plain sentence a friend would say, with the quote or the thing that happened. Do not shape every note as "X, but Y".
 - phases: opening (how you introduced yourself), questions (what you asked), pitch (did you say what you want and why), close (did you ask for a next step). verdict good, mixed or bad, with a few words.
-- coach_line: the first thing a coach would say after the conversation, one sentence, max 18 words, plain words, second person. Example: "Good opener, she noticed you had done your homework. Then you told her what you want but not why."
+- coach_line: the first thing a coach would say after the conversation, two sentences, max 36 words, plain words, second person: first what decided the score (with the concrete thing you did or said), then the one change that would have mattered most. Example: "Your Harbourline question won her over and she said yes to LinkedIn. You lost points by asking an MBA question her profile answers, and by saying you want M&A without saying why."
 - headline_fix must sit on the worst-labelled student turn.
 - character_impression: 2–3 sentences in the FIRST PERSON from the character's point of view ("I thought..."), consistent with the interest moments you are given. Refer to the student by first name or as "they"; never guess their gender. In a group chat, write it from the lead character's point of view and mention how the others seemed to take it.
 - GROUP CHATS: character lines are labelled with each speaker's name. Always say who said what by name. If the rubric has an inclusion criterion, judge whether the student brought everyone in (addressed people by name, asked each person something, picked up what the quieter ones said) or talked to one person while the others stood there. Use the GROUP INCLUSION counts as evidence, then quote the turns.

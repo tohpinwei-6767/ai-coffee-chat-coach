@@ -127,11 +127,15 @@ window.Report = (() => {
     .report .person .p-stats { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--mute); } .report .person .warn { color: #e07a62; }
     .report .facts { display: flex; flex-wrap: wrap; gap: 6px; } .report .fact { font-size: 13px; border-radius: 4px; padding: 4px 9px; border: 1px solid var(--rule); color: var(--mute); } .report .fact.hit { border-color: var(--green); color: var(--ink); } .report .fact.hit::before { content: "\\2713 "; color: var(--green); } .report .fact i { font-style: normal; opacity: .7; margin-right: 4px; }
     .report .wrong { margin-top: 12px; border-left: 3px solid #e07a62; padding: 6px 12px; font-size: 14px; } .report .wrong p { margin: 4px 0; }
-    .report .crit { padding: 16px 0; margin: 0; background: none; border: 0; border-radius: 0; border-top: 1px solid var(--rule); } .report .crit:last-of-type { border-bottom: 1px solid var(--rule); }
-    .report .crit-row { display: flex; align-items: center; gap: 16px; }
-    .report .crit-name { flex: 1; font-weight: 700; font-size: 16px; } .report .crit-bar { width: 140px; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; } .report .crit-bar span { display: block; height: 100%; background: var(--green); } .report .crit-score { width: 30px; text-align: right; font-weight: 700; font-size: 16px; }
-    .report .crit-why { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink); max-width: 720px; }
+    .report .flat.wide { max-width: 1000px; }
+    .report table.rubric { width: 100%; border-collapse: collapse; font-size: 15px; }
+    .report table.rubric th, .report table.rubric td { text-align: left; vertical-align: top; padding: 14px 16px 14px 0; border-top: 1px solid var(--rule); }
+    .report table.rubric thead th { font-size: 14px; font-weight: 700; color: var(--mute); border-top: 0; padding-top: 0; }
+    .report table.rubric tbody th { font-weight: 700; width: 190px; white-space: nowrap; } .report table.rubric tbody tr:last-child th, .report table.rubric tbody tr:last-child td { border-bottom: 1px solid var(--rule); }
+    .report table.rubric td.num { width: 130px; white-space: nowrap; } .report table.rubric td.num b { font-size: 20px; margin-right: 8px; } .report table.rubric td.num .band { color: var(--mute); font-size: 14px; }
+    .report table.rubric td.why { line-height: 1.5; }
     .report .crit-more { margin-top: 8px; } .report .crit-more > summary { list-style: none; cursor: pointer; color: var(--green); font-weight: 600; font-size: 14px; width: fit-content; } .report .crit-more > summary::-webkit-details-marker { display: none; } .report .crit-more .ev-list { margin: 10px 0 12px; }
+    @media (max-width: 760px) { .report table.rubric thead { display: none; } .report table.rubric tr { display: grid; grid-template-columns: 1fr auto; } .report table.rubric td.why { grid-column: 1 / -1; border-top: 0; padding-top: 0; } }
     .report .crit-na { font-size: 14px; color: var(--mute); background: none; border: 0; padding: 0; border-radius: 0; } .report .crit-body { padding: 0 4px 16px; font-size: 15px; } .report .crit-body p { margin: 0 0 10px; } .report .crit-body .ev-list { margin: 0 0 12px; } .report .crit-body .advice { padding-left: 14px; border-left: 3px solid var(--green); }
     .report .ev-list { display: flex; flex-direction: column; gap: 8px; }
     .report .evidence { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid var(--rule); border-radius: 0; padding: 4px 12px; font-size: 15px; font-style: italic; cursor: pointer; color: var(--ink); } .report .evidence:hover { border-left-color: var(--green); } .report .ev-note { display: block; font-style: normal; color: var(--mute); font-size: 14px; margin-top: 2px; }
@@ -283,14 +287,13 @@ window.Report = (() => {
   }
   function criterionHtml(c) {
     const na = c.score == null;
-    return `<div class="crit"><div class="crit-row">
-        <span class="crit-name">${esc(c.name)}</span>
-        ${na ? `<span class="crit-na">Insufficient evidence</span>` : `<span class="crit-bar"><span style="width:${c.score}%"></span></span><b class="crit-score">${c.score}</b><span class="crit-band">${esc(c.band || "")}</span>`}
-      </div>
-      <p class="crit-why">${esc(c.explanation)}</p>
-      ${c.evidence.length ? `<details class="crit-more"><summary>The quotes</summary><div class="ev-list">${c.evidence.map(evidenceHtml).join("")}</div>${c.improvement ? `<p class="advice">${esc(c.improvement)}</p>` : ""}</details>` : ""}
-    </div>`;
+    return `<tr>
+        <th>${esc(c.name)}</th>
+        <td class="num">${na ? `<span class="crit-na">Insufficient evidence</span>` : `<b>${c.score}</b><span class="band">${esc(c.band || "")}</span>`}</td>
+        <td class="why">${esc(c.explanation)}${c.evidence.length ? `<details class="crit-more"><summary>The quotes</summary><div class="ev-list">${c.evidence.map(evidenceHtml).join("")}</div>${c.improvement ? `<p class="advice">${esc(c.improvement)}</p>` : ""}</details>` : ""}</td>
+      </tr>`;
   }
+
 
   function balanceBar(share) {
     if (share == null) return "";
@@ -412,7 +415,7 @@ window.Report = (() => {
       </div>
       ${r.next_time?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.next_time.map((t) => `<li>${esc(t.tip)}</li>`).join("")}</ol></section>` : r.recommendations?.length ? `<section class="next"><h2 class="display">Next time</h2><ol class="recs">${r.recommendations.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></section>` : ""}
       ${scored ? `<details class="more"><summary>How you were scored</summary><div class="more-body">
-      <section class="flat">${r.criteria.map(criterionHtml).join("")}<div id="elSlot"></div></section>
+      <section class="flat wide"><table class="rubric"><thead><tr><th>What was scored</th><th>Out of 100</th><th>Why</th></tr></thead><tbody>${r.criteria.map(criterionHtml).join("")}</tbody></table><div id="elSlot"></div></section>
       ${groupHtml(r) ? `<section class="flat"><h2 class="display">Who was in the group</h2>${groupHtml(r)}</section>` : ""}
       </div></details>` : ""}
     `;
