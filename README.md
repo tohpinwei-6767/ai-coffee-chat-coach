@@ -108,6 +108,9 @@ If you're using voice, create the ElevenLabs agent once (this writes `ELEVENLABS
 
 ## Run locally
 
+**Deploy a free demo:** follow [`docs/RENDER.md`](docs/RENDER.md). The repo includes a Render Blueprint;
+add your existing keys in Render's dashboard. Free hosting does not retain generated reports after restarts or redeploys.
+
 **Optional voice navigation (3D lobby and rooftop):** hold **M** to enable the navigation microphone,
 then allow microphone access. Release **M** to close the microphone and submit the recorded instruction. Walking continues hands-free.
 The compact indicator appears only in the rooftop networking area: green while M is held in a navigable scene, red otherwise; it is not a toggle. Say "forward", "back", "step left", "step right", "turn left",
